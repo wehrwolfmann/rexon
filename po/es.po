@@ -26615,7 +26615,7 @@ msgstr "No volver a preguntar por AUR"
 #. TRANSLATORS: why a theme part was left out; %1 an AUR package.
 #: rust/rexon-core/src/themes.rs
 msgid "it's only in the AUR (%1), and you chose to apply the theme without it"
-msgstr "solo está en AUR (%1) y elegiste aplicar el tema sin ello"
+msgstr "solo está en AUR (%1) y elegiste aplicar el tema sin ella"
 
 #. TRANSLATORS: why a theme part was left out; %1 an AUR package.
 #: rust/rexon-core/src/themes.rs
@@ -26623,8 +26623,7 @@ msgid ""
 "it's only in the AUR (%1), and no AUR package builder (paru or yay) is "
 "installed"
 msgstr ""
-"solo está en AUR (%1) y no hay instalado ningún compilador de paquetes de "
-"AUR (paru o yay)"
+"solo está en AUR (%1) y no hay instalado ningún asistente de AUR (paru o yay)"
 
 #. TRANSLATORS: why a theme part was left out; %1 the failure reason.
 #: rust/rexon-core/src/themes.rs
