@@ -1868,16 +1868,12 @@ msgstr ""
 "contraseña de administrador)…"
 
 #: rust/rexon-core/src/appearance_installer.rs
-#, fuzzy
-#| msgid ""
-#| "📥 Installing what the theme comes with: %1 (an administrator password "
-#| "may be requested)…"
 msgid ""
 "📥 Building from the AUR what the theme comes with: %1 (this can take a few "
 "minutes)…"
 msgstr ""
-"📥 Instalando lo que necesita el tema: %1 (puede que se necesite la "
-"contraseña de administrador)…"
+"📥 Compilando desde AUR lo que necesita el tema: %1 (puede tardar unos "
+"minutos)…"
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid "⚠️ Couldn't download %1: %2"
@@ -2942,30 +2938,20 @@ msgstr ""
 "AUR ya no conoce este paquete: quizá se haya eliminado o cambiado de nombre."
 
 #: rust/rexon-core/src/aur_install.rs
-#, fuzzy
-#| msgid ""
-#| "the source code couldn't be downloaded — check the internet connection"
 msgid "the recipe couldn't be downloaded from the AUR"
-msgstr ""
-"no se ha podido descargar el código fuente: comprueba la conexión a internet"
+msgstr "no se ha podido descargar la receta desde AUR"
 
 #: rust/rexon-core/src/aur_install.rs
-#, fuzzy
-#| msgid "the package didn't bring it"
 msgid "the package didn't build"
-msgstr "el paquete no lo ha traído"
+msgstr "el paquete no se ha podido compilar"
 
 #: rust/rexon-core/src/aur_install.rs
-#, fuzzy
-#| msgid "This package needs %1, and it is not installed."
 msgid "the packages needed to build it couldn't be installed"
-msgstr "Este paquete necesita %1, pero no está instalado."
+msgstr "no se han podido instalar los paquetes necesarios para compilarlo"
 
 #: rust/rexon-core/src/aur_install.rs
-#, fuzzy
-#| msgid "The extension couldn't be installed: %1"
 msgid "the built package couldn't be installed"
-msgstr "No se ha podido instalar la extensión: %1"
+msgstr "no se ha podido instalar el paquete compilado"
 
 #. TRANSLATORS: %1 is a theme name (AeroThemePlasma), %2 a number of packages.
 #: rust/rexon-core/src/aur_install.rs
@@ -3211,16 +3197,12 @@ msgstr ""
 "página de AUR o inténtalo más tarde."
 
 #: rust/rexon-core/src/aur_install.rs
-#, fuzzy
-#| msgid ""
-#| "This is usually a problem of the package itself — check its page in the "
-#| "AUR for comments, or try again later."
 msgid ""
 "The key the package is signed with isn't known on this computer — check the "
 "package's page in the AUR for comments, or try again later."
 msgstr ""
-"Normalmente es un error del propio paquete: mira los comentarios en su "
-"página de AUR o inténtalo más tarde."
+"Este equipo no conoce la clave con la que está firmado el paquete: mira los "
+"comentarios en su página de AUR o inténtalo más tarde."
 
 #: rust/rexon-core/src/aur_install.rs
 msgid "Check the internet connection and press “Retry”."
@@ -5188,7 +5170,7 @@ msgstr ""
 
 #: rust/rexon-core/src/compliance.rs
 msgid "MATE Menu in place of the Brisk menu (from the AUR)"
-msgstr ""
+msgstr "MATE Menu en lugar del menú Brisk (de AUR)"
 
 #: rust/rexon-core/src/compliance.rs
 msgid "COSMIC wallpapers"
@@ -5392,31 +5374,33 @@ msgstr "⚠️ Falta el archivo de traducción mate-utils.mo"
 
 #: rust/rexon-core/src/compliance.rs
 msgid "🧭 Checking the panel menu..."
-msgstr ""
+msgstr "🧭 Comprobando el menú del panel..."
 
 #: rust/rexon-core/src/compliance.rs
 msgid "⚠️ The panel has the Brisk menu, which is no longer supported"
-msgstr ""
+msgstr "⚠️ El panel tiene el menú Brisk, que ya no es compatible"
 
 #: rust/rexon-core/src/compliance.rs
 msgid ""
 "ℹ️ The MATE Menu couldn't be installed — the standard MATE menu button is "
 "used instead"
 msgstr ""
+"ℹ️ No se ha podido instalar MATE Menu: se usa en su lugar el botón de menú "
+"estándar de MATE"
 
 #: rust/rexon-core/src/compliance.rs
 msgid "⚠️ Couldn't replace the Brisk menu on the panel"
-msgstr ""
+msgstr "⚠️ No se ha podido sustituir el menú Brisk del panel"
 
 #. TRANSLATORS: arrows ← → point the way they should in your language: in right-to-left languages swap them.
 #: rust/rexon-core/src/compliance.rs
 msgid "✅ Fixed: Brisk menu → MATE Menu"
-msgstr ""
+msgstr "✅ Corregido: menú Brisk → MATE Menu"
 
 #. TRANSLATORS: arrows ← → point the way they should in your language: in right-to-left languages swap them.
 #: rust/rexon-core/src/compliance.rs
 msgid "✅ Fixed: Brisk menu → standard MATE menu"
-msgstr ""
+msgstr "✅ Corregido: menú Brisk → menú estándar de MATE"
 
 #: rust/rexon-core/src/compliance.rs
 msgid "⚠️ Couldn't clone the repository"
@@ -12030,10 +12014,8 @@ msgstr ""
 
 #. TRANSLATORS: %1 is a package name, %2 the reason it didn't install.
 #: rust/rexon-core/src/mate_panel.rs
-#, fuzzy
-#| msgid "“%1” wasn't installed: %2"
 msgid "%1 wasn't installed: %2."
-msgstr "La extensión «%1» no se ha instalado: %2"
+msgstr "%1 no se ha instalado: %2."
 
 #: rust/rexon-core/src/mate_panel.rs
 msgid ""
@@ -12052,13 +12034,15 @@ msgstr "No está instalado y no estará en el panel: %1."
 #: rust/rexon-core/src/mate_panel.rs
 msgid ""
 "The Brisk menu is no longer supported — the MATE Menu will be used instead."
-msgstr ""
+msgstr "El menú Brisk ya no es compatible: en su lugar se usará MATE Menu."
 
 #: rust/rexon-core/src/mate_panel.rs
 msgid ""
 "The Brisk menu is no longer supported — the standard MATE menu button will "
 "be used instead."
 msgstr ""
+"El menú Brisk ya no es compatible: en su lugar se usará el botón de menú "
+"estándar de MATE."
 
 #: rust/rexon-core/src/mate_panel.rs
 msgid "at the bottom"
@@ -18380,10 +18364,8 @@ msgstr ""
 "tema"
 
 #: rust/rexon-core/src/qt_settings.rs
-#, fuzzy
-#| msgid "Linux Mint themes (from the AUR)"
 msgid "Ask before building theme parts from the AUR"
-msgstr "temas de Linux Mint (de AUR)"
+msgstr "Preguntar antes de compilar partes del tema desde AUR"
 
 #: rust/rexon-core/src/qt_settings.rs
 msgid ""
@@ -18392,18 +18374,18 @@ msgid ""
 "Turned off, Rexon doesn't ask: it keeps the answer remembered in that "
 "window, or leaves such parts out."
 msgstr ""
+"Cuando un tema trae un cursor o unos iconos que solo están en AUR, Rexon "
+"pregunta si quieres compilarlos: son paquetes de la comunidad que tu "
+"distribución no revisa. Si lo desactivas, Rexon no pregunta: usa la "
+"respuesta que recordó en esa ventana o deja fuera esas partes."
 
 #: rust/rexon-core/src/qt_settings.rs
-#, fuzzy
-#| msgid "Rexon will ask before downloading icons and cursors for the theme"
 msgid "✅ Rexon will ask before building theme parts from the AUR"
-msgstr ""
-"Rexon preguntará antes de descargar los iconos y cursores que necesite el "
-"tema"
+msgstr "✅ Rexon preguntará antes de compilar partes del tema desde AUR"
 
 #: rust/rexon-core/src/qt_settings.rs
 msgid "Theme parts from the AUR will be left out without asking"
-msgstr ""
+msgstr "Las partes del tema que estén en AUR se dejarán fuera sin preguntar"
 
 #. TRANSLATORS: button: restore the default apps of a desktop
 #. environment Rexon couldn't recognize.
@@ -20312,10 +20294,8 @@ msgstr "Ya está, la imagen ya no se mueve. Bueno, qué se le va a hacer."
 #. TRANSLATORS: a link in an item description in place of a picture that
 #. Rexon doesn't download by itself.
 #: rust/rexon-core/src/rich_text.rs
-#, fuzzy
-#| msgid "No picture"
 msgid "picture"
-msgstr "Sin imagen"
+msgstr "imagen"
 
 #: rust/rexon-core/src/rxn_manifest.rs
 msgid "This package needs %1, and it is not installed."
@@ -21017,6 +20997,9 @@ msgid ""
 "picom is already running with your own settings. Rexon won't replace it; "
 "close that picom first if you want Rexon's screen effects."
 msgstr ""
+"picom ya se está ejecutando con tu propia configuración. Rexon no lo "
+"sustituirá; cierra antes ese picom si quieres usar los efectos de pantalla "
+"de Rexon."
 
 #. TRANSLATORS: Screen effects on MATE/Xfce/LXQt: picom exited right after start. picom is a program name.
 #: rust/rexon-core/src/screen_effects.rs
@@ -21024,28 +21007,25 @@ msgid ""
 "picom couldn't start, so the desktop's own compositor was turned back on and "
 "the screen was left as it was."
 msgstr ""
+"picom no ha podido iniciarse, así que se ha vuelto a activar el compositor "
+"del propio escritorio y la pantalla se ha quedado como estaba."
 
 #. TRANSLATORS: Screen effects prepared for a desktop chosen in "Current desktop" that is not running now.
 #: rust/rexon-core/src/screen_effects.rs
-#, fuzzy
-#| msgid ""
-#| "Done. The new background will show the next time the login screen appears."
 msgid "Done. The effect will show the next time you log in to this desktop."
 msgstr ""
-"Hecho. El nuevo fondo aparecerá la próxima vez que se abra la pantalla de "
-"inicio de sesión."
+"Hecho. El efecto se verá la próxima vez que inicies sesión en este "
+"escritorio."
 
 #. TRANSLATORS: %1 is a program name, e.g. picom.
 #: rust/rexon-core/src/screen_effects.rs
-#, fuzzy
-#| msgid "Rexon can't install programs on this system by itself."
 msgid "Rexon can't install %1 on this system by itself."
-msgstr "En este sistema Rexon no puede instalar aplicaciones por sí mismo."
+msgstr "En este sistema Rexon no puede instalar %1 por sí mismo."
 
 #. TRANSLATORS: %1 is a program name, e.g. picom.
 #: rust/rexon-core/src/screen_effects.rs
 msgid "%1 was installed, but Rexon still can't find it."
-msgstr ""
+msgstr "%1 se ha instalado, pero Rexon sigue sin encontrarlo."
 
 #: rust/rexon-core/src/screen_effects.rs
 msgid "Screen effects applied."
@@ -22198,29 +22178,25 @@ msgstr ""
 "una vez."
 
 #: rust/rexon-core/src/steam_screensaver.rs
-#, fuzzy
-#| msgid "✅ Installed. No pictures were found, so the bouncing logo is shown."
 msgid "✅ Installed in Steam: the Rexon bouncing logo."
-msgstr ""
-"✅ Instalado. No se han encontrado imágenes, así que se muestra el logotipo "
-"rebotando."
+msgstr "✅ Instalado en Steam: el logotipo de Rexon rebotando."
 
 #: rust/rexon-core/src/steam_screensaver.rs
-#, fuzzy
-#| msgid "✅ Installed. No pictures were found, so the bouncing logo is shown."
 msgid ""
 "✅ Installed in Steam: the slideshow with your settings. No pictures were "
 "found, so it shows the bouncing logo."
 msgstr ""
-"✅ Instalado. No se han encontrado imágenes, así que se muestra el logotipo "
-"rebotando."
+"✅ Instalado en Steam: la presentación con tu configuración. No se han "
+"encontrado imágenes, así que muestra el logotipo rebotando."
 
 #: rust/rexon-core/src/steam_screensaver.rs
 msgid "✅ Installed in Steam: the slideshow with your settings — %n picture."
 msgid_plural ""
 "✅ Installed in Steam: the slideshow with your settings — %n pictures."
 msgstr[0] ""
+"✅ Instalado en Steam: la presentación con tu configuración, con %n imagen."
 msgstr[1] ""
+"✅ Instalado en Steam: la presentación con tu configuración, con %n imágenes."
 
 #: rust/rexon-core/src/steam_screensaver.rs
 msgid ""
@@ -22231,10 +22207,8 @@ msgstr ""
 "Rexon no lo toca."
 
 #: rust/rexon-core/src/steam_screensaver.rs
-#, fuzzy
-#| msgid "Installed in Steam"
 msgid "⚪ No Rexon screensaver is installed in Steam yet."
-msgstr "Instalado en Steam"
+msgstr "⚪ Todavía no hay ningún salvapantallas de Rexon instalado en Steam."
 
 #: rust/rexon-core/src/steam_screensaver.rs
 msgid ""
@@ -22310,22 +22284,16 @@ msgid "Installed in Steam"
 msgstr "Instalado en Steam"
 
 #: rust/rexon-core/src/steam_screensaver.rs
-#, fuzzy
-#| msgid "✅ Selected in Steam"
 msgid "✅ Rexon copy selected in Steam"
-msgstr "✅ Elegido en Steam"
+msgstr "✅ Copia de Rexon elegida en Steam"
 
 #: rust/rexon-core/src/steam_screensaver.rs
-#, fuzzy
-#| msgid "Installed in Steam"
 msgid "Rexon copy installed in Steam"
-msgstr "Instalado en Steam"
+msgstr "Copia de Rexon instalada en Steam"
 
 #: rust/rexon-core/src/steam_screensaver.rs
-#, fuzzy
-#| msgid "Installing"
 msgid "Install with Settings"
-msgstr "Instalando"
+msgstr "Instalar con la configuración"
 
 #: rust/rexon-core/src/steam_screensaver.rs
 msgid "Install Screensaver"
@@ -22336,50 +22304,52 @@ msgid "Update Screensaver"
 msgstr "Actualizar el salvapantallas"
 
 #: rust/rexon-core/src/steam_screensaver.rs
-#, fuzzy
-#| msgid "Update Screensaver"
 msgid "Replace Screensaver"
-msgstr "Actualizar el salvapantallas"
+msgstr "Sustituir el salvapantallas"
 
 #: rust/rexon-core/src/steam_screensaver.rs
-#, fuzzy
-#| msgid "Remove Font"
 msgid "Remove Rexon Copy"
-msgstr "Eliminar tipo de letra"
+msgstr "Eliminar la copia de Rexon"
 
 #: rust/rexon-core/src/steam_screensaver.rs
 msgid ""
 "Steam holds one Rexon screensaver at a time: installing replaces the Rexon "
 "bouncing logo."
 msgstr ""
+"Steam guarda un solo salvapantallas de Rexon a la vez: al instalar se "
+"sustituye el logotipo de Rexon rebotando."
 
 #: rust/rexon-core/src/steam_screensaver.rs
 msgid ""
 "Steam holds one Rexon screensaver at a time: installing replaces your "
 "slideshow with extra settings."
 msgstr ""
+"Steam guarda un solo salvapantallas de Rexon a la vez: al instalar se "
+"sustituye tu presentación con ajustes adicionales."
 
 #: rust/rexon-core/src/steam_screensaver.rs
 msgid "Press «Update Screensaver» to apply the changes."
 msgstr "Pulsa «Actualizar el salvapantallas» para aplicar los cambios."
 
 #: rust/rexon-core/src/steam_screensaver.rs
-#, fuzzy
-#| msgid "Press «Install Screensaver» — Rexon puts it into Steam."
 msgid "Press «Replace Screensaver» — Rexon puts it into Steam."
-msgstr "Pulsa «Instalar el salvapantallas» y Rexon lo añadirá a Steam."
+msgstr "Pulsa «Sustituir el salvapantallas» y Rexon lo añadirá a Steam."
 
 #: rust/rexon-core/src/steam_screensaver.rs
 msgid ""
 "Your Rexon copy with extra settings is still in Steam — remove it if you no "
 "longer need it."
 msgstr ""
+"Tu copia de Rexon con ajustes adicionales sigue en Steam: elimínala si ya no "
+"la necesitas."
 
 #: rust/rexon-core/src/steam_screensaver.rs
 msgid ""
 "Want a different speed or no clock? Change the extra settings below — Rexon "
 "then makes its own copy of this slideshow for Steam."
 msgstr ""
+"¿Quieres otra velocidad o quitar el reloj? Cambia los ajustes adicionales de "
+"abajo y Rexon hará su propia copia de esta presentación para Steam."
 
 #. TRANSLATORS: %1 is the name of the Rexon screensaver in the Steam list, e.g. «rexon (User Created)».
 #: rust/rexon-core/src/steam_screensaver.rs
@@ -22387,27 +22357,30 @@ msgid ""
 "Steam's own slideshow can't do these extra settings, so Rexon puts its own "
 "copy into Steam. After installing, choose «%1» in Steam."
 msgstr ""
+"La presentación propia de Steam no admite estos ajustes adicionales, así que "
+"Rexon añade su propia copia a Steam. Después de instalarla, elige «%1» en "
+"Steam."
 
 #: rust/rexon-core/src/steam_screensaver.rs
-#, fuzzy
-#| msgid "Steam is showing this screensaver now."
 msgid "Steam is showing the Rexon copy with your settings now."
-msgstr "Steam muestra ahora este salvapantallas."
+msgstr "Steam muestra ahora la copia de Rexon con tu configuración."
 
 #. TRANSLATORS: %1 is the name of the Rexon screensaver in the Steam list, e.g. «rexon (User Created)».
 #: rust/rexon-core/src/steam_screensaver.rs
-#, fuzzy
-#| msgid "Installed — choose «%1» in Steam to see it there."
 msgid ""
 "The Rexon copy with your settings is installed — choose «%1» in Steam to see "
 "it there."
-msgstr "Instalado: elige «%1» en Steam para verlo allí."
+msgstr ""
+"La copia de Rexon con tu configuración está instalada: elige «%1» en Steam "
+"para verla allí."
 
 #: rust/rexon-core/src/steam_screensaver.rs
 msgid ""
 "These are the settings of Steam's own slideshow — there is nothing to "
 "install. Choose it in Steam."
 msgstr ""
+"Esta es la configuración de la presentación propia de Steam: no hay nada que "
+"instalar. Elígela en Steam."
 
 #: rust/rexon-core/src/steam_screensaver.rs
 msgid ""
@@ -25102,6 +25075,8 @@ msgid ""
 "Not everything was rolled back. Run the rollback again: Rexon will finish "
 "what is left."
 msgstr ""
+"No se ha revertido todo. Vuelve a ejecutar la reversión y Rexon terminará lo "
+"que falta."
 
 #: rust/rexon-core/src/system_plan.rs
 msgid ""
@@ -25422,18 +25397,12 @@ msgstr ""
 "Instala el paquete polkit (en Debian y Ubuntu, pkexec) y vuelve a intentarlo."
 
 #: rust/rexon-core/src/system_plan.rs
-#, fuzzy
-#| msgid ""
-#| "The administrator password wasn't confirmed.\n"
-#| "You can do this by hand in a terminal:\n"
-#| "%1"
 msgid ""
 "The administrator password wasn't confirmed.\n"
 "Try again and enter the password in the window that opens."
 msgstr ""
 "No se ha confirmado la contraseña de administrador.\n"
-"Puedes hacerlo manualmente en una terminal:\n"
-"%1"
+"Inténtalo de nuevo y escribe la contraseña en la ventana que se abre."
 
 #. TRANSLATORS: %1 is a login screen name (SDDM, Plasma Login Manager, …). Super+L is a key combination.
 #: rust/rexon-core/src/system_plan.rs
@@ -25773,14 +25742,6 @@ msgstr ""
 "Compruébalo con: pgrep -af 'pacman|yay|paru|snap-pac|snapper'"
 
 #: rust/rexon-core/src/system_plan.rs
-#, fuzzy
-#| msgid ""
-#| "The service that shows the password window isn't running.\n"
-#| "\n"
-#| "Start it yourself:\n"
-#| "  %1 &\n"
-#| "\n"
-#| "%2"
 msgid ""
 "The service that shows the password window isn't running.\n"
 "\n"
@@ -25788,22 +25749,11 @@ msgid ""
 msgstr ""
 "No se está ejecutando el servicio que muestra la ventana de contraseña.\n"
 "\n"
-"Inícialo tú mismo:\n"
-"  %1 &\n"
-"\n"
-"%2"
+"Cierra la sesión y vuelve a iniciarla: el servicio arranca junto con la "
+"sesión."
 
 #. TRANSLATORS: polkit-gnome is a package name.
 #: rust/rexon-core/src/system_plan.rs
-#, fuzzy
-#| msgid ""
-#| "The service that shows the password window isn't running.\n"
-#| "\n"
-#| "No such service is installed here. Install one for your desktop (for "
-#| "example, polkit-gnome) — after that Rexon will show here how to start "
-#| "it.\n"
-#| "\n"
-#| "%1"
 msgid ""
 "The service that shows the password window isn't running.\n"
 "\n"
@@ -25813,21 +25763,9 @@ msgstr ""
 "No se está ejecutando el servicio que muestra la ventana de contraseña.\n"
 "\n"
 "Aquí no hay ningún servicio así instalado. Instala uno para tu escritorio "
-"(por ejemplo, polkit-gnome); después Rexon te mostrará aquí cómo iniciarlo.\n"
-"\n"
-"%1"
+"(por ejemplo, polkit-gnome) y después cierra la sesión y vuelve a iniciarla."
 
 #: rust/rexon-core/src/system_plan.rs
-#, fuzzy
-#| msgid ""
-#| "The administrator password wasn't confirmed.\n"
-#| "\n"
-#| "Possible reasons:\n"
-#| "• the password window didn't appear;\n"
-#| "• the password was wrong;\n"
-#| "• the password window was closed.\n"
-#| "\n"
-#| "%1"
 msgid ""
 "The administrator password wasn't confirmed.\n"
 "\n"
@@ -25845,7 +25783,7 @@ msgstr ""
 "• la contraseña era incorrecta;\n"
 "• se ha cerrado la ventana de contraseña.\n"
 "\n"
-"%1"
+"Inténtalo de nuevo y escribe la contraseña en la ventana que se abre."
 
 #: rust/rexon-core/src/system_plan.rs
 msgid "Installation failed"
@@ -25983,7 +25921,7 @@ msgstr "📋 Comprobando el menú global del panel (vala-panel-appmenu)…"
 
 #: rust/rexon-core/src/system_plan.rs
 msgid "📋 Checking the MATE Menu (mate-menu)…"
-msgstr ""
+msgstr "📋 Comprobando MATE Menu (mate-menu)…"
 
 #: rust/rexon-core/src/system_plan.rs
 msgid "✅ The MATE look was saved to your user settings:"
@@ -26620,17 +26558,13 @@ msgstr "el cursor «%1»"
 
 #. TRANSLATORS: a line of the AUR window: %1 the icon set, %2 its AUR package.
 #: rust/rexon-core/src/themes.rs
-#, fuzzy
-#| msgid "Install the “%1” package"
 msgid "Icons “%1” — AUR package %2"
-msgstr "Instala el paquete «%1»"
+msgstr "Iconos «%1»: paquete de AUR %2"
 
 #. TRANSLATORS: a line of the AUR window: %1 the cursor, %2 its AUR package.
 #: rust/rexon-core/src/themes.rs
-#, fuzzy
-#| msgid "Cursors “%1” updated"
 msgid "Cursor “%1” — AUR package %2"
-msgstr "Cursores «%1» actualizados"
+msgstr "Cursor «%1»: paquete de AUR %2"
 
 #: rust/rexon-core/src/themes.rs
 msgid ""
@@ -26644,44 +26578,44 @@ msgid_plural ""
 "community, not checked by your distribution. The build may take a few "
 "minutes and asks for the administrator password."
 msgstr[0] ""
+"El tema «%1» trae una parte que no está en los repositorios oficiales de tu "
+"sistema. Rexon puede compilarla desde AUR: son paquetes hechos por la "
+"comunidad que tu distribución no revisa. La compilación puede tardar unos "
+"minutos y pide la contraseña de administrador."
 msgstr[1] ""
+"El tema «%1» trae partes que no están en los repositorios oficiales de tu "
+"sistema. Rexon puede compilarlas desde AUR: son paquetes hechos por la "
+"comunidad que tu distribución no revisa. La compilación puede tardar unos "
+"minutos y pide la contraseña de administrador."
 
 #: rust/rexon-core/src/themes.rs
-#, fuzzy
-#| msgid "preparing the icons"
 msgid "Apply without the icons"
-msgstr "preparando los iconos"
+msgstr "Aplicar sin los iconos"
 
 #: rust/rexon-core/src/themes.rs
 msgid "Apply without the cursor"
-msgstr ""
+msgstr "Aplicar sin el cursor"
 
 #: rust/rexon-core/src/themes.rs
 msgid "Apply without them"
-msgstr ""
+msgstr "Aplicar sin ellos"
 
 #: rust/rexon-core/src/themes.rs
-#, fuzzy
-#| msgid "Theme installed from AUR"
 msgid "Theme parts from the AUR"
-msgstr "Tema instalado desde AUR"
+msgstr "Partes del tema desde AUR"
 
 #: rust/rexon-core/src/themes.rs
-#, fuzzy
-#| msgid "Theme installed from AUR"
 msgid "Install from AUR"
-msgstr "Tema instalado desde AUR"
+msgstr "Instalar desde AUR"
 
 #: rust/rexon-core/src/themes.rs
-#, fuzzy
-#| msgid "Don't ask again"
 msgid "Don't ask about the AUR again"
-msgstr "No volver a preguntar"
+msgstr "No volver a preguntar por AUR"
 
 #. TRANSLATORS: why a theme part was left out; %1 an AUR package.
 #: rust/rexon-core/src/themes.rs
 msgid "it's only in the AUR (%1), and you chose to apply the theme without it"
-msgstr ""
+msgstr "solo está en AUR (%1) y elegiste aplicar el tema sin ello"
 
 #. TRANSLATORS: why a theme part was left out; %1 an AUR package.
 #: rust/rexon-core/src/themes.rs
@@ -26689,13 +26623,13 @@ msgid ""
 "it's only in the AUR (%1), and no AUR package builder (paru or yay) is "
 "installed"
 msgstr ""
+"solo está en AUR (%1) y no hay instalado ningún compilador de paquetes de "
+"AUR (paru o yay)"
 
 #. TRANSLATORS: why a theme part was left out; %1 the failure reason.
 #: rust/rexon-core/src/themes.rs
-#, fuzzy
-#| msgid "Couldn't install %1: %2"
 msgid "couldn't install it: %1"
-msgstr "No se ha podido instalar %1: %2"
+msgstr "no se ha podido instalar: %1"
 
 #: rust/rexon-core/src/themes.rs
 msgid "Your current icons stay."
@@ -26708,7 +26642,7 @@ msgstr "Se mantiene tu cursor actual."
 #. TRANSLATORS: %1 is e.g. “the cursor “Yaru””, %2 the reason, %3 “Your current cursor stays.”
 #: rust/rexon-core/src/themes.rs
 msgid "⚠️ The theme was applied without %1: %2. %3"
-msgstr ""
+msgstr "⚠️ Se ha aplicado el tema sin %1: %2. %3"
 
 #. TRANSLATORS: %1 is the theme name, %2 is an icon set name.
 #: rust/rexon-core/src/themes.rs
@@ -27273,17 +27207,12 @@ msgstr ""
 "«sudo pacman -Syu» y luego «sudo reboot»."
 
 #: rust/rexon-core/src/update_guard.rs
-#, fuzzy
-#| msgid ""
-#| "If you have already updated and programs stop starting: run “sudo pacman "
-#| "-Syu” in a terminal once the repository has caught up."
 msgid ""
 "If you have already updated and programs stop starting: update the system "
 "again once the repository has caught up."
 msgstr ""
-"Si ya has actualizado y las aplicaciones han dejado de iniciarse: cuando el "
-"repositorio se haya puesto al día, ejecuta «sudo pacman -Syu» en una "
-"terminal."
+"Si ya has actualizado y las aplicaciones han dejado de iniciarse: vuelve a "
+"actualizar el sistema cuando el repositorio se haya puesto al día."
 
 #. TRANSLATORS: The window has a button that puts the previous package versions back.
 #: rust/rexon-core/src/update_guard.rs
@@ -30265,41 +30194,28 @@ msgstr ""
 
 #. TRANSLATORS: %1 is a program name, e.g. picom; the quoted text is the label of the button below.
 #: rust/rexon-gui/qml/ScreenEffectsSection.qml
-#, fuzzy
-#| msgid ""
-#| "Make the screen look like an old tube monitor, a worn video tape or a "
-#| "film print. Pick an effect and press “Apply”; “Off” returns the screen to "
-#| "normal."
 msgid ""
 "Make the screen look like an old tube monitor, a worn video tape or a film "
 "print. Pick an effect and press “Install %1 and apply”; “Off” returns the "
 "screen to normal."
 msgstr ""
 "La pantalla como un viejo monitor de tubo, una cinta de vídeo gastada o una "
-"película de cine. Elige un efecto y pulsa «Aplicar»; «Desactivado» devuelve "
-"la pantalla a la normalidad."
+"película de cine. Elige un efecto y pulsa «Instalar %1 y aplicar»; "
+"«Desactivado» devuelve la pantalla a la normalidad."
 
 #: rust/rexon-gui/qml/ScreenEffectsSection.qml
-#, fuzzy
-#| msgid ""
-#| "Make the screen look like an old tube monitor, a worn video tape or a "
-#| "film print. Pick an effect and press “Apply”; “Off” returns the screen to "
-#| "normal."
 msgid ""
 "Make the screen look like an old tube monitor, a worn video tape or a film "
 "print."
 msgstr ""
 "La pantalla como un viejo monitor de tubo, una cinta de vídeo gastada o una "
-"película de cine. Elige un efecto y pulsa «Aplicar»; «Desactivado» devuelve "
-"la pantalla a la normalidad."
+"película de cine."
 
 #. TRANSLATORS: %1 is a program name, e.g. picom.
 #: rust/rexon-gui/qml/ScreenEffectsSection.qml
-#, fuzzy
-#| msgid "Installing %1…"
 msgctxt "screen effect"
 msgid "Installing %1…"
-msgstr "Instalando: %1…"
+msgstr "Instalando %1…"
 
 #: rust/rexon-gui/qml/ScreenEffectsSection.qml
 msgctxt "screen effect"
@@ -30308,10 +30224,8 @@ msgstr "Aplicando…"
 
 #. TRANSLATORS: %1 is a program name, e.g. picom.
 #: rust/rexon-gui/qml/ScreenEffectsSection.qml
-#, fuzzy
-#| msgid "Install %1"
 msgid "Install %1 and apply"
-msgstr "Instalación de %1"
+msgstr "Instalar %1 y aplicar"
 
 #. TRANSLATORS: %1 is the number of seconds left.
 #: rust/rexon-gui/qml/ScreenEffectsSection.qml
@@ -30341,6 +30255,9 @@ msgid ""
 "desktop's built-in compositor while an effect is on; “Off” brings the built-"
 "in one back."
 msgstr ""
+"Rexon instalará %1 (te pedirá la contraseña). Mientras haya un efecto "
+"activo, %1 sustituye al compositor integrado del escritorio; «Desactivado» "
+"vuelve a poner el integrado."
 
 #: rust/rexon-gui/qml/ScreenEffectsSection.qml
 msgctxt "screen effect"
@@ -30397,7 +30314,7 @@ msgstr "Preparando las imágenes…"
 
 #: rust/rexon-gui/qml/SteamScreensaverSection.qml
 msgid "Extra settings from Rexon"
-msgstr ""
+msgstr "Ajustes adicionales de Rexon"
 
 #: rust/rexon-gui/qml/SteamScreensaverSection.qml
 msgid ""
@@ -30406,6 +30323,10 @@ msgid ""
 "nothing. Change any of them and Rexon makes its own copy of the slideshow "
 "for Steam."
 msgstr ""
+"La presentación propia de Steam no tiene ninguno de estos ajustes. Con los "
+"valores de Steam (una imagen nueva cada %1 s, el reloj activado, "
+"ilustraciones de juegos y capturas), Rexon no instala nada. Si cambias "
+"cualquiera, Rexon hace su propia copia de la presentación para Steam."
 
 #: rust/rexon-gui/qml/SteamScreensaverSection.qml
 msgid "Game artwork"
@@ -30420,10 +30341,8 @@ msgid "Next picture every:"
 msgstr "Cambiar de imagen cada:"
 
 #: rust/rexon-gui/qml/SteamScreensaverSection.qml
-#, fuzzy
-#| msgid "Installed in Steam"
 msgid "%1 s (as in Steam)"
-msgstr "Instalado en Steam"
+msgstr "%1 s (como en Steam)"
 
 #: rust/rexon-gui/qml/SteamScreensaverSection.qml
 msgid "%1 s"
