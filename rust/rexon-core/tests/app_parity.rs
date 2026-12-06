@@ -939,20 +939,15 @@ fn packaged_engine_comes_from_system_packages() {
         assert_eq!(unset[k], rel[k], "{k} разошлись у rexon и rexon-git");
     }
     let deps = &unset["depends"];
-    let owe_min = pkgbuild
-        .split("\n_owe_min=")
-        .nth(1)
-        .unwrap()
-        .lines()
-        .next()
-        .unwrap();
+    // Unversioned: waywallen-bin provides `waywallen` without a version, and
+    // pacman does not count that for `waywallen>=…` (0.1.3-1 did not install).
     assert!(
-        deps.contains(&format!("waywallen>={tag}")),
-        "нет зависимости на пакет демона: {deps:?}"
+        deps.iter().any(|d| d == "waywallen"),
+        "нет зависимости на пакет демона (без версии): {deps:?}"
     );
     assert!(
-        deps.contains(&format!("open-wallpaper-engine>={owe_min}")),
-        "нет зависимости на пакет Open Wallpaper Engine: {deps:?}"
+        deps.iter().any(|d| d == "open-wallpaper-engine"),
+        "нет зависимости на пакет Open Wallpaper Engine (без версии): {deps:?}"
     );
     for gone in ["fuse3", "at-spi2-core"] {
         assert!(

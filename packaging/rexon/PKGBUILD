@@ -8,6 +8,8 @@ arch=('x86_64')
 url="https://github.com/wehrwolfmann/rexon"
 license=('Apache-2.0' 'MPL-2.0' 'MIT' 'BSD-3-Clause' 'OFL-1.1')
 # Lowest engine versions the vendored protocol and plugin contract were checked against.
+# Not used in depends: waywallen-bin provides an unversioned waywallen, which
+# pacman does not count for a versioned dependency.
 _ww_min=0.6.3
 _owe_min=0.3.4
 depends=(
@@ -17,8 +19,8 @@ depends=(
   vulkan-icd-loader alsa-lib mpv wayland libglvnd dbus openssl polkit
   pacman-contrib hicolor-icon-theme noto-fonts noto-fonts-emoji
   libarchive xorg-server-xvfb ffmpeg libva curl
-  "waywallen>=$_ww_min"
-  "open-wallpaper-engine>=$_owe_min"
+  waywallen
+  open-wallpaper-engine
 )
 makedepends=(git glib2 rust cmake ninja protobuf qt6-shadertools
              'lito>=0.8.11' clang lld llvm glslang vulkan-headers libpulse

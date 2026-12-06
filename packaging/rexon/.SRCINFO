@@ -60,8 +60,8 @@ pkgbase = rexon
 	depends = ffmpeg
 	depends = libva
 	depends = curl
-	depends = waywallen>=0.6.3
-	depends = open-wallpaper-engine>=0.3.4
+	depends = waywallen
+	depends = open-wallpaper-engine
 	optdepends = yt-dlp: YouTube wallpapers
 	optdepends = yay: install AUR themes from the Appearance tab
 	optdepends = xdg-terminal-exec: correct default terminal for GLib launches
