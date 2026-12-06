@@ -13459,6 +13459,8 @@ msgid ""
 "is out of date, and the servers already have newer versions of them.\n"
 "Nothing was changed. To continue, the system has to be updated first."
 msgstr ""
+"无法下载软件包：本机的软件包列表已过期，服务器上已有较新版本。\n"
+"尚未进行任何更改。请先更新系统，再继续安装。"
 
 #: rust/rexon-core/src/pkg_recovery.rs
 msgid ""
@@ -13466,56 +13468,55 @@ msgid ""
 "may be out of date.\n"
 "Nothing was changed. Updating the system may bring the package."
 msgstr ""
+"在本机的软件包列表中找不到所需的软件包，列表可能已过期。\n"
+"尚未进行任何更改。更新系统后可能就能找到该软件包。"
 
 #: rust/rexon-core/src/pkg_recovery.rs
 msgid ""
 "Rexon can update the whole system now (all installed programs get their "
 "latest versions — this can take a while) and then continue the installation "
 "by itself. You'll only need to enter your password."
-msgstr ""
+msgstr "Rexon 可以立即更新整个系统，将所有已安装的软件更新到最新版本。这可能需要一些时间。更新后将自动继续安装，您只需输入密码。"
 
 #: rust/rexon-core/src/pkg_recovery.rs
 msgid ""
 "The servers still don't have the files after the update. Rexon can refresh "
 "the list of servers with your distribution's own tool, update the system "
 "once more and continue the installation."
-msgstr ""
+msgstr "更新后，服务器上仍缺少所需的文件。Rexon 可以使用发行版自带的工具刷新服务器列表，再次更新系统，然后继续安装。"
 
 #. TRANSLATORS: button; updates the system, then retries the installation.
 #: rust/rexon-core/src/pkg_recovery.rs
-#, fuzzy
 #| msgid "Update the System Once More"
 msgid "Update the system and continue"
-msgstr "请再次更新系统"
+msgstr "更新系统并继续"
 
 #. TRANSLATORS: button; refreshes the mirror list, updates, retries.
 #: rust/rexon-core/src/pkg_recovery.rs
 msgid "Refresh the servers and continue"
-msgstr ""
+msgstr "刷新服务器列表并继续"
 
 #: rust/rexon-core/src/pkg_recovery.rs
-#, fuzzy
 #| msgid "unpacking the theme"
 msgid "Updating the system"
-msgstr "解压主题"
+msgstr "正在更新系统"
 
 #: rust/rexon-core/src/pkg_recovery.rs
-#, fuzzy
 #| msgid "attaching the images to the system"
 msgid "Refreshing the servers and updating the system"
-msgstr "正在将镜像挂载到系统"
+msgstr "正在刷新服务器列表并更新系统"
 
 #: rust/rexon-core/src/pkg_recovery.rs
 msgid "🔄 Updating the system before continuing…"
-msgstr ""
+msgstr "🔄 正在更新系统，完成后将继续安装…"
 
 #: rust/rexon-core/src/pkg_recovery.rs
 msgid "🌐 Refreshing the list of servers…"
-msgstr ""
+msgstr "🌐 正在刷新服务器列表…"
 
 #: rust/rexon-core/src/pkg_recovery.rs
 msgid "✅ The system is updated. Continuing the installation…"
-msgstr ""
+msgstr "✅ 系统已更新，正在继续安装…"
 
 #. TRANSLATORS: %1 lists package set names (Qt, Plasma…).
 #: rust/rexon-core/src/pkg_recovery.rs
@@ -13524,10 +13525,9 @@ msgid ""
 "parts of %1 that don't fit together, and the computer might not start "
 "properly. Wait a day or two until your distribution publishes the rest, then "
 "try again."
-msgstr ""
+msgstr "Rexon 已取消系统更新：当前可用的更新会安装互不兼容的 %1 组件，电脑可能无法正常启动。请等待一两天，等发行版发布其余组件后再试。"
 
 #: rust/rexon-core/src/pkg_recovery.rs
-#, fuzzy
 #| msgid ""
 #| "The administrator password wasn't confirmed.\n"
 #| "You can do this by hand in a terminal:\n"
@@ -13535,61 +13535,53 @@ msgstr ""
 msgid ""
 "The system wasn't updated: the administrator password wasn't confirmed. Try "
 "again and enter the password in the window that opens."
-msgstr ""
-"管理员密码未确认。\n"
-"可以在终端中手动执行：\n"
-"%1"
+msgstr "系统未能更新：管理员密码未经确认。请重试，并在弹出的窗口中输入密码。"
 
 #: rust/rexon-core/src/pkg_recovery.rs
 msgid ""
 "Rexon can't update this system by itself. Update it with your distribution's "
 "update tool, then try again."
-msgstr ""
+msgstr "Rexon 无法自动更新此系统。请使用发行版自带的更新工具更新系统，然后重试。"
 
 #: rust/rexon-core/src/pkg_recovery.rs
-#, fuzzy
 #| msgid ""
 #| "Don't update right now. This usually passes within a few hours, when the "
 #| "repository catches up — then the update arrives complete."
 msgid ""
 "The servers still don't have the files Rexon needs. This usually fixes "
 "itself within a few hours, when the servers catch up. Try again later."
-msgstr ""
-"现在不要更新。通常几小时后软件仓库同步完成，问题就会消失——届时更新会完整到"
-"达。"
+msgstr "服务器上仍缺少 Rexon 所需的文件。服务器通常会在几小时内完成同步，请稍后再试。"
 
 #: rust/rexon-core/src/pkg_recovery.rs
-#, fuzzy
 #| msgid "Rexon is in the application menu for everyone on this computer."
 msgid "There is no tool for refreshing the list of servers on this computer."
-msgstr "Rexon 已出现在此电脑所有用户的应用菜单中。"
+msgstr "此电脑上没有可用于刷新服务器列表的工具。"
 
 #: rust/rexon-core/src/pkg_recovery.rs
 msgid ""
 "The package database is busy with another installation (perhaps a background "
 "update). Wait until it finishes and try again."
-msgstr ""
+msgstr "其他安装任务（可能是后台更新）正在使用软件包数据库。请等待任务完成后再试。"
 
 #: rust/rexon-core/src/pkg_recovery.rs
 msgid ""
 "the list of packages on this computer is out of date — update the system, "
 "then try again"
-msgstr ""
+msgstr "本机的软件包列表已过期，请更新系统后重试"
 
 #: rust/rexon-core/src/pkg_recovery.rs
 msgid ""
 "the package isn't in the list of packages on this computer — the list may be "
 "out of date, update the system and try again"
-msgstr ""
+msgstr "本机的软件包列表中没有该软件包。列表可能已过期，请更新系统后重试"
 
 #: rust/rexon-core/src/pkg_recovery.rs
-#, fuzzy
 #| msgid ""
 #| "the source code couldn't be downloaded — check the internet connection"
 msgid ""
 "the package servers didn't respond — check the internet connection and try "
 "again"
-msgstr "无法下载源代码——请检查网络连接"
+msgstr "软件包服务器未响应，请检查网络连接后重试"
 
 #: rust/rexon-core/src/plasma_login.rs
 msgid "Plasma Login Manager's helper couldn't make the change."
