@@ -21,6 +21,14 @@ on:
       tag:
         description: 'Release tag to build (for example v0.1.3)'
         required: true
+      targets:
+        description: 'Targets as a JSON list (empty: all), for example ["arch"]'
+        required: false
+        default: ''
+      pkgrel:
+        description: 'Arch pkgrel (empty: 1); 2 or more also takes packaging/rexon from the workflow revision'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -44,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [arch, debian-forky, ubuntu26.04, fedora45, tumbleweed]
+        target: ${{ fromJSON(github.event.inputs.targets || '["arch", "debian-forky", "ubuntu26.04", "fedora45", "tumbleweed"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,6 +66,12 @@ jobs:
       # fix reaches an already signed tag without moving it.
       - name: Take packaging/ci from the workflow revision
         run: git checkout ${{ github.sha }} -- packaging/ci
+
+      # A package-only fix of a released version (pkgrel 2 or more): the Arch
+      # recipe comes from the workflow revision too, the product from the tag.
+      - name: Take packaging/rexon from the workflow revision
+        if: matrix.target == 'arch' && github.event.inputs.pkgrel != '' && github.event.inputs.pkgrel != '1'
+        run: git checkout ${{ github.sha }} -- packaging/rexon
 
       # A release build with LTO plus the engine needs more than the free
       # space of a fresh runner.
@@ -80,6 +94,7 @@ jobs:
       - name: Build
         env:
           REXON_VERSION: ${{ env.TAG }}
+          REXON_PKGREL: ${{ github.event.inputs.pkgrel }}
         run: packaging/ci/run build ${{ matrix.target }}
 
       - name: Install into a clean container and start

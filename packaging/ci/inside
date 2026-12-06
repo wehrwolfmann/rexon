@@ -257,8 +257,10 @@ fetch_sources() {
 # --------------------------------------------------------------------------
 
 build_arch() {
-  local ver rev d deps=()
+  local ver rel rev d deps=()
   ver=$(version)
+  rel=${REXON_PKGREL:-1}
+  [[ $rel =~ ^[1-9][0-9]*$ ]] || die "not a pkgrel: '$rel'"
   rev=$(cat "$SRC/.ci-source-commit")
   cache_packages
   retry pacman -Syu --noconfirm --needed base-devel git sudo rsync >/dev/null
@@ -272,7 +274,8 @@ build_arch() {
   rm -rf "$d/pkg" "$d"/*.pkg.tar.*
   mkdir -p "$d" "$DL/makepkg-src"
   cp "$SRC/packaging/rexon/PKGBUILD" "$SRC/packaging/rexon/rexon.install" "$d/"
-  sed -i -e "s/^pkgver=.*/pkgver=$ver/" \
+  # REXON_PKGREL: a rebuild of the same version with a fixed recipe (0.1.3-2).
+  sed -i -e "s/^pkgver=.*/pkgver=$ver/" -e "s/^pkgrel=.*/pkgrel=$rel/" \
     -e "s|\"rexon::git+https://github.com/wehrwolfmann/rexon.git#tag=v\${pkgver}?signed\"|\"rexon::git+file:///repo.git#commit=$rev\"|" \
     "$d/PKGBUILD"
   grep -q "git+file:///repo.git#commit=$rev" "$d/PKGBUILD" || die "the rexon source line of PKGBUILD changed"
@@ -288,7 +291,7 @@ build_arch() {
   info "makepkg rexon $ver"
   (cd "$d" && runuser -u builder -- env "${env[@]}" makepkg -d --noconfirm)
   mkdir -p "$OUT"
-  cp "$d/rexon-$ver-1-$ARCH.pkg.tar.zst" "$OUT/"
+  cp "$d/rexon-$ver-$rel-$ARCH.pkg.tar.zst" "$OUT/"
   cp "$d/src/rexon/rust/target/release/rexon-a11y-robot" "$OUT/rexon-a11y-robot"
 }
 

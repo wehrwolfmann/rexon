@@ -86,7 +86,7 @@ rm -rf "$CACHE/src.new"
 run=("$engine" run --rm --init
   -v "$CACHE/src:/src:ro" -v "$CACHE/rexon.git:/repo.git:ro"
   -v "$CACHE/dl:/dl" -v "$CACHE/out:/out"
-  -e "JOBS=$JOBS" -e "TARGET=$target" -e "REXON_VERSION=${REXON_VERSION:-}"
+  -e "JOBS=$JOBS" -e "TARGET=$target" -e "REXON_VERSION=${REXON_VERSION:-}" -e "REXON_PKGREL=${REXON_PKGREL:-}"
   -e "GITHUB_ACTIONS=${GITHUB_ACTIONS:-}")
 if [[ $engine == podman ]]; then
   run+=(--security-opt label=disable)
