@@ -194,12 +194,8 @@ const SUB_ROLES: &[&str] = &[
     "menu item",
 ];
 
-/// Commands the stand window may not run: each is replaced by a stub that
-/// writes the call down and fails (the polkit agent of the live session
-/// would otherwise show a password window on the live screen).
-const BLOCKED_COMMANDS: &[&str] = &[
-    "pkexec", "sudo", "su", "run0", "doas", "paru", "yay", "pikaur", "trizen", "pamac",
-];
+/// Commands the stand window may not run (see [`sc::STAND_BLOCKED_COMMANDS`]).
+const BLOCKED_COMMANDS: &[&str] = sc::STAND_BLOCKED_COMMANDS;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AT-SPI access
@@ -818,14 +814,55 @@ impl Stand {
         // is written down and refused.
         let blocked_log = runtime.join("blocked.log");
         let stub = profile.join("bin").join("rexon-robot-blocked");
+        let mut replies = Vec::new();
+        for (i, r) in config.privileged.iter().enumerate() {
+            let file = profile
+                .join("bin")
+                .join(format!("rexon-robot-reply-{i}.txt"));
+            std::fs::write(&file, &r.output).map_err(|e| format!("stub: {e}"))?;
+            replies.push((
+                r.contains.clone(),
+                file.to_string_lossy().into_owned(),
+                r.exit,
+            ));
+            notes.push(format!(
+                "stand: a blocked call with \"{}\" answers with {} lines and exit {} (nothing runs)",
+                r.contains,
+                r.output.lines().count(),
+                r.exit
+            ));
+        }
         std::fs::write(
             &stub,
-            format!(
-                "#!/bin/sh\nprintf '%s %s\\n' \"$0\" \"$*\" >> '{}'\necho \"rexon-a11y-robot: $0 is blocked on the stand\" >&2\nexit 126\n",
-                blocked_log.display()
-            ),
+            sc::blocked_stub_script(&blocked_log.to_string_lossy(), &replies),
         )
         .map_err(|e| format!("stub: {e}"))?;
+        // `[[stand.command]]`: only first in PATH, never over the system copy
+        // (a fake that called the real program by name or by /usr/bin then
+        // called itself: 12 411 processes, 06.12.2026). The scenario's script
+        // sits behind a guard that refuses a nested call of itself, and every
+        // fake is tried once before the window starts.
+        for c in &config.commands {
+            let real = profile
+                .join("bin")
+                .join(format!("rexon-robot-command-{}", c.name));
+            let path = profile.join("bin").join(&c.name);
+            let write = |p: &Path, text: &str| -> Result<(), String> {
+                std::fs::write(p, text).map_err(|e| format!("stand command {}: {e}", c.name))?;
+                std::fs::set_permissions(p, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                    .map_err(|e| format!("stand command {}: {e}", c.name))
+            };
+            write(&real, &c.text)?;
+            write(
+                &path,
+                &sc::stand_command_guard(&c.name, &real.to_string_lossy()),
+            )?;
+            check_not_recursive(&path, &profile.join("bin"))?;
+            notes.push(format!(
+                "stand command {} (first in PATH; tried once: no nested calls)",
+                c.name
+            ));
+        }
         std::fs::set_permissions(&stub, std::os::unix::fs::PermissionsExt::from_mode(0o755))
             .map_err(|e| format!("stub: {e}"))?;
         for c in BLOCKED_COMMANDS {
@@ -914,6 +951,11 @@ impl Stand {
                 if !config.share.is_empty() {
                     return Err(
                         "[stand] share needs bubblewrap (bwrap), it is not installed".into(),
+                    );
+                }
+                if !config.privileged.is_empty() {
+                    return Err(
+                        "[[stand.privileged]] needs bubblewrap (bwrap), it is not installed".into(),
                     );
                 }
                 // The seeded store cache is read before the network anyway:
@@ -1077,6 +1119,7 @@ impl Stand {
             c.args(&self.wrap[1..]).arg("--").arg(window);
             c
         };
+        cap_tasks(&mut cmd);
         let child = cmd
             .env_clear()
             .envs(self.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
@@ -1746,6 +1789,121 @@ fn seed_profile(
     Ok(())
 }
 
+/// How many more tasks (processes and threads) the stand window and all it
+/// starts may add to the person's: a runaway (a fake program calling itself)
+/// stops at fork failures instead of filling the machine.
+const STAND_TASKS_MARGIN: u64 = 2048;
+
+/// The person's tasks now: the `Threads:` of every process of our user.
+fn user_tasks() -> u64 {
+    let uid = format!("{}", unsafe { libc::getuid() });
+    let Ok(dir) = std::fs::read_dir("/proc") else {
+        return 0;
+    };
+    let mut n = 0u64;
+    for e in dir.flatten() {
+        let Ok(st) = std::fs::read_to_string(e.path().join("status")) else {
+            continue;
+        };
+        let mine = st
+            .lines()
+            .find_map(|l| l.strip_prefix("Uid:"))
+            .and_then(|l| l.split_whitespace().next())
+            .is_some_and(|u| u == uid);
+        if mine {
+            n += st
+                .lines()
+                .find_map(|l| l.strip_prefix("Threads:"))
+                .and_then(|t| t.trim().parse::<u64>().ok())
+                .unwrap_or(1);
+        }
+    }
+    n
+}
+
+/// `RLIMIT_NPROC` of the stand window: the person's tasks now plus
+/// [`STAND_TASKS_MARGIN`]. The limit is the child's alone (the person's own
+/// programs keep theirs); measured on 06.12.2026: under it a fork loop inside
+/// bubblewrap gets "Resource temporarily unavailable".
+fn cap_tasks(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    let cap = user_tasks() + STAND_TASKS_MARGIN;
+    // SAFETY: only setrlimit between fork and exec, no allocation.
+    unsafe {
+        cmd.pre_exec(move || {
+            let lim = libc::rlimit {
+                rlim_cur: cap as libc::rlim_t,
+                rlim_max: cap as libc::rlim_t,
+            };
+            if libc::setrlimit(libc::RLIMIT_NPROC, &lim) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+}
+
+/// A `[[stand.command]]` is tried once (`-V`, PATH as the window has it, at
+/// most 5 s, in a process group of its own): more than 16 processes in its
+/// group at any look — a program that calls itself — fails the stand before
+/// the window starts.
+fn check_not_recursive(path: &Path, bin: &Path) -> Result<(), String> {
+    let path_var = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let mut child = Command::new(path)
+        .arg("-V")
+        .env("PATH", path_var)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .map_err(|e| format!("stand command {}: {e}", path.display()))?;
+    let pgid = child.id() as i32;
+    let t0 = Instant::now();
+    let mut most = 0usize;
+    loop {
+        let in_group = std::fs::read_dir("/proc")
+            .map(|d| {
+                d.flatten()
+                    .filter_map(|e| std::fs::read_to_string(e.path().join("stat")).ok())
+                    .filter(|st| {
+                        // pid (comm) state ppid pgrp …: the fields after the last ')'.
+                        st.rsplit_once(')')
+                            .and_then(|(_, rest)| rest.split_whitespace().nth(2))
+                            .and_then(|g| g.parse::<i32>().ok())
+                            == Some(pgid)
+                    })
+                    .count()
+            })
+            .unwrap_or(0);
+        most = most.max(in_group);
+        let done = matches!(child.try_wait(), Ok(Some(_)));
+        if most > 16 || (!done && t0.elapsed() > Duration::from_secs(5)) {
+            unsafe {
+                libc::killpg(pgid, libc::SIGKILL);
+            }
+            let _ = child.wait();
+            return Err(format!(
+                "stand command {}: {} — refused before the window starts",
+                path.display(),
+                if most > 16 {
+                    format!("{most} processes at once (it calls itself)")
+                } else {
+                    "still running after 5 s".to_string()
+                }
+            ));
+        }
+        if done {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 /// The bubblewrap command line: the whole file system as it is, the live
 /// HOME read-only (the stand profile and its runtime folder stay writable),
 /// `[stand] share` bound read-only into the stand HOME, and the
@@ -1799,6 +1957,23 @@ fn bwrap_args(
             // target serves other names: the PATH stub covers it.
             if p.is_file() && !p.is_symlink() {
                 a.extend(["--ro-bind".into(), s(stub), s(&p)]);
+            }
+        }
+    }
+    // A canned answer of a blocked command cannot speak the privilege
+    // session's protocol: the session helper is shown owned by the person
+    // (not root), so the window takes its old path — one `pkexec` with the
+    // log file in its arguments (`privilege::run`, rule Z5).
+    if !config.privileged.is_empty() {
+        let fake = profile.join("bin").join("rexon-robot-not-a-helper");
+        std::fs::write(&fake, "#!/bin/sh\nexit 126\n").map_err(|e| format!("stand: {e}"))?;
+        for p in rexon_core::privilege::client::helper_candidates() {
+            if p.is_file() {
+                a.extend(["--ro-bind".into(), s(&fake), s(&p)]);
+                notes.push(format!(
+                    "stand: privilege session helper {} hidden (owned by the person), the old pkexec path",
+                    p.display()
+                ));
             }
         }
     }
@@ -4859,6 +5034,7 @@ impl Run<'_> {
                 Outcome::Pass(String::new())
             }
             Action::Note(m) => Outcome::Pass(format!("NOTE: {m}")),
+            Action::Journal { window } => self.journal(s, *window),
             Action::Untranslated { window, allow } => self.untranslated(s, *window, allow),
             Action::Scroll { target, notches } => {
                 let (node, _) = found!(self.wait_for(target, false, s.timeout));
@@ -5199,6 +5375,63 @@ impl Run<'_> {
     /// catalog a moment after the page), then lists what stayed English —
     /// the string, the role, the path in the tree — in the report and in
     /// `NN-untranslated.txt`; the step's screenshot shows the page.
+    /// `do = "journal"`: the text of every text area of the window, judged by
+    /// [`rexon_core::journal_lint`] in the window's language. The text is read
+    /// until it holds still (two looks a second apart, within the step's
+    /// timeout); each area goes into `NN-<step>-journal-K.txt`.
+    fn journal(&mut self, s: &Step, window: WindowSel) -> Outcome {
+        let t0 = Instant::now();
+        let mut texts = journal_texts(self.s, window);
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            let again = journal_texts(self.s, window);
+            let still = again == texts;
+            texts = again;
+            if still || t0.elapsed() >= s.timeout {
+                break;
+            }
+        }
+        if texts.is_empty() {
+            return Outcome::Fail("no text area with text on screen".to_string());
+        }
+        // The product's counting messages in the window's language: the
+        // core's catalog switched for the time of building them.
+        let before = rexon_core::i18n::current_language();
+        rexon_core::i18n::set_language(Some(&self.language));
+        let vocab = rexon_core::journal_lint::JournalVocab::current(&self.language);
+        rexon_core::i18n::set_language(Some(&before));
+        let mut findings: Vec<String> = Vec::new();
+        let mut files = Vec::new();
+        for (k, (where_, text)) in texts.iter().enumerate() {
+            let file = format!(
+                "{}-journal-{}.txt",
+                sc::file_slug(self.step_no, &s.label),
+                k + 1
+            );
+            let _ = std::fs::write(self.out.join(&file), text);
+            files.push(format!("{file} ({where_}, {} lines)", text.lines().count()));
+            for f in rexon_core::journal_lint::lint(text, &vocab) {
+                findings.push(format!("{file}: {}", f.describe()));
+            }
+        }
+        if findings.is_empty() {
+            Outcome::Pass(format!(
+                "{} text area(s) read well (language {}): {}",
+                texts.len(),
+                self.language,
+                files.join("; ")
+            ))
+        } else {
+            Outcome::Fail(format!(
+                "{} finding(s) in the journal (language {}; {}):\n{}",
+                findings.len(),
+                self.language,
+                files.join("; "),
+                findings.join("\n")
+            ))
+        }
+    }
+
     fn untranslated(&mut self, s: &Step, window: WindowSel, extra: &[String]) -> Outcome {
         if !sc::language_needs_translation(&self.language) {
             return Outcome::Pass(format!(
@@ -5234,6 +5467,41 @@ impl Run<'_> {
             std::thread::sleep(Duration::from_secs(1));
         }
     }
+}
+
+/// Roles a text area has over AT-SPI (a Qt Quick `TextArea` is `text`).
+const JOURNAL_ROLES: &[&str] = &["text", "paragraph", "terminal", "document text"];
+
+/// The text of every non-editable text area on screen in the windows
+/// `window` selects, with where it is: the journal of an operation window.
+fn journal_texts(session: &Session, window: WindowSel) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for w in session.windows() {
+        let wanted = match window {
+            WindowSel::Any => !w.child,
+            WindowSel::Main => w.main,
+            WindowSel::Dialog => !w.main && !w.child,
+            WindowSel::Child => w.child,
+        };
+        if !wanted {
+            continue;
+        }
+        for n in session.at.walk(&w.obj, true) {
+            if n.editable || !n.on_screen() || !JOURNAL_ROLES.contains(&n.role.as_str()) {
+                continue;
+            }
+            let Some(obj) = n.obj.as_ref() else { continue };
+            // Qt separates the paragraphs of a text area with U+2029.
+            let text = session
+                .at
+                .text_of(obj)
+                .replace(['\u{2029}', '\u{2028}'], "\n");
+            if !text.trim().is_empty() {
+                out.push((n.where_(), text));
+            }
+        }
+    }
+    out
 }
 
 /// The untranslated strings of the windows `window` selects, with the

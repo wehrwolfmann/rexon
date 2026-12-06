@@ -538,6 +538,18 @@ pub struct StandConfig {
     /// [`blocked_call_stops`]. A password WINDOW still stops every run.
     #[serde(default)]
     pub expect_blocked: bool,
+    /// Programs of the stand (`[[stand.command]]`): put first in the window's
+    /// `PATH` and, under bubblewrap, over `/usr/bin/<name>` — a package
+    /// manager that answers from a made-up database (a desktop with some of
+    /// its packages missing). Only the stand window sees them.
+    #[serde(default, rename = "command")]
+    pub commands: Vec<StandCommand>,
+    /// What a blocked command answers instead of failing
+    /// (`[[stand.privileged]]`): the stub runs NOTHING, it prints the canned
+    /// `output` and writes it into the log files its arguments name, as the
+    /// privileged package step would. See [`blocked_stub_script`].
+    #[serde(default, rename = "privileged")]
+    pub privileged: Vec<StandPrivileged>,
     /// A desktop on the stand INSTEAD of the Rexon window (`desktop =
     /// "mate"`, [`crate::desktop_stand::DESKTOP_KINDS`]): a compositing window
     /// manager, the file manager's desktop with its icons, and the waywallen
@@ -624,6 +636,163 @@ pub struct StandStoreItem {
     pub author: String,
     #[serde(default)]
     pub description: String,
+}
+
+/// One program of `[[stand.command]]`: `name` (a plain command name, not
+/// one of [`STAND_BLOCKED_COMMANDS`]) and its script `text` (mode 0755).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct StandCommand {
+    pub name: String,
+    pub text: String,
+}
+
+/// One answer of `[[stand.privileged]]`: a call of a blocked command whose
+/// arguments contain `contains` prints `output` and ends with `exit`.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct StandPrivileged {
+    pub contains: String,
+    #[serde(default)]
+    pub output: String,
+    #[serde(default)]
+    pub exit: i32,
+}
+
+/// Commands the stand window may not run: each is replaced by a stub that
+/// writes the call down and fails (the polkit agent of the live session
+/// would otherwise show a password window on the live screen).
+pub const STAND_BLOCKED_COMMANDS: &[&str] = &[
+    "pkexec", "sudo", "su", "run0", "doas", "paru", "yay", "pikaur", "trizen", "pamac",
+];
+
+/// The stub of the [`STAND_BLOCKED_COMMANDS`]. It writes every call into
+/// `blocked_log`. Without an answer that fits it fails (126). An answer
+/// (`replies`: the `contains` of a [`StandPrivileged`], the file holding its
+/// output, the exit code) is printed and appended to every existing `*.log`
+/// file an argument names — a whole argument or one word of a script passed
+/// as an argument (`pkexec bash -c '… > /tmp/x.log'`), each file once. The
+/// stub never runs what it was given.
+pub fn blocked_stub_script(blocked_log: &str, replies: &[(String, String, i32)]) -> String {
+    let q = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+    let mut out = format!(
+        "#!/bin/sh\nprintf '%s %s\\n' \"$0\" \"$*\" >> {}\n",
+        q(blocked_log)
+    );
+    if replies.is_empty() {
+        out.push_str("echo \"rexon-a11y-robot: $0 is blocked on the stand\" >&2\nexit 126\n");
+        return out;
+    }
+    out.push_str("reply=\ncode=126\ncase \"$*\" in\n");
+    for (contains, file, code) in replies {
+        out.push_str(&format!(
+            "  *{}*) reply={}; code={code} ;;\n",
+            q(contains),
+            q(file)
+        ));
+    }
+    out.push_str(
+        "esac\n\
+         if [ -z \"$reply\" ]; then\n\
+         \x20 echo \"rexon-a11y-robot: $0 is blocked on the stand\" >&2\n\
+         \x20 exit 126\n\
+         fi\n\
+         set -f\n\
+         seen=' '\n\
+         for arg in \"$@\"; do\n\
+         \x20 for w in $arg; do\n\
+         \x20   case \"$w\" in\n\
+         \x20     /*.log)\n\
+         \x20       case \"$seen\" in *\" $w \"*) continue ;; esac\n\
+         \x20       seen=\"$seen$w \"\n\
+         \x20       if [ -f \"$w\" ] && [ -w \"$w\" ]; then cat \"$reply\" >> \"$w\"; fi\n\
+         \x20       ;;\n\
+         \x20   esac\n\
+         \x20 done\n\
+         done\n\
+         cat \"$reply\"\n\
+         exit \"$code\"\n",
+    );
+    out
+}
+
+/// The program a `[[stand.command]]` named `name` is in the stand's PATH: a
+/// guard that refuses a nested call of itself (a fake that reaches itself
+/// instead of the real program) and otherwise runs the scenario's script
+/// `script`.
+pub fn stand_command_guard(name: &str, script: &str) -> String {
+    let var: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_uppercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    format!(
+        "#!/bin/sh\n\
+         if [ -n \"${{REXON_STAND_IN_{var}:-}}\" ]; then\n\
+         \x20 echo \"rexon-a11y-robot: the stand's {name} called itself\" >&2\n\
+         \x20 exit 125\n\
+         fi\n\
+         REXON_STAND_IN_{var}=1\n\
+         export REXON_STAND_IN_{var}\n\
+         exec '{}' \"$@\"\n",
+        script.replace('\'', "'\\''")
+    )
+}
+
+/// The checks of `[[stand.command]]` and `[[stand.privileged]]`.
+fn check_stand_fakes(stand: &StandConfig) -> Result<(), String> {
+    for c in &stand.commands {
+        let plain = !c.name.is_empty()
+            && c.name
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || "-_.+".contains(ch))
+            && !c.name.starts_with('.');
+        if !plain {
+            return Err(format!(
+                "scenario: [[stand.command]] name \"{}\" is not a plain command name",
+                c.name
+            ));
+        }
+        if STAND_BLOCKED_COMMANDS.contains(&c.name.as_str()) || c.name.starts_with("rexon") {
+            return Err(format!(
+                "scenario: [[stand.command]] cannot replace \"{}\" (a blocked command or Rexon's own)",
+                c.name
+            ));
+        }
+        if !c.text.starts_with("#!") {
+            return Err(format!(
+                "scenario: [[stand.command]] \"{}\": text must start with #!",
+                c.name
+            ));
+        }
+    }
+    if !stand.privileged.is_empty() && !stand.expect_blocked {
+        return Err(
+            "scenario: [[stand.privileged]] needs [stand] expect_blocked = true (the window calls a blocked command)"
+                .to_string(),
+        );
+    }
+    for p in &stand.privileged {
+        let ok = !p.contains.trim().is_empty()
+            && p.contains
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || " -_./:".contains(ch));
+        if !ok {
+            return Err(format!(
+                "scenario: [[stand.privileged]] contains \"{}\": letters, digits, space and -_./: only",
+                p.contains
+            ));
+        }
+        if !(0..=255).contains(&p.exit) {
+            return Err("scenario: [[stand.privileged]] exit is 0…255".to_string());
+        }
+    }
+    Ok(())
 }
 
 /// The stand profile's folders, the roots of [`StandFile::path`].
@@ -1065,6 +1234,14 @@ pub enum Action {
     Sleep(Duration),
     /// A line into the report (what the scenario cannot check by itself).
     Note(String),
+    /// The progress journal on screen (the text areas of the window: the
+    /// steps and "Details" of an operation window) keeps the rules of
+    /// [`crate::journal_lint`]: no raw package manager output, no runs of
+    /// lines that differ only by a counter, numbers that agree with each
+    /// other, numbers and nouns that agree in the interface language.
+    Journal {
+        window: WindowSel,
+    },
     /// No English left untranslated on screen (see [`find_untranslated`]);
     /// `allow` — strings that may stay English here, on top of the shared
     /// [`ENGLISH_ALLOW_FILE`]. Passes at once in an English window.
@@ -1401,6 +1578,7 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
             return Err("scenario: [[stand.store_item]] needs id and name".to_string());
         }
     }
+    check_stand_fakes(&raw.stand)?;
     let desktop = raw.stand.desktop.as_deref();
     if let Some(d) = desktop {
         if !crate::desktop_stand::DESKTOP_KINDS.contains(&d) {
@@ -1540,6 +1718,12 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
                 }
                 Action::Scroll { target, notches }
             }
+            "journal" => {
+                if !target.name.is_empty() || !target.contains.is_empty() || !target.role.is_empty() || !target.inside.is_empty() {
+                    return Err(format!("step {n} (journal): reads every text area of the window; give only window"));
+                }
+                Action::Journal { window: if r.window.is_some() { target.window } else { WindowSel::Main } }
+            }
             "untranslated" => {
                 if !target.name.is_empty() || !target.contains.is_empty() || !target.role.is_empty() || !target.inside.is_empty() {
                     return Err(format!("step {n} (untranslated): looks at the whole window; give only window and allow_english"));
@@ -1632,7 +1816,7 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
             }
             other => {
                 return Err(format!(
-                    "step {n}: unknown do = \"{other}\" (open, press, choose, type, key, wait, assert, order, align, shot, compare, sleep, note, untranslated, scroll, click_at, remember, changed, unchanged, log, color, minimize, restore)"
+                    "step {n}: unknown do = \"{other}\" (open, press, choose, type, key, wait, assert, order, align, shot, compare, sleep, note, journal, untranslated, scroll, click_at, remember, changed, unchanged, log, color, minimize, restore)"
                 ))
             }
         };
@@ -1872,6 +2056,7 @@ fn default_label(a: &Action) -> String {
         ),
         Action::Sleep(d) => format!("sleep {:.1} s", d.as_secs_f64()),
         Action::Note(_) => "note".to_string(),
+        Action::Journal { .. } => "the progress journal reads well".to_string(),
         Action::Untranslated { .. } => "no untranslated English on screen".to_string(),
         Action::Scroll { target, notches } => format!(
             "scroll {} {} over {}",
@@ -4894,6 +5079,112 @@ except = ["Restore"]
             "{text}"
         );
         assert_eq!(all_summary(&[r("a", 3), r("desk", SKIPPED_CODE)]).1, 3);
+    }
+
+    #[test]
+    fn stand_fakes_are_checked() {
+        let base = "name = \"x\"\n[[step]]\ndo = \"shot\"\n";
+        let with = |stand: &str| parse(&format!("{base}{stand}"));
+        let ok = with(
+            "[stand]\nexpect_blocked = true\n[[stand.command]]\nname = \"pacman\"\ntext = \"#!/bin/sh\"\n\
+             [[stand.privileged]]\ncontains = \"rexon_install_\"\noutput = \"a\"\n",
+        )
+        .unwrap();
+        assert_eq!(ok.stand.commands[0].name, "pacman");
+        assert_eq!(ok.stand.privileged[0].exit, 0);
+        for bad in [
+            "[[stand.command]]\nname = \"pkexec\"\ntext = \"#!/bin/sh\"\n",
+            "[[stand.command]]\nname = \"../x\"\ntext = \"#!/bin/sh\"\n",
+            "[[stand.command]]\nname = \"rexon-de-helper\"\ntext = \"#!/bin/sh\"\n",
+            "[[stand.command]]\nname = \"pacman\"\ntext = \"echo\"\n",
+            // An answer of a blocked command needs expect_blocked.
+            "[[stand.privileged]]\ncontains = \"x\"\n",
+            "[stand]\nexpect_blocked = true\n[[stand.privileged]]\ncontains = \"a'b\"\n",
+            "[stand]\nexpect_blocked = true\n[[stand.privileged]]\ncontains = \"x\"\nexit = 300\n",
+        ] {
+            assert!(with(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_blocked_stub_answers_only_what_it_is_told_and_runs_nothing() {
+        let dir = std::env::temp_dir().join(format!("rexon-stub-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = |n: &str| dir.join(n).to_string_lossy().into_owned();
+        let reply = p("reply.txt");
+        std::fs::write(&reply, "warning: a-1 is up to date -- skipping\n").unwrap();
+        let stub = p("stub");
+        std::fs::write(
+            &stub,
+            blocked_stub_script(
+                &p("blocked.log"),
+                &[("rexon_install_".into(), reply.clone(), 0)],
+            ),
+        )
+        .unwrap();
+        let log = p("rexon_install_1.log");
+        std::fs::write(&log, "").unwrap();
+        let marker = p("ran");
+        // The legacy wrapper: the log named three times inside a script, and a
+        // command that would leave a marker if the stub ran it.
+        let script =
+            format!("touch {marker}; > {log}\n( pacman -S x ) >> {log} 2>&1\necho >> {log}");
+        let run = |args: &[&str]| {
+            std::process::Command::new("sh")
+                .arg(&stub)
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        let out = run(&["/bin/bash", "-c", &script, "rexon-install"]);
+        assert_eq!(out.status.code(), Some(0));
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout),
+            "warning: a-1 is up to date -- skipping\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&log).unwrap(),
+            "warning: a-1 is up to date -- skipping\n"
+        );
+        assert!(
+            !std::path::Path::new(&marker).exists(),
+            "the stub ran its arguments"
+        );
+        // Anything else stays blocked.
+        let out = run(&["systemctl", "enable", "sddm"]);
+        assert_eq!(out.status.code(), Some(126));
+        let calls = std::fs::read_to_string(p("blocked.log")).unwrap();
+        assert_eq!(calls.matches(stub.as_str()).count(), 2, "{calls}");
+        // Without answers: the old stub.
+        assert!(!blocked_stub_script("/l", &[]).contains("reply"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_stand_command_refuses_to_call_itself() {
+        let dir = std::env::temp_dir().join(format!("rexon-guard-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // The script calls itself by name: the guard stops the second level.
+        let real = dir.join("real");
+        std::fs::write(&real, "#!/bin/sh\necho level\nfakecmd \"$@\"\n").unwrap();
+        let guard = dir.join("fakecmd");
+        std::fs::write(
+            &guard,
+            stand_command_guard("fakecmd", &real.to_string_lossy()),
+        )
+        .unwrap();
+        for f in [&real, &guard] {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let out = std::process::Command::new(&guard)
+            .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
+            .output()
+            .unwrap();
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "level\n");
+        assert!(String::from_utf8_lossy(&out.stderr).contains("called itself"));
+        assert_eq!(out.status.code(), Some(125));
+        let _ = std::fs::remove_dir_all(&dir);
     }
     // i18n-exempt-end
 }

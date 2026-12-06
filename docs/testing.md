@@ -295,7 +295,8 @@ above it or right after the control before it; the empty gap may not exceed
 actions of a list; an entry ending in `*` is a prefix: `"Disable ·*"` spares the
 style rows' «Disable · Bold» but still judges the family's «Disable»), `shot`, `compare` (the picture of an element against a golden one —
 see "Visual comparison" below), `sleep` (`seconds`), `note` (`message` — a line into the report
-for what the robot cannot check); on the stand also `click_at`, `remember`,
+for what the robot cannot check), `journal` (the text areas of the window read as a person
+reads them — see "Progress journal" below); on the stand also `click_at`, `remember`,
 `changed`/`unchanged` and `log` — see "Desktop stand" below. Every step may have `label`, `timeout`,
 `settle` (the pause after its action; `0` when the next step must catch a
 short-lived message), `shot = false`, `optional = true` (a failure is reported but does not stop the run)
@@ -443,6 +444,72 @@ details panel: `name = "Отражение"`, `ocr = true`, `notches = 15`).
 The first such scenario: `we-tab-translations` (needs the person's Steam
 library: `share = ["~/.local/share/Steam"]`; the cards it opens are this
 machine's).
+
+#### Progress journal: `journal`, `[[stand.command]]`, `[[stand.privileged]]`
+
+`do = "journal"` (optional `window`, default `main`) reads every non-editable
+text area on screen (`text`/`paragraph` over AT-SPI; Qt separates paragraphs
+with U+2029, the robot turns them into lines) until it holds still, writes each
+into `NN-<step>-journal-K.txt` and judges it by `rexon-core/src/journal_lint.rs`
+(tests there) — for ANY progress journal, not one desktop:
+
+* **raw output** — a line made for a machine: `repo/package  1:1.12.0-1.1
+  51.96 MiB  15.06 MiB`, or only names, versions and sizes with no words for a
+  person; a block of such lines is one finding;
+* **counter run** — two or more lines in a row that differ only by a `(k/N)`
+  counter (or not at all): "🔧 (1/6) Finishing…" … "🔧 (6/6) Finishing…";
+* **count mismatch** — "Installing N packages" ≠ "Total packages: M", and
+  "Checking: N packages" ≠ the lines "already installed" + M;
+* **plural** — a number and a noun of the dictionary that do not agree
+  ("4 пакетов"); Russian for now (`plural_dictionary`), after a preposition
+  ("из 21 пакета") the number is not judged.
+
+The counting lines are recognised by the product's OWN messages in the window's
+language (`JournalVocab::current`: `check_intro`, `pkg_install_start_message`,
+`pkg_total_message`, "already installed"), so a changed wording changes the
+check with it.
+
+To get such a journal without installing anything, the stand fakes both ends of
+the package manager:
+
+```toml
+[stand]
+expect_blocked = true                # required by [[stand.privileged]]
+
+[[stand.command]]                    # first in the window's PATH, mode 0755
+name = "pacman"                      # not a blocked command, not rexon*
+text = '''#!/bin/sh
+…answers -Q/-Qq/-Qi/-Sg/-Sp/-Si/-T from its own lists…'''
+
+[[stand.privileged]]                 # what a blocked call answers instead of failing
+contains = "rexon_install_"          # … when its arguments contain this
+exit = 0
+output = '''warning: cosmic-session-1:1.12.0-1.1 is up to date -- skipping
+…the log of a real pacman run…'''
+```
+
+* the stub of `pkexec` & co. still RUNS NOTHING: it prints `output` and appends
+  it to every existing `*.log` file its arguments name (a whole argument, or a
+  word of a script passed as one — `pkexec bash -c '… > /tmp/x.log'`), each
+  once; any other call stays blocked (126). With an answer the privilege session
+  helper is shown owned by the person (a bwrap bind), so the window takes its
+  old path — one `pkexec` with the log file in the arguments (rule Z5);
+* ⛔ a `[[stand.command]]` must NEVER call the real program — by name it reaches
+  itself, and by `/usr/bin/<name>` too under bubblewrap: on 06.12.2026 a fake
+  pacman that did so made 12 411 processes and froze the session. Now the fake
+  is only first in `PATH` (never bound over `/usr/bin`), sits behind a guard
+  (`stand_command_guard`: a nested call of itself exits 125), is tried once with
+  `-V` before the window starts (more than 16 processes in its group or 5 s — the
+  stand refuses), and the window runs with `RLIMIT_NPROC` = the person's tasks
+  + 2048, so a runaway gets fork failures instead of the machine. Keep the fake
+  self-contained: a made-up database in the script.
+
+`desktop-repair-journal-cosmic` (COSMIC, 2 of 29 packages missing — the journal
+of 06.12.2026) and `desktop-repair-journal-xfce` (XFCE, 8 members of the
+xfce4-goodies group missing) run «Проверить / Восстановить» in Russian and FAIL
+on 0.1.3: raw table rows, "(k/N) Завершение установки…" runs, "Установка 29
+пакетов" for 2, "Проверка: 4 пакета" for 44 + 21, "4 пакетов". They turn green
+when the journal is fixed (plan 0.1.4).
 
 #### Visual comparison: `compare`
 

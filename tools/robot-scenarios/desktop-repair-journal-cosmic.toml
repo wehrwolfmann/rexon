@@ -1,0 +1,201 @@
+# «Check / Repair» of a desktop whose set is partly missing, and the journal
+# of the operation window read as a person reads it. The stand fakes both
+# ends of the package manager and runs NOTHING: its pacman answers queries
+# from a made-up database (it never calls the real one, nor itself) with
+# cosmic-initial-setup and cosmic-store missing;
+# the privileged install (pkexec, a stub) answers with the canned log of a
+# real pacman run instead of installing. The journal must then read well (`do = "journal"`,
+# rexon-core/src/journal_lint.rs): no raw pacman table rows, no runs of
+# "(k/N) Finishing…", "Installing N" equal to what is installed, numbers that
+# agree, Russian plurals that agree.
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+name = "desktop-repair-journal-cosmic"
+description = """
+Desktops → COSMIC → Check / Repair → Yes, with 2 of 29 packages missing on the stand:
+the journal of the operation window (steps and Details) has no raw package
+manager output, no counter runs, counts that agree and Russian plurals that agree."""
+branch = "master"
+language = "ru"
+allow = ["Проверить / Восстановить", "Да"]
+settle = 1.5
+
+[stand]
+offline = true
+# The privileged step calls pkexec: the stub answers with the log below and
+# writes it into the operation's log file; nothing is installed.
+expect_blocked = true
+
+[[stand.command]]
+name = "pacman"
+text = '''
+#!/bin/sh
+# The stand's pacman: a made-up database, COSMIC with cosmic-initial-setup and cosmic-store missing.
+# It never calls the real pacman (nor itself): every answer comes from the
+# lists below. It only answers questions; anything else fails, and the real
+# install goes through pkexec, a stub of the stand.
+INSTALLED=" cosmic-session cosmic-comp cosmic-panel cosmic-applets cosmic-app-library cosmic-bg cosmic-greeter cosmic-idle cosmic-launcher cosmic-notifications cosmic-osd cosmic-randr cosmic-screenshot cosmic-settings cosmic-settings-daemon cosmic-workspaces xdg-desktop-portal-cosmic cosmic-files cosmic-terminal cosmic-text-editor cosmic-player cosmic-wallpapers cosmic-icon-theme gnome-keyring power-profiles-daemon packagekit flatpak sddm glibc "
+MISSING=" cosmic-initial-setup cosmic-store "
+PKG_GROUPS=''
+has() { case "$1" in *" $2 "*) return 0 ;; esac; return 1; }
+installed() { has "$INSTALLED" "$1"; }
+known() { has "$INSTALLED" "$1" || has "$MISSING" "$1"; }
+members() { printf '%s\n' "$PKG_GROUPS" | while IFS=: read -r g m; do [ "$g" = "$1" ] && echo $m; done; }
+names() { skip=0; for a in "$@"; do
+  if [ $skip = 1 ]; then skip=0; continue; fi
+  case "$a" in --print-format|--dbpath|--root|--config) skip=1 ;; -*) ;; *) echo "$a" ;; esac
+done; }
+op=$1
+case "$op" in
+-V|--version) echo "Pacman v7.0.0 (the stand's made-up database)"; exit 0 ;;
+-Qg*)
+  for g in $(names "$@"); do for m in $(members "$g"); do installed "$m" && echo "$g $m"; done; done; exit 0 ;;
+-Qi*)
+  rc=0; for n in $(names "$@"); do
+    if installed "$n"; then printf 'Name            : %s\nVersion         : 1.0-1\nConflicts With  : None\n\n' "$n"
+    else echo "error: package '$n' was not found" >&2; rc=1; fi
+  done; exit $rc ;;
+-Q*)
+  list=$(names "$@")
+  if [ -z "$list" ]; then
+    for n in $INSTALLED; do case "$op" in *q*) echo "$n" ;; *) echo "$n 1.0-1" ;; esac; done; exit 0
+  fi
+  rc=0; for n in $list; do
+    if installed "$n"; then case "$op" in *q*) echo "$n" ;; *) echo "$n 1.0-1" ;; esac
+    else echo "error: package '$n' was not found" >&2; rc=1; fi
+  done; exit $rc ;;
+-Sg*)
+  rc=1; for g in $(names "$@"); do for m in $(members "$g"); do rc=0
+    case "$op" in *q*) echo "$m" ;; *) echo "$g $m" ;; esac; done; done; exit $rc ;;
+-Sp*)
+  for n in $(names "$@"); do
+    ms=$(members "$n")
+    if [ -n "$ms" ]; then for m in $ms; do installed "$m" || echo "$m"; done
+    else installed "$n" || echo "$n"; fi
+  done | awk '!seen[$0]++'; exit 0 ;;
+-Si*)
+  rc=0; for n in $(names "$@"); do
+    if known "$n"; then printf 'Repository      : extra\nName            : %s\nVersion         : 1.0-1\n\n' "$n"
+    else echo "error: package '$n' was not found" >&2; rc=1; fi
+  done; exit $rc ;;
+-T*)
+  for n in $(names "$@"); do installed "$n" || echo "$n"; done; exit 0 ;;
+*) echo "error: the stand's pacman only answers questions" >&2; exit 1 ;;
+esac
+'''
+
+[[stand.privileged]]
+contains = "rexon_install_"
+exit = 0
+output = '''
+warning: cosmic-session-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-comp-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-panel-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-applets-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-app-library-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-bg-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-greeter-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-idle-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-launcher-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-notifications-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-osd-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-randr-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-screenshot-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-settings-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-settings-daemon-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-workspaces-1:1.12.0-1.1 is up to date -- skipping
+warning: xdg-desktop-portal-cosmic-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-files-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-terminal-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-text-editor-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-player-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-wallpapers-1:1.12.0-1.1 is up to date -- skipping
+warning: cosmic-icon-theme-1:1.12.0-1.1 is up to date -- skipping
+warning: gnome-keyring-1.0-1 is up to date -- skipping
+warning: power-profiles-daemon-1.0-1 is up to date -- skipping
+warning: packagekit-1.0-1 is up to date -- skipping
+warning: flatpak-1.0-1 is up to date -- skipping
+resolving dependencies...
+looking for conflicting packages...
+
+Package (2)                                 New Version   Net Change  Download Size
+
+cachyos-extra-znver4/cosmic-initial-setup  1:1.12.0-1.1   51.96 MiB      15.06 MiB
+cachyos-extra-znver4/cosmic-store          1:1.12.0-1.1   47.37 MiB      13.26 MiB
+
+Total Download Size:    28.32 MiB
+Total Installed Size:   99.33 MiB
+
+:: Proceed with installation? [Y/n] 
+:: Retrieving packages...
+ cosmic-initial-setup-1:1.12.0-1.1-x86_64_v4 downloading...
+ cosmic-store-1:1.12.0-1.1-x86_64_v4 downloading...
+checking keyring...
+checking package integrity...
+loading package files...
+checking for file conflicts...
+:: Running pre-transaction hooks...
+(1/2) Performing snapper pre snapshots for the following configurations...
+(2/2) Checking for running applications...
+:: Processing package changes...
+installing cosmic-initial-setup...
+installing cosmic-store...
+:: Running post-transaction hooks...
+(1/6) Arming ConditionNeedsUpdate...
+(2/6) Updating the MIME type database...
+(3/6) Updating icon theme caches...
+(4/6) Updating the desktop file MIME type cache...
+(5/6) Performing snapper post snapshots for the following configurations...
+(6/6) Refreshing PackageKit...
+'''
+
+[[step]]
+do = "open"
+section = "Рабочие столы"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "choose COSMIC"
+name = "COSMIC"
+role = "push button"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "Check / Repair"
+name = "Проверить / Восстановить"
+role = "push button"
+timeout = 30
+
+[[step]]
+do = "press"
+label = "answer Yes"
+name = "Да"
+window = "main"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the operation has ended (Close is enabled)"
+name = "Закрыть"
+window = "main"
+timeout = 300
+
+[[step]]
+do = "assert"
+label = "Details is there"
+name = "Подробности"
+window = "main"
+
+[[step]]
+do = "press"
+label = "open Details when closed"
+name = "Подробности"
+window = "main"
+optional = true
+
+[[step]]
+do = "journal"
+label = "the journal reads well"
+window = "main"
+timeout = 10

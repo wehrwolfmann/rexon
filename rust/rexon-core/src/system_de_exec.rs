@@ -240,7 +240,7 @@ fn panel_backup_failed_see_details(de: &str) -> String {
     )
 }
 
-fn install_intro(main: usize, aur: usize) -> String {
+pub(crate) fn install_intro(main: usize, aur: usize) -> String {
     let head = ntr(
         "📦 Installing: %n package",
         "📦 Installing: %n packages",
@@ -257,7 +257,7 @@ fn install_intro(main: usize, aur: usize) -> String {
 /// Intro of «Check / Repair»: the desktop is already installed, the package
 /// manager will only verify the set and add what is missing, so «Install»
 /// would be untrue here.
-fn check_intro(main: usize, aur: usize) -> String {
+pub(crate) fn check_intro(main: usize, aur: usize) -> String {
     let head = ntr(
         "🔍 Checking: %n package",
         "🔍 Checking: %n packages",

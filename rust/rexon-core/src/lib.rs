@@ -106,6 +106,8 @@ pub mod installed_scan;
 pub mod installer;
 /// The executor that installs Rexon into the system (port of `install_to_system`).
 pub mod installer_exec;
+/// Rules of a progress journal for a person (raw output, counter runs, counts, plurals).
+pub mod journal_lint;
 /// Built-in KDE window decorations (Breeze, Oxygen, Aurorae QML themes).
 pub mod kdecoration;
 /// Keyboard layout in the configs of tiling desktops and Wayfire.
