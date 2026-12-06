@@ -1,0 +1,165 @@
+# Clicks on a live web wallpaper under the icons of the MATE desktop (X11),
+# as a person has it: only the installed packages (waywallen, waywallen-display
+# without waywallen-x11, open-wallpaper-engine, rexon), nothing from the live
+# HOME, no display manifest from the stand; the wallpaper is picked in the
+# Rexon window (Wallpaper Engine → the card → Apply), as a person does.
+# The same checks with the display client built from waywallen-display main:
+# desktop-wallpaper-clicks.
+# Format and safety: docs/testing.md, "Accessibility robot" → "Desktop stand".
+name = "desktop-wallpaper-clicks-packaged"
+description = """
+As desktop-wallpaper-clicks, with only what the packages install
+(display_client = "packaged") and the wallpaper applied from Rexon: the web
+page is on the desktop, then (a) a click on an empty spot reaches it, (b) a
+click on a Caja icon does not, (c) a right click opens Caja's menu."""
+language = "en"
+allow = []
+settle = 1.0
+
+[stand]
+desktop = "mate"
+window = true
+display_client = "packaged"
+
+[[stand.file]]
+path = "~/.steam/steam/steamapps/workshop/content/431960/3999999001/project.json"
+text = '{"title":"click test","type":"web","file":"index.html","workshopid":"3999999001","general":{"properties":{}}}'
+
+[[stand.file]]
+path = "~/.steam/steam/steamapps/workshop/content/431960/3999999001/index.html"
+text = """
+<!doctype html><html><head><style>
+html,body{margin:0;height:100%;background:#204080}
+#b{position:absolute;left:0;top:0;width:100%;height:100%;font:40px sans-serif;color:#fff;border:0;background:transparent}
+</style></head><body>
+<button id="b">click</button>
+<script>
+var n=0, colors=['#204080','#c03020','#20a040','#d0b020'];
+document.getElementById('b').addEventListener('click',function(){n++;document.body.style.background=colors[n%4];this.textContent='clicks: '+n;});
+</script></body></html>
+"""
+
+[[step]]
+do = "press"
+label = "the Wallpaper Engine tab"
+name = "Wallpaper Engine"
+ocr = true
+timeout = 60
+
+[[step]]
+do = "press"
+label = "the empty library finds the libraries"
+name = "Auto detect libraries"
+ocr = true
+timeout = 90
+
+[[step]]
+do = "press"
+label = "open the web wallpaper's card"
+name = "click test"
+ocr = true
+timeout = 90
+
+[[step]]
+do = "wait"
+label = "its details panel"
+name = "Layout override"
+ocr = true
+timeout = 30
+
+# Apply at its place (desktop-we-wallpapers says why).
+[[step]]
+do = "click_at"
+label = "Apply"
+x = 1766
+y = 1159
+
+[[step]]
+do = "log"
+label = "a display registered with the daemon"
+log = "daemon"
+contains = "registered with router"
+timeout = 60
+
+[[step]]
+do = "sleep"
+label = "the web renderer starts"
+seconds = 15
+
+[[step]]
+do = "shot"
+label = "what a person sees in Rexon after Apply"
+
+[[step]]
+do = "minimize"
+settle = 3
+
+[[step]]
+do = "color"
+label = "the web page (its blue) is on the desktop"
+area = { x = 560, y = 400, w = 800, h = 400 }
+color = "#204080"
+share = 0.6
+timeout = 30
+
+[[step]]
+do = "remember"
+label = "the wallpaper before the click on empty space"
+mark = "a"
+area = { x = 560, y = 400, w = 800, h = 400 }
+
+[[step]]
+do = "click_at"
+label = "(a) click on an empty spot above the button's label"
+point = "empty"
+near = [960, 450]
+
+[[step]]
+do = "changed"
+label = "(a) the wallpaper got the click"
+mark = "a"
+tolerance = 0.05
+timeout = 10
+
+[[step]]
+do = "remember"
+label = "the wallpaper before the click on the icon"
+mark = "b"
+area = { x = 560, y = 400, w = 800, h = 400 }
+
+[[step]]
+do = "click_at"
+label = "(b) click on the Trash icon"
+name = "Trash"
+
+[[step]]
+do = "unchanged"
+label = "(b) the wallpaper did not get the click"
+mark = "b"
+tolerance = 0.002
+seconds = 3
+
+[[step]]
+do = "assert"
+label = "(b) the icon is selected"
+name = "Trash"
+state = "selected"
+
+[[step]]
+do = "click_at"
+label = "(c) right click on an empty spot"
+point = "empty"
+near = [1400, 900]
+button = "right"
+
+[[step]]
+do = "wait"
+label = "(c) Caja's desktop menu is open"
+name = ["Change Desktop Background", "Create Folder"]
+role = "menu item"
+timeout = 10
+
+[[step]]
+do = "key"
+label = "close the menu"
+key = "Escape"

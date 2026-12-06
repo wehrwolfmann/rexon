@@ -741,6 +741,10 @@ struct Stand {
     /// The bubblewrap command line before the window (empty without bwrap).
     wrap: Vec<String>,
     notes: Vec<String>,
+    /// `daemon.log` of the output folder linked to the daemon output file of
+    /// a Rexon in the profile (`[stand] window`): a copy replaces the link
+    /// before the profile goes.
+    linked_logs: Vec<(PathBuf, PathBuf)>,
 }
 
 impl Stand {
@@ -958,6 +962,7 @@ impl Stand {
             blocked_log,
             wrap,
             notes,
+            linked_logs: Vec::new(),
         })
     }
 
@@ -1104,19 +1109,21 @@ impl Stand {
     }
 
     /// Raises the desktop of a desktop stand: the settings into the stand's
-    /// own dconf, the display manifest naming `client`, the window manager,
-    /// the file manager's desktop, the wallpaper daemon `daemon`; then tells
-    /// the daemon to find the stand's library and show the wallpaper. Every
-    /// step goes into `notes`. Returns the process id of the desktop.
+    /// own dconf, the display manifest naming `client` (`None`: the packaged
+    /// mode, no manifest from the stand), the window manager, the file
+    /// manager's desktop, the wallpaper daemon `daemon`; then tells the daemon
+    /// to find the stand's library and show the wallpaper. With `[stand]
+    /// window` the daemon is left to Rexon (it starts it, as for a person) and
+    /// its output file is linked as `daemon.log`. Every step goes into
+    /// `notes`. Returns the process id of the desktop.
     fn start_desktop(
         &mut self,
         out: &Path,
         config: &sc::StandConfig,
-        client: &Path,
+        client: Option<&Path>,
         daemon: &Path,
     ) -> Result<u32, String> {
         let kind = config.desktop.as_deref().ok_or("not a desktop stand")?;
-        let wallpaper = config.wallpaper.as_deref().ok_or("no wallpaper")?;
         for (schema, key, value) in ds::settings(kind) {
             let st = self
                 .command(&["gsettings", "set", schema, key, value])
@@ -1138,17 +1145,24 @@ impl Stand {
                 .collect::<Vec<_>>()
                 .join(", ")
         ));
-        let displays = self.profile.join("data").join("waywallen").join("displays");
-        std::fs::create_dir_all(&displays).map_err(|e| format!("displays: {e}"))?;
-        std::fs::write(
-            displays.join("x11.toml"),
-            ds::display_manifest(&client.to_string_lossy(), kind),
-        )
-        .map_err(|e| format!("display manifest: {e}"))?;
-        self.notes.push(format!(
-            "display client (manifest $XDG_DATA_HOME/waywallen/displays/x11.toml): {}",
-            client.display()
-        ));
+        match client {
+            Some(client) => {
+                let displays = self.profile.join("data").join("waywallen").join("displays");
+                std::fs::create_dir_all(&displays).map_err(|e| format!("displays: {e}"))?;
+                std::fs::write(
+                    displays.join("x11.toml"),
+                    ds::display_manifest(&client.to_string_lossy(), kind),
+                )
+                .map_err(|e| format!("display manifest: {e}"))?;
+                self.notes.push(format!(
+                    "display client (manifest $XDG_DATA_HOME/waywallen/displays/x11.toml): {}",
+                    client.display()
+                ));
+            }
+            None => self.notes.push(
+                "display client: packaged — no manifest from the stand, the daemon picks what the packages (and Rexon) give it".into(),
+            ),
+        }
 
         let wm = ds::window_manager(kind);
         let child = self
@@ -1200,6 +1214,25 @@ impl Stand {
             ds::DESKTOP_DATA_LIMIT >> 20
         ));
 
+        if config.window {
+            // Rexon starts the daemon itself; its output goes next to rexon.log.
+            let rexon_log = rexon_core::utils::log_dir_xdg(
+                Some(&self.profile.join("state").to_string_lossy()),
+                &self.profile.join("home").to_string_lossy(),
+            );
+            let target = PathBuf::from(rexon_core::we_client::daemon_output_log_path(&rexon_log));
+            let link = out.join("daemon.log");
+            let _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink(&target, &link)
+                .map_err(|e| format!("daemon.log link: {e}"))?;
+            self.linked_logs.push((link, target.clone()));
+            self.notes.push(format!(
+                "wallpaper daemon: left to Rexon (its output: {}, linked as daemon.log)",
+                target.display()
+            ));
+            return Ok(owner);
+        }
+        let wallpaper = config.wallpaper.as_deref().ok_or("no wallpaper")?;
         let port = free_port()?;
         let mut argv: Vec<String> = vec![
             daemon.to_string_lossy().into_owned(),
@@ -1226,7 +1259,13 @@ impl Stand {
             std::net::TcpStream::connect(("127.0.0.1", port)).is_ok()
         })
         .map_err(|_| "the wallpaper daemon did not listen in 30 s (see daemon.log)".to_string())?;
-        let shown = show_wallpaper(port, wallpaper)?;
+        let shown = show_wallpaper(port, wallpaper).map_err(|e| {
+            let log = std::fs::read_to_string(out.join("daemon.log")).unwrap_or_default();
+            match ds::last_daemon_error(&log) {
+                Some(l) => format!("{e}; the daemon's last error: {l}"),
+                None => e,
+            }
+        })?;
         self.notes.push(format!("wallpaper {wallpaper}: {shown}"));
         Ok(owner)
     }
@@ -1663,16 +1702,27 @@ fn seed_profile(
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("stand file {}: {e}", f.path))?;
         }
-        std::fs::write(&target, dirs.expand(&f.text))
-            .map_err(|e| format!("stand file {}: {e}", f.path))?;
+        match &f.from {
+            // Absolute by now (`a11y_scenario::resolve_stand_files`).
+            Some(from) => {
+                std::fs::copy(from, &target)
+                    .map_err(|e| format!("stand file {} from {from}: {e}", f.path))?;
+            }
+            None => std::fs::write(&target, dirs.expand(&f.text))
+                .map_err(|e| format!("stand file {}: {e}", f.path))?,
+        }
         if f.exec {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755))
                 .map_err(|e| format!("stand file {}: {e}", f.path))?;
         }
         notes.push(format!(
-            "stand file {}{}",
+            "stand file {}{}{}",
             f.path,
+            f.from
+                .as_deref()
+                .map(|p| format!(" (a copy of {p})"))
+                .unwrap_or_default(),
             if f.exec { " (executable)" } else { "" }
         ));
     }
@@ -1779,6 +1829,10 @@ impl Drop for Stand {
         kids.push(&mut self.xvfb);
         for c in kids {
             stop_group(c);
+        }
+        for (link, target) in &self.linked_logs {
+            let _ = std::fs::remove_file(link);
+            let _ = std::fs::copy(target, link);
         }
         let _ = std::fs::remove_dir_all(&self.profile);
         let _ = std::fs::remove_dir_all(&self.runtime);
@@ -3222,6 +3276,10 @@ struct Run<'a> {
     /// A desktop stand: its window manager keeps the desktop windows in
     /// order, and the robot must not lower them.
     desktop_stand: bool,
+    /// The Rexon window's pid on a desktop stand with `[stand] window`.
+    rexon_window: Option<u32>,
+    /// Its X windows a `minimize` step hid (for `restore`).
+    minimized: Vec<String>,
     /// What `remember` steps kept: the area, its picture, and where each log
     /// of the stand ended.
     marks: BTreeMap<String, Mark>,
@@ -4489,6 +4547,94 @@ impl Run<'_> {
                     std::thread::sleep(Duration::from_millis(300));
                 }
             }
+            Action::Color {
+                area,
+                rgb,
+                threshold,
+                share,
+            } => {
+                let want = format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2]);
+                let t = Instant::now();
+                let mut looks = 0;
+                loop {
+                    let now = match self.area_picture(*area, &slug) {
+                        Ok(p) => p,
+                        Err(e) => return Outcome::Fail(e),
+                    };
+                    looks += 1;
+                    let got = visual_compare::color_share(&now, *rgb, *threshold);
+                    if got >= *share || t.elapsed() >= s.timeout {
+                        let pic = self.keep(&slug, "area", &now);
+                        let seen = format!(
+                            "{:.1} % of the area is {want} (±{threshold}; wanted {:.1} %), mostly {}; after {:.1} s, {looks} look(s); see {pic}",
+                            got * 100.0,
+                            share * 100.0,
+                            visual_compare::dominant_color(&now)
+                                .map(|c| format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]))
+                                .unwrap_or_else(|| "nothing".into()),
+                            t.elapsed().as_secs_f64()
+                        );
+                        return if got >= *share {
+                            Outcome::Pass(seen)
+                        } else {
+                            Outcome::Fail(seen)
+                        };
+                    }
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+            }
+            Action::Minimize { restore } => {
+                let (Some(d), Some(pid)) = (self.display.clone(), self.rexon_window) else {
+                    return Outcome::Fail("no Rexon window on this desktop stand".into());
+                };
+                let Some(xdotool) = which("xdotool") else {
+                    return Outcome::Fail("no xdotool: the robot cannot minimize".into());
+                };
+                let xdo = |args: &[&str]| -> String {
+                    Command::new(&xdotool)
+                        .args(args)
+                        .env("DISPLAY", &d)
+                        .stderr(Stdio::null())
+                        .output()
+                        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+                        .unwrap_or_default()
+                };
+                if *restore {
+                    // The windows this run minimized (a minimized window is
+                    // not "visible" for a search).
+                    let ids = std::mem::take(&mut self.minimized);
+                    if ids.is_empty() {
+                        return Outcome::Fail("no Rexon window was minimized before".into());
+                    }
+                    for id in &ids {
+                        xdo(&["windowmap", id]);
+                        xdo(&["windowactivate", id]);
+                    }
+                    self.drv.log(format!(
+                        "stand: restored the Rexon window(s) {}",
+                        ids.join(", ")
+                    ));
+                    std::thread::sleep(settle);
+                    return Outcome::Pass(format!("{} window(s) restored", ids.len()));
+                }
+                let ids: Vec<String> = xdo(&["search", "--onlyvisible", "--pid", &pid.to_string()])
+                    .lines()
+                    .map(str::to_string)
+                    .collect();
+                if ids.is_empty() {
+                    return Outcome::Fail(format!("no shown window of the Rexon process {pid}"));
+                }
+                for id in &ids {
+                    xdo(&["windowminimize", id]);
+                }
+                self.drv.log(format!(
+                    "stand: minimized the Rexon window(s) {}",
+                    ids.join(", ")
+                ));
+                self.minimized = ids.clone();
+                std::thread::sleep(settle);
+                Outcome::Pass(format!("{} window(s) minimized", ids.len()))
+            }
             _ => Outcome::Fail("internal: not a desktop step".into()),
         }
     }
@@ -4724,7 +4870,9 @@ impl Run<'_> {
             Action::ClickAt { .. }
             | Action::Remember { .. }
             | Action::Changed { .. }
-            | Action::Log { .. } => self.desk_step(s),
+            | Action::Log { .. }
+            | Action::Color { .. }
+            | Action::Minimize { .. } => self.desk_step(s),
         }
     }
 
@@ -4787,14 +4935,17 @@ impl Run<'_> {
         })
         .unwrap_or_default();
         let languages = sc::ocr_languages(&self.language, &installed);
-        // Two reads, merged: the inverted grey picture with raised contrast
+        // Three reads, merged: the inverted grey picture with raised contrast
         // reads text on the plain background, a hard threshold reads the
         // captions over wallpaper previews (measured on the stand: each
-        // missed lines the other read).
+        // missed lines the other read), the grey picture as it is reads dark
+        // text on a light button (the waywallen «Apply»: both others turn it
+        // into light text on black and lose it).
         let mut lines: Vec<sc::OcrLine> = Vec::new();
         for filter in [
             &["-negate", "-level", "20%,80%"][..],
             &["-threshold", "70%", "-negate"][..],
+            &["-level", "20%,80%"][..],
         ] {
             let st = Command::new(&magick)
                 .arg(&raw)
@@ -5216,7 +5367,8 @@ fn attach_live(
 
 fn run_scenario(a: &Args, path: &Path) -> Result<(String, i32), String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let scen: Scenario = sc::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut scen: Scenario = sc::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    sc::resolve_stand_files(path, &mut scen.stand);
     clean_out(&a.out)?;
     let language = a.language.clone().or_else(|| scen.language.clone());
     let mut journal = Journal {
@@ -5240,6 +5392,8 @@ fn run_scenario(a: &Args, path: &Path) -> Result<(String, i32), String> {
     if desktop.is_some() && a.live {
         return Err("a desktop scenario runs on the stand only (it raises its own desktop)".into());
     }
+    // The Rexon window of a desktop stand with `[stand] window` (its pid).
+    let mut rexon_window: Option<u32> = None;
     let session = if let Some(kind) = desktop.as_deref() {
         // What the desktop needs; without it the scenario is skipped, not failed.
         let mut lacking = ds::missing(&ds::programs(kind), &|p| which(p).is_some());
@@ -5247,16 +5401,45 @@ fn run_scenario(a: &Args, path: &Path) -> Result<(String, i32), String> {
         if daemon.is_none() {
             lacking.push("waywallen".into());
         }
-        let client = a
+        let wanted = a
             .display_client
             .clone()
-            .or_else(|| scen.stand.display_client.as_deref().map(user_path))
-            .or_else(|| daemon.as_deref().and_then(default_display_client));
-        match &client {
-            Some(c) if !c.is_file() => lacking.push(c.display().to_string()),
-            None => lacking.push("waywallen-x11".into()),
-            _ => {}
+            .or_else(|| scen.stand.display_client.as_deref().map(user_path));
+        let packaged = wanted.as_deref() == Some(Path::new(ds::PACKAGED));
+        if scen.stand.window && !a.window.exists() {
+            lacking.push(a.window.display().to_string());
         }
+        let (client, packaged_note) = if packaged {
+            // As a person has it: the package's client, or Rexon's own output.
+            let x11 = Path::new(ds::PACKAGED_X11_CLIENT)
+                .is_file()
+                .then_some(ds::PACKAGED_X11_CLIENT);
+            let host =
+                Path::new("/usr/bin").join(rexon_core::wallpaper_engine::WALLPAPER_HOST_BINARY);
+            let host = host.is_file().then(|| host.to_string_lossy().into_owned());
+            match ds::packaged_client(x11, host.as_deref(), scen.stand.window) {
+                Ok(note) => (None, Some(note)),
+                Err(why) if lacking.is_empty() => {
+                    let why = format!("FAIL: {why}");
+                    journal.line(&why);
+                    let r = format!(
+                        "Rexon accessibility robot — scenario \"{}\"\nfile: {}\n\n== Summary ==\n  {why}\n",
+                        scen.name,
+                        path.display()
+                    );
+                    return Ok((r, 3));
+                }
+                Err(_) => (None, None),
+            }
+        } else {
+            let client = wanted.or_else(|| daemon.as_deref().and_then(default_display_client));
+            match &client {
+                Some(c) if !c.is_file() => lacking.push(c.display().to_string()),
+                None => lacking.push("waywallen-x11".into()),
+                _ => {}
+            }
+            (client, None)
+        };
         if !lacking.is_empty() {
             let why = format!(
                 "SKIPPED: this machine lacks what the {kind} desktop stand needs: {}",
@@ -5270,10 +5453,25 @@ fn run_scenario(a: &Args, path: &Path) -> Result<(String, i32), String> {
             );
             return Ok((r, sc::SKIPPED_CODE));
         }
-        let (daemon, client) = (daemon.unwrap_or_default(), client.unwrap_or_default());
+        let daemon = daemon.unwrap_or_default();
         let mut st = Stand::start(&a.out, &scen.stand, language.as_deref())?;
+        if packaged {
+            let home = std::env::var("HOME").unwrap_or_default();
+            for (k, v) in st.env.iter_mut() {
+                if k == "PATH" {
+                    *v = ds::packaged_path(v, &home);
+                }
+            }
+            st.notes.push(
+                "packaged: PATH without the folders of the live HOME (no ~/.local/bin, ~/.cargo/bin)"
+                    .into(),
+            );
+        }
+        if let Some(n) = packaged_note {
+            st.notes.push(n);
+        }
         let at = st.atspi(&a.out)?;
-        let started = st.start_desktop(&a.out, &scen.stand, &client, &daemon);
+        let started = st.start_desktop(&a.out, &scen.stand, client.as_deref(), &daemon);
         for n in &st.notes {
             journal.line(&format!("stand: {n}"));
         }
@@ -5281,12 +5479,27 @@ fn run_scenario(a: &Args, path: &Path) -> Result<(String, i32), String> {
         journal.line(&format!(
             "stand {}: {kind} desktop, display client {}",
             st.display,
-            client.display()
+            client
+                .as_deref()
+                .map(|c| c.display().to_string())
+                .unwrap_or_else(|| ds::PACKAGED.to_string())
         ));
         let exe = ds::desktop_exe(kind);
         let (bus, pid, win) = find_desktop(&at, owner, exe, Duration::from_secs(60)).ok_or(
             format!("{exe} did not appear on the accessibility bus in 60 s (see desktop.log)"),
         )?;
+        if scen.stand.window {
+            let w = st.launch(&a.window, &a.out)?;
+            let (_, rpid, _) = find_rexon(&at, Some(w), None, Duration::from_secs(60)).ok_or(
+                "the Rexon window did not appear on the accessibility bus in 60 s (see window.log)",
+            )?;
+            journal.line(&format!(
+                "stand: Rexon window {} on the desktop, {}",
+                a.window.display(),
+                st.maximize(rpid)
+            ));
+            rexon_window = Some(rpid);
+        }
         stand = Some(st);
         Session {
             at,
@@ -5362,6 +5575,8 @@ fn run_scenario(a: &Args, path: &Path) -> Result<(String, i32), String> {
             .clone()
             .unwrap_or_else(rexon_core::utils::env_locale),
         desktop_stand: desktop.is_some(),
+        rexon_window,
+        minimized: Vec::new(),
         marks: BTreeMap::new(),
     };
     let mut results: Vec<(usize, String, Outcome, bool)> = Vec::new();

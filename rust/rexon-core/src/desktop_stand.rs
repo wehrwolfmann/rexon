@@ -112,6 +112,75 @@ pub fn display_manifest(bin: &str, kind: &str) -> String {
     )
 }
 
+/// `display_client = "packaged"` / `--display-client packaged`: the display
+/// client is what the installed packages give, as on a person's machine.
+pub const PACKAGED: &str = "packaged";
+
+/// The X11 display client of the waywallen-display package (built with its
+/// `x11` feature only).
+pub const PACKAGED_X11_CLIENT: &str = "/usr/bin/waywallen-x11";
+
+/// `PATH` without the folders of `home` (`~/.local/bin` with a waywallen
+/// AppImage, `~/.cargo/bin`): in the packaged mode nothing of the person's own
+/// builds stands in for a package.
+pub fn packaged_path(path: &str, home: &str) -> String {
+    let home = home.trim_end_matches('/');
+    path.split(':')
+        .filter(|d| {
+            !d.is_empty()
+                && (home.is_empty() || !(*d == home || d.starts_with(&format!("{home}/"))))
+        })
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
+/// What displays wallpapers on an X11 desktop of a machine with only
+/// packages: the waywallen-display package's `waywallen-x11`, else — with the
+/// Rexon window on the stand — Rexon's own output (`rexon_host`, its
+/// wallpaper host in `--mode waywallen`, which Rexon registers with the
+/// daemon on «Apply»). `Ok` — a note for the journal; `Err` — why Wallpaper
+/// Engine wallpapers cannot reach the desktop (the run FAILS with it).
+pub fn packaged_client(
+    x11_client: Option<&str>,
+    rexon_host: Option<&str>,
+    window: bool,
+) -> Result<String, String> {
+    const NO_X11: &str = "no X11 display client: waywallen-x11 is not installed (the waywallen-display package is built without its x11 feature)";
+    match (x11_client, rexon_host, window) {
+        (Some(c), _, _) => Ok(format!("packaged: the daemon's X11 display client is {c}")),
+        (None, Some(h), true) => Ok(format!(
+            "packaged: {NO_X11}; the only X11 output is Rexon's own ({h} --mode waywallen, registered by Rexon on «Apply»)"
+        )),
+        (None, None, true) => Err(format!(
+            "{NO_X11}, and Rexon's wallpaper host is not installed either — Wallpaper Engine wallpapers cannot reach the desktop"
+        )),
+        (None, _, false) => Err(format!(
+            "{NO_X11} — Wallpaper Engine wallpapers cannot reach the desktop (without Rexon nothing else gives the daemon an output)"
+        )),
+    }
+}
+
+/// The last error the daemon wrote (its log text), for a stand that could not
+/// show the wallpaper: the reason is usually there, not in the control plane's
+/// answer ("no display registered" while a renderer failed to start).
+pub fn last_daemon_error(log: &str) -> Option<String> {
+    log.lines()
+        .rev()
+        .find(|l| {
+            l.contains(" ERROR ")
+                || l.contains("] ERROR")
+                || l.contains(" WARN waywallen::wallframe")
+        })
+        .map(|l| {
+            let l = l.trim();
+            let mut end = l.len().min(400);
+            while !l.is_char_boundary(end) {
+                end -= 1;
+            }
+            l[..end].to_string()
+        })
+}
+
 fn toml_string(s: &str) -> String {
     let mut out = String::from("\"");
     for c in s.chars() {
@@ -462,6 +531,51 @@ mod tests {
         let (frame, used) = parse_frame(&server, 100).unwrap().unwrap();
         assert_eq!((frame.payload, used), (vec![9, 8, 7], 5));
         assert!(parse_frame(&[0x82, 126, 0x10, 0], 100).is_err());
+    }
+
+    #[test]
+    fn packaged_mode_drops_the_home_folders_from_path() {
+        assert_eq!(
+            packaged_path(
+                "/tmp/p/bin:/home/a/.local/bin:/usr/local/bin:/home/a/.cargo/bin:/usr/bin:/home/ab/bin:",
+                "/home/a/"
+            ),
+            "/tmp/p/bin:/usr/local/bin:/usr/bin:/home/ab/bin"
+        );
+        assert_eq!(packaged_path("/usr/bin", ""), "/usr/bin");
+    }
+
+    #[test]
+    fn packaged_mode_names_the_missing_x11_client() {
+        let ok = packaged_client(Some(PACKAGED_X11_CLIENT), None, false).unwrap();
+        assert!(ok.contains("/usr/bin/waywallen-x11"), "{ok}");
+        let host = packaged_client(None, Some("/usr/bin/rexon-wallpaper-host"), true).unwrap();
+        assert!(
+            host.contains("waywallen-x11 is not installed") && host.contains("Rexon's own"),
+            "{host}"
+        );
+        for (host, window) in [
+            (None, true),
+            (Some("/usr/bin/rexon-wallpaper-host"), false),
+            (None, false),
+        ] {
+            let e = packaged_client(None, host, window).unwrap_err();
+            assert!(
+                e.contains("waywallen-x11") && e.contains("cannot reach the desktop"),
+                "{e}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_last_daemon_error_is_found() {
+        let log = "2026 INFO waywallen: started\n\
+                   2026 ERROR waywallen::api::websocket::wire: request 3 failed: spawn failed: BrowserHost::Init failed\n\
+                   2026 INFO waywallen: later\n";
+        assert!(last_daemon_error(log)
+            .unwrap()
+            .contains("BrowserHost::Init failed"));
+        assert_eq!(last_daemon_error("all fine\n"), None);
     }
 
     #[test]

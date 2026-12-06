@@ -1,0 +1,185 @@
+# Ordinary wallpapers of the Wallpaper Engine tab (a Workshop video and a
+# picture) reach the real MATE desktop (X11) on a machine with packages only:
+# waywallen, waywallen-display (without waywallen-x11: its x11 feature is not
+# built), open-wallpaper-engine and rexon — nothing from the live HOME, no
+# display manifest from the stand. The output is then Rexon's own
+# (rexon-wallpaper-host --mode waywallen, registered on «Apply»); without it
+# the run FAILS and names the missing client.
+# Format and safety: docs/testing.md, "Accessibility robot" → "Desktop stand".
+#
+# The media (tools/robot-scenarios/media/), made with ffmpeg:
+#   ffmpeg -f lavfi -i color=c=0xd02090:s=320x200:d=1 -frames:v 1 robot-magenta.png
+#   ffmpeg -f lavfi -i color=c=0x20c040:s=320x200:r=25:d=4 \
+#     -f lavfi -i color=c=white:s=60x60:r=25:d=4 \
+#     -filter_complex "[0][1]overlay=x='mod(t*80,260)':y='mod(t*50,140)'" \
+#     -c:v libx264 -pix_fmt yuv420p -preset veryslow -crf 30 -an robot-green.mp4
+name = "desktop-we-wallpapers-packaged"
+description = """
+As desktop-we-wallpapers, with only what the packages install
+(display_client = "packaged")."""
+language = "en"
+allow = []
+settle = 1.0
+
+[stand]
+desktop = "mate"
+window = true
+display_client = "packaged"
+
+# A picture of the waywallen image source (auto-detect scans ~/Pictures/Wallpapers).
+[[stand.file]]
+path = "~/Pictures/Wallpapers/Robot Magenta.png"
+from = "tools/robot-scenarios/media/robot-magenta.png"
+
+# A Wallpaper Engine video project of the Workshop folder.
+[[stand.file]]
+path = "~/.steam/steam/steamapps/workshop/content/431960/3999999002/robot-green.mp4"
+from = "tools/robot-scenarios/media/robot-green.mp4"
+
+[[stand.file]]
+path = "~/.steam/steam/steamapps/workshop/content/431960/3999999002/project.json"
+text = '{"title":"Robot Green Video","type":"video","file":"robot-green.mp4","workshopid":"3999999002","general":{"properties":{}}}'
+
+[[step]]
+do = "press"
+label = "the Wallpaper Engine tab"
+name = "Wallpaper Engine"
+ocr = true
+timeout = 60
+
+[[step]]
+do = "press"
+label = "the empty library finds the libraries"
+name = "Auto detect libraries"
+ocr = true
+timeout = 90
+
+# ── the video ────────────────────────────────────────────────────────────────
+
+[[step]]
+do = "press"
+label = "open the video card"
+contains = "Robot Green"
+ocr = true
+timeout = 90
+
+[[step]]
+do = "wait"
+label = "the video's details panel"
+name = "Layout override"
+ocr = true
+timeout = 30
+
+# The waywallen «Apply» publishes nothing to AT-SPI and tesseract does not
+# read its dark label on the light button (tried: four filters, three
+# scales); it is pinned to the bottom of the details panel, at this place of
+# the maximized window on the 1920×1200 stand.
+[[step]]
+do = "click_at"
+label = "Apply (the video)"
+x = 1766
+y = 1159
+
+[[step]]
+do = "log"
+label = "a display registered with the daemon"
+log = "daemon"
+contains = "registered with router"
+timeout = 60
+
+[[step]]
+do = "minimize"
+settle = 3
+
+# Between the Caja icons (below the Computer label, above the Home folder).
+[[step]]
+do = "color"
+label = "the video's green between the icons"
+area = { x = 40, y = 98, w = 100, h = 22 }
+color = "#20c040"
+pixel_threshold = 48
+share = 0.8
+timeout = 20
+
+[[step]]
+do = "color"
+label = "the video's green on the open desktop"
+area = { x = 400, y = 200, w = 1400, h = 900 }
+color = "#20c040"
+pixel_threshold = 48
+share = 0.6
+timeout = 20
+
+[[step]]
+do = "remember"
+label = "a frame of the video"
+mark = "video"
+area = { x = 200, y = 0, w = 1720, h = 1200 }
+
+[[step]]
+do = "changed"
+label = "the video plays (the white square moves)"
+mark = "video"
+tolerance = 0.01
+timeout = 10
+
+# ── the picture ──────────────────────────────────────────────────────────────
+
+[[step]]
+do = "restore"
+settle = 2
+
+[[step]]
+do = "press"
+label = "open the picture card"
+contains = "Robot Magenta"
+ocr = true
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the picture's details panel"
+name = "Layout override"
+ocr = true
+timeout = 30
+
+[[step]]
+do = "click_at"
+label = "Apply (the picture)"
+x = 1766
+y = 1159
+
+[[step]]
+do = "minimize"
+settle = 3
+
+[[step]]
+do = "color"
+label = "the picture's magenta between the icons"
+area = { x = 40, y = 98, w = 100, h = 22 }
+color = "#d02090"
+pixel_threshold = 40
+share = 0.9
+timeout = 30
+
+[[step]]
+do = "color"
+label = "the picture's magenta on the open desktop"
+area = { x = 400, y = 200, w = 1400, h = 900 }
+color = "#d02090"
+pixel_threshold = 40
+share = 0.95
+timeout = 20
+
+[[step]]
+do = "remember"
+label = "the picture"
+mark = "picture"
+area = { x = 200, y = 0, w = 1720, h = 1200 }
+
+[[step]]
+do = "unchanged"
+label = "the picture holds still"
+mark = "picture"
+tolerance = 0.002
+seconds = 3
