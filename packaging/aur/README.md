@@ -141,7 +141,7 @@ makepkg -f -p PKGBUILD.bundled-engine
 
 What it changes compared to the PKGBUILD:
 
-- `depends`: instead of `waywallen>=…` and `open-wallpaper-engine>=…` —
+- `depends`: instead of `waywallen` and `open-wallpaper-engine` —
   `fuse3` (the AppImage runtime) and `at-spi2-core` (CEF inside the plugin);
 - sources: the `waywallen-${_ww_ver}` AppImage, the waywallen MIT license,
   the OWE plugin release `${_owe_ver}`, the OWE git tag with its lito
@@ -200,14 +200,17 @@ keeps the distribution PKGBUILD free of the bundled recipe.
   lags behind the vendored `QML_MATERIAL_PIN`; when changing the pin, recompute the sha256
   of the five fonts (`makepkg -g`) and update `.SRCINFO`.
 - The wallpaper engine comes as separate packages (since 2026-10-30):
-  `depends` on `waywallen>=${_ww_min}` and `open-wallpaper-engine>=${_owe_min}`;
+  `depends` on `waywallen` and `open-wallpaper-engine`, without versions
+  (`waywallen-bin` provides `waywallen` with no version, and pacman does not
+  count that for `waywallen>=…`; `_ww_min`/`_owe_min` only record the tested
+  minimum and feed the checks of the bundled variant);
   by default the Rexon package does not carry the AppImage, the OWE plugin
   or its sources (the bundled variant is `PKGBUILD.bundled-engine`, see
   "Local build"). Both packages are currently in the AUR (ZhangHua):
   `makepkg -s` will not fetch them — install them beforehand (`paru -S
-  waywallen open-wallpaper-engine`). `waywallen-bin` does not satisfy the
-  versioned dependency of `open-wallpaper-engine` (its `provides=waywallen`
-  has no version). `_ww_min` must match `proto/UPSTREAM_TAG` — the core
+  waywallen open-wallpaper-engine`). `waywallen-bin` still does not satisfy
+  the versioned dependency of the AUR `open-wallpaper-engine` itself
+  (`waywallen>=0.6.1`). `_ww_min` must match `proto/UPSTREAM_TAG` — the core
   tests check this; on a vendor bump raise it, check the plugin contract
   (`SUPPORTED_ENTRY_VERSIONS`, `SPAWN_VERSION`) and `_owe_min`, and update
   `.SRCINFO`; for the bundled variant (`PKGBUILD.bundled-engine`) also `_ww_ver`, `_owe_ver`, their
