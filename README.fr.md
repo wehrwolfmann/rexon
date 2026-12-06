@@ -19,6 +19,8 @@ Rexon est écrit en Rust, son interface en Qt 6 / QML (via [cxx-qt](https://gith
 Le programme est jeune : son numéro de version est encore 0.x, et la
 plateforme principale de développement et de test est Arch Linux / CachyOS.
 
+[![Télécharger](https://img.shields.io/badge/T%C3%A9l%C3%A9charger-Debian%20%C2%B7%20Ubuntu%20%C2%B7%20Fedora%20%C2%B7%20openSUSE%20%C2%B7%20Arch%20%C2%B7%20AppImage-2EA043?style=for-the-badge)](#installation)
+
 ![Rexon : un fond d'écran animé de Wallpaper Engine appliqué à tout le bureau](.github/screenshots/live-wallpaper.gif)
 
 ![Rexon : un thème global MATE appliqué — tout le bureau change d'apparence](.github/screenshots/global-theme.gif)
@@ -165,41 +167,77 @@ Version française : [Bureaux](guide/fr/desktops.md) · [Apparence](guide/fr/ap
 |---|---|
 | Arch Linux, CachyOS et les autres distributions basées sur Arch | Plateforme principale : Rexon y est développé et testé. Voir [Installation](#installation). |
 | SteamOS (Steam Deck, Steam Machine) | Les environnements de bureau sont installés sous forme d'images `systemd-sysext`, car `/usr` est en lecture seule et remplacé à chaque mise à jour du système. |
-| Debian / Ubuntu, Fedora, openSUSE, Gentoo, Alpine, Void, Solus, Clear Linux, ALT | Rexon a des tables de paquets pour ces familles, mais elles sont beaucoup moins testées. |
+| Debian testing, Ubuntu 26.04, Fedora 45, openSUSE Tumbleweed | Paquets prêts à l'emploi pour chaque version ; la CI les installe dans un conteneur propre. Debian 13 n'est pas encore pris en charge : il fournit Qt 6.8, alors qu'il faut 6.9 ou plus récent. Voir [Installation](#installation). |
+| Gentoo, Alpine, Void, Solus, Clear Linux, ALT | Rexon sait installer des logiciels sur ces systèmes, mais c'est moins testé. Essayez l'AppImage. |
 | NixOS | Rexon n'installe pas lui-même les environnements de bureau, il fournit un fragment pour `configuration.nix`. |
 
 Le paquet est construit pour x86_64. Qt 6.9 ou plus récent est nécessaire.
 
 ## Installation
 
-Pour Arch Linux / CachyOS, ce dépôt contient deux paquets :
+[![Debian testing](https://img.shields.io/badge/Debian_testing-.deb-A81D33?style=for-the-badge&logo=debian&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu_26.04-.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![Fedora 45](https://img.shields.io/badge/Fedora_45-.rpm-51A2DA?style=for-the-badge&logo=fedora&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![openSUSE Tumbleweed](https://img.shields.io/badge/openSUSE_Tumbleweed-.rpm-73BA25?style=for-the-badge&logo=opensuse&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![Arch Linux / CachyOS](https://img.shields.io/badge/Arch_Linux_%7C_CachyOS-.pkg.tar.zst-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![AppImage](https://img.shields.io/badge/Autres_syst%C3%A8mes-AppImage-4B5563?style=for-the-badge&logo=appimage&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 
-- [`packaging/rexon/`](packaging/rexon/) — la version publiée. Elle est
-  construite à partir de l'étiquette de version signée (`v0.1.2`), et
-  `makepkg` vérifie la signature de l'étiquette avec la clé
-  `B4505C7C7841ECC12D7A0E9D0083083C32159A72`. Importez la clé une fois :
-  `curl -s https://github.com/wehrwolfmann.gpg | gpg --import`.
-- [`packaging/aur/`](packaging/aur/) — `rexon-git`, le code le plus récent de
-  `main`.
+Les boutons mènent à la page de la dernière version publiée : téléchargez le
+fichier pour votre système et exécutez la commande dans le dossier où il a été
+enregistré. Les paquets pour Debian, Ubuntu, Fedora et openSUSE intègrent déjà
+le moteur de fonds d'écran animés (`waywallen` et Open Wallpaper Engine). Sous
+Arch, il faut l'installer depuis l'AUR — la commande est ci-dessous.
 
-Le moteur de fonds d'écran est fourni par des paquets AUR séparés : le démon
-`waywallen` et son greffon `open-wallpaper-engine` ; la construction demande
-aussi `lito` (AUR). Installez-les d'abord, puis construisez Rexon :
+**Debian testing / Ubuntu 26.04**
 
 ```sh
-paru -S waywallen open-wallpaper-engine lito
-git clone https://github.com/wehrwolfmann/rexon.git
-cd rexon/packaging/rexon
-makepkg -si
+sudo apt install ./rexon_*+forky_amd64.deb         # Debian testing
+sudo apt install ./rexon_*+ubuntu26.04_amd64.deb   # Ubuntu 26.04
 ```
 
-Sans assistant AUR, construisez chacun des trois de la même façon,
-`waywallen` avant `open-wallpaper-engine` :
-`git clone https://aur.archlinux.org/<nom>.git && cd <nom> && makepkg -si`.
-`waywallen-bin` (l'AppImage précompilée) ne convient pas encore : il fournit
-`waywallen` sans version, et pacman n'en tient pas compte pour la dépendance
-`waywallen>=0.6.3` de Rexon et d'`open-wallpaper-engine`. Sous Plasma, Rexon
-installe lui-même le greffon de fond d'écran `plasma-wallpaper-waywallen`.
+**Fedora 45**
+
+```sh
+sudo dnf install ./rexon-*.fc45.x86_64.rpm
+```
+
+**openSUSE Tumbleweed**
+
+```sh
+sudo zypper install --allow-unsigned-rpm ./rexon-*.tw.x86_64.rpm
+```
+
+**Arch Linux / CachyOS** — d'abord le moteur depuis l'AUR, puis le paquet lui-même :
+
+```sh
+paru -S waywallen open-wallpaper-engine
+sudo pacman -U ./rexon-*-x86_64.pkg.tar.zst
+```
+
+Si `waywallen-bin` est installé chez vous, Rexon fonctionne avec lui, mais
+`open-wallpaper-engine` de l'AUR ne s'installe pas à côté : il exige
+`waywallen` avec un numéro de version, et `waywallen-bin` n'en déclare pas.
+Dans ce cas, remplacez `waywallen-bin` par `waywallen`. Sous Plasma, Rexon
+installe lui-même le greffon de fond d'écran `plasma-wallpaper-waywallen`. Le
+code le plus récent de `main` est le paquet `rexon-git`, voir
+[Construire depuis les sources](#construire-depuis-les-sources).
+
+**Autres systèmes — AppImage**
+
+```sh
+chmod +x Rexon-*-x86_64.AppImage
+./Rexon-*-x86_64.AppImage
+```
+
+Pour mettre à jour l'AppImage, utilisez AppImageUpdate ou Gear Lever. Si vous
+utilisez un lecteur d'écran (Orca, par exemple), installez le paquet pour votre
+système : dans l'AppImage, il ne fonctionne pas encore.
+
+**Vérification du fichier.** À côté de chaque fichier de la version se trouve
+un `.sha256` ; téléchargez-le dans le même dossier et exécutez
+`sha256sum -c <nom du fichier>.sha256` — la réponse doit être `OK`.
+L'étiquette de version est signée avec la clé
+`B4505C7C7841ECC12D7A0E9D0083083C32159A72`.
 
 ## Construire depuis les sources
 
@@ -244,6 +282,24 @@ tools/build_qml_material.sh
 tools/build_qml_control.sh
 tools/build_qml_qextra.sh    # nécessite lito >= 0.8.11, clang, lld (AUR : lito ou lito-bin)
 ```
+
+Vous pouvez aussi construire vous-même le paquet de la version pour Arch Linux /
+CachyOS : [`packaging/rexon/`](packaging/rexon/) est construit à partir de
+l'étiquette de version signée, et `makepkg` en vérifie la signature avec la clé
+ci-dessus. Importez la clé une fois et construisez (`lito` n'est nécessaire
+qu'à la construction) :
+
+```sh
+curl -s https://github.com/wehrwolfmann.gpg | gpg --import
+paru -S waywallen open-wallpaper-engine lito
+git clone https://github.com/wehrwolfmann/rexon.git
+cd rexon/packaging/rexon
+makepkg -si
+```
+
+Sans assistant AUR, construisez chacun des trois de la même façon,
+`waywallen` avant `open-wallpaper-engine` :
+`git clone https://aur.archlinux.org/<nom>.git && cd <nom> && makepkg -si`.
 
 Pour tout obtenir d'un coup — les modules, les assistants privilégiés et
 leurs politiques polkit —, construisez plutôt le paquet (les paquets du
