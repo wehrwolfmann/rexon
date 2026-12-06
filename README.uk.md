@@ -17,6 +17,8 @@ Rexon написано мовою Rust, інтерфейс — на Qt 6 / QML (
 Програма молода: номер версії поки що 0.x, а основна платформа розробки й
 перевірки — Arch Linux / CachyOS.
 
+[![Завантажити](https://img.shields.io/badge/%D0%97%D0%B0%D0%B2%D0%B0%D0%BD%D1%82%D0%B0%D0%B6%D0%B8%D1%82%D0%B8-Debian%20%C2%B7%20Ubuntu%20%C2%B7%20Fedora%20%C2%B7%20openSUSE%20%C2%B7%20Arch%20%C2%B7%20AppImage-2EA043?style=for-the-badge)](#встановлення)
+
 ![Rexon: живі шпалери Wallpaper Engine застосовуються на всю стільницю](.github/screenshots/live-wallpaper.gif)
 
 ![Rexon: застосування глобальної теми MATE — уся стільниця змінює вигляд](.github/screenshots/global-theme.gif)
@@ -150,39 +152,75 @@ Rexon написано мовою Rust, інтерфейс — на Qt 6 / QML (
 |---|---|
 | Arch Linux, CachyOS та інші дистрибутиви на основі Arch | Основна платформа: тут Rexon розробляють і перевіряють. Див. [Встановлення](#встановлення). |
 | SteamOS (Steam Deck, Steam Machine) | Стільниці встановлюються образами `systemd-sysext`, бо `/usr` доступний лише для читання й замінюється під час кожного оновлення ОС. |
-| Debian / Ubuntu, Fedora, openSUSE, Gentoo, Alpine, Void, Solus, Clear Linux, ALT | Таблиці пакунків для цих родин у Rexon є, але перевірено їх значно менше. |
+| Debian testing, Ubuntu 26.04, Fedora 45, openSUSE Tumbleweed | Готові пакунки до кожного випуску; CI встановлює їх у чистому контейнері. Debian 13 поки не підтримується: у ньому Qt 6.8, а потрібен 6.9 або новіший. Див. [Встановлення](#встановлення). |
+| Gentoo, Alpine, Void, Solus, Clear Linux, ALT | Rexon знає, як встановлювати програми в цих системах, але перевірено це менше. Спробуйте AppImage. |
 | NixOS | Rexon не встановлює стільниці сам, а видає фрагмент для `configuration.nix`. |
 
 Пакунок збирається для x86_64. Потрібен Qt 6.9 або новіший.
 
 ## Встановлення
 
-Для Arch Linux / CachyOS у цьому репозиторії два пакунки:
+[![Debian testing](https://img.shields.io/badge/Debian_testing-.deb-A81D33?style=for-the-badge&logo=debian&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu_26.04-.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![Fedora 45](https://img.shields.io/badge/Fedora_45-.rpm-51A2DA?style=for-the-badge&logo=fedora&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![openSUSE Tumbleweed](https://img.shields.io/badge/openSUSE_Tumbleweed-.rpm-73BA25?style=for-the-badge&logo=opensuse&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![Arch Linux / CachyOS](https://img.shields.io/badge/Arch_Linux_%7C_CachyOS-.pkg.tar.zst-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![AppImage](https://img.shields.io/badge/%D0%86%D0%BD%D1%88%D1%96_%D1%81%D0%B8%D1%81%D1%82%D0%B5%D0%BC%D0%B8-AppImage-4B5563?style=for-the-badge&logo=appimage&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 
-- [`packaging/rexon/`](packaging/rexon/) — випуск. Збирається з підписаної мітки
-  випуску (`v0.1.2`), і `makepkg` звіряє підпис мітки з ключем
-  `B4505C7C7841ECC12D7A0E9D0083083C32159A72`. Імпортуйте ключ один раз:
-  `curl -s https://github.com/wehrwolfmann.gpg | gpg --import`.
-- [`packaging/aur/`](packaging/aur/) — `rexon-git`, свіжий код із `main`.
+Кнопки ведуть на сторінку останнього випуску: завантажте файл для своєї системи
+й виконайте команду в теці, куди його збережено. У пакунки для Debian, Ubuntu,
+Fedora та openSUSE рушій живих шпалер (`waywallen` і Open Wallpaper Engine) уже
+вбудовано. Для Arch його потрібно встановити з AUR — команда нижче.
 
-Рушій шпалер встановлюється окремими пакунками з AUR: демон `waywallen` і
-його плагін `open-wallpaper-engine`; для збирання потрібен ще `lito` (AUR).
-Спершу встановіть їх, потім зберіть Rexon:
+**Debian testing / Ubuntu 26.04**
 
 ```sh
-paru -S waywallen open-wallpaper-engine lito
-git clone https://github.com/wehrwolfmann/rexon.git
-cd rexon/packaging/rexon
-makepkg -si
+sudo apt install ./rexon_*+forky_amd64.deb         # Debian testing
+sudo apt install ./rexon_*+ubuntu26.04_amd64.deb   # Ubuntu 26.04
 ```
 
-Без помічника AUR зберіть кожен із трьох так само, `waywallen` раніше за
-`open-wallpaper-engine`:
-`git clone https://aur.archlinux.org/<назва>.git && cd <назва> && makepkg -si`.
-`waywallen-bin` (готовий AppImage) поки не підходить: він оголошує `waywallen`
-без версії, і pacman не зараховує його для залежності `waywallen>=0.6.3` у
-Rexon і в `open-wallpaper-engine`. У Plasma модуль шпалер
-`plasma-wallpaper-waywallen` Rexon встановлює сам.
+**Fedora 45**
+
+```sh
+sudo dnf install ./rexon-*.fc45.x86_64.rpm
+```
+
+**openSUSE Tumbleweed**
+
+```sh
+sudo zypper install --allow-unsigned-rpm ./rexon-*.tw.x86_64.rpm
+```
+
+**Arch Linux / CachyOS** — спершу рушій з AUR, потім сам пакунок:
+
+```sh
+paru -S waywallen open-wallpaper-engine
+sudo pacman -U ./rexon-*-x86_64.pkg.tar.zst
+```
+
+Якщо у вас встановлено `waywallen-bin`, Rexon із ним працює, але
+`open-wallpaper-engine` з AUR із ним не встановлюється: той вимагає `waywallen`
+з номером версії, а `waywallen-bin` його не оголошує. У такому разі замініть
+`waywallen-bin` на `waywallen`. У Plasma модуль шпалер
+`plasma-wallpaper-waywallen` Rexon встановлює сам. Свіжий код із `main` —
+пакунок `rexon-git`, див.
+[Збирання з початкового коду](#збирання-з-початкового-коду).
+
+**Інші системи — AppImage**
+
+```sh
+chmod +x Rexon-*-x86_64.AppImage
+./Rexon-*-x86_64.AppImage
+```
+
+Щоб оновлювати AppImage, використовуйте AppImageUpdate або Gear Lever. Якщо ви
+користуєтеся програмою читання з екрана (наприклад, Orca), встановлюйте пакунок
+для своєї системи: в AppImage вона поки не працює.
+
+**Перевірка файлу.** Поруч із кожним файлом випуску лежить `.sha256`;
+завантажте його в ту саму теку й виконайте
+`sha256sum -c <назва файлу>.sha256` — відповідь має бути `OK`. Мітку випуску підписано ключем
+`B4505C7C7841ECC12D7A0E9D0083083C32159A72`.
 
 ## Збирання з початкового коду
 
@@ -224,6 +262,23 @@ tools/build_qml_material.sh
 tools/build_qml_control.sh
 tools/build_qml_qextra.sh    # потрібні lito >= 0.8.11, clang, lld (AUR: lito або lito-bin)
 ```
+
+Пакунок випуску для Arch Linux / CachyOS можна зібрати й самому:
+[`packaging/rexon/`](packaging/rexon/) збирається з підписаної мітки випуску,
+і `makepkg` звіряє її підпис із ключем вище. Імпортуйте ключ один раз і зберіть
+(`lito` потрібен лише під час збирання):
+
+```sh
+curl -s https://github.com/wehrwolfmann.gpg | gpg --import
+paru -S waywallen open-wallpaper-engine lito
+git clone https://github.com/wehrwolfmann/rexon.git
+cd rexon/packaging/rexon
+makepkg -si
+```
+
+Без помічника AUR зберіть кожен із трьох так само, `waywallen` раніше за
+`open-wallpaper-engine`:
+`git clone https://aur.archlinux.org/<назва>.git && cd <назва> && makepkg -si`.
 
 Щоб отримати все одразу — модулі, привілейованих помічників та їхні
 політики polkit, — краще зберіть пакунок (пакунки рушія вище потрібні й тут):

@@ -10,6 +10,8 @@ Rexon 是一款免费的 Linux 桌面环境管理器。在同一个窗口里，�
 
 Rexon 使用 Rust 编写，界面基于 Qt 6 / QML（通过 [cxx-qt](https://github.com/KDAB/cxx-qt)）。目前仍处于早期阶段：版本号还是 0.x，主要的开发和测试平台是 Arch Linux / CachyOS。
 
+[![下载](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Debian%20%C2%B7%20Ubuntu%20%C2%B7%20Fedora%20%C2%B7%20openSUSE%20%C2%B7%20Arch%20%C2%B7%20AppImage-2EA043?style=for-the-badge)](#安装)
+
 ![Rexon：将 Wallpaper Engine 动态壁纸应用到整个桌面](.github/screenshots/live-wallpaper.gif)
 
 ![Rexon：应用 MATE 全局主题——整个桌面随之改变外观](.github/screenshots/global-theme.gif)
@@ -103,28 +105,61 @@ Rexon 使用 Rust 编写，界面基于 Qt 6 / QML（通过 [cxx-qt](https://git
 |---|---|
 | Arch Linux、CachyOS 及其他基于 Arch 的发行版 | 主要平台：在这里开发和测试。参见 [安装](#安装)。 |
 | SteamOS（Steam Deck、Steam Machine） | 由于 `/usr` 是只读的，且每次系统更新都会被替换，桌面以 `systemd-sysext` 镜像的形式安装。 |
-| Debian / Ubuntu、Fedora、openSUSE、Gentoo、Alpine、Void、Solus、Clear Linux、ALT | Rexon 内置了这些发行版家族的软件包表，但测试要少得多。 |
+| Debian testing、Ubuntu 26.04、Fedora 45、openSUSE Tumbleweed | 每次发布都提供现成的软件包；CI 会在干净的容器中安装它们。暂不支持 Debian 13：它的 Qt 是 6.8，而需要 6.9 或更高版本。参见 [安装](#安装)。 |
+| Gentoo、Alpine、Void、Solus、Clear Linux、ALT | Rexon 知道如何在这些系统上安装软件，但这方面测试较少。可以试试 AppImage。 |
 | NixOS | Rexon 不会自己安装桌面，而是给出一段 `configuration.nix` 配置片段。 |
 
 软件包面向 x86_64 构建。需要 Qt 6.9 或更高版本。
 
 ## 安装
 
-在 Arch Linux / CachyOS 上，本仓库提供两个软件包：
+[![Debian testing](https://img.shields.io/badge/Debian_testing-.deb-A81D33?style=for-the-badge&logo=debian&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu_26.04-.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![Fedora 45](https://img.shields.io/badge/Fedora_45-.rpm-51A2DA?style=for-the-badge&logo=fedora&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![openSUSE Tumbleweed](https://img.shields.io/badge/openSUSE_Tumbleweed-.rpm-73BA25?style=for-the-badge&logo=opensuse&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![Arch Linux / CachyOS](https://img.shields.io/badge/Arch_Linux_%7C_CachyOS-.pkg.tar.zst-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![AppImage](https://img.shields.io/badge/%E5%85%B6%E4%BB%96%E7%B3%BB%E7%BB%9F-AppImage-4B5563?style=for-the-badge&logo=appimage&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 
-- [`packaging/rexon/`](packaging/rexon/)：正式版。它从带签名的发布标签（`v0.1.2`）构建，`makepkg` 会用密钥 `B4505C7C7841ECC12D7A0E9D0083083C32159A72` 校验标签签名。只需导入一次：`curl -s https://github.com/wehrwolfmann.gpg | gpg --import`。
-- [`packaging/aur/`](packaging/aur/)：`rexon-git`，即 `main` 分支上的最新代码。
+按钮指向最新发布页面：下载适合你系统的文件，然后在文件所保存的目录中运行命令。Debian、Ubuntu、Fedora 和 openSUSE 的软件包已内置动态壁纸引擎（`waywallen` 和 Open Wallpaper Engine）。在 Arch 上需要从 AUR 安装它，命令见下文。
 
-壁纸引擎以独立的 AUR 软件包提供：守护进程 `waywallen` 及其插件 `open-wallpaper-engine`；构建还需要 `lito`（AUR）。请先安装它们，再构建 Rexon：
+**Debian testing / Ubuntu 26.04**
 
 ```sh
-paru -S waywallen open-wallpaper-engine lito
-git clone https://github.com/wehrwolfmann/rexon.git
-cd rexon/packaging/rexon
-makepkg -si
+sudo apt install ./rexon_*+forky_amd64.deb         # Debian testing
+sudo apt install ./rexon_*+ubuntu26.04_amd64.deb   # Ubuntu 26.04
 ```
 
-没有 AUR 助手时，用同样的方式逐个构建这三个包，`waywallen` 要先于 `open-wallpaper-engine`：`git clone https://aur.archlinux.org/<名称>.git && cd <名称> && makepkg -si`。`waywallen-bin`（预编译的 AppImage）暂时不能用：它提供的 `waywallen` 没有版本号，pacman 不会把它算作 Rexon 和 `open-wallpaper-engine` 所需的 `waywallen>=0.6.3`。在 Plasma 上，Rexon 会自行安装壁纸插件 `plasma-wallpaper-waywallen`。
+**Fedora 45**
+
+```sh
+sudo dnf install ./rexon-*.fc45.x86_64.rpm
+```
+
+**openSUSE Tumbleweed**
+
+```sh
+sudo zypper install --allow-unsigned-rpm ./rexon-*.tw.x86_64.rpm
+```
+
+**Arch Linux / CachyOS**：先从 AUR 安装引擎，再安装软件包本身：
+
+```sh
+paru -S waywallen open-wallpaper-engine
+sudo pacman -U ./rexon-*-x86_64.pkg.tar.zst
+```
+
+如果你已安装 `waywallen-bin`，Rexon 可以配合它工作，但 AUR 中的 `open-wallpaper-engine` 无法与它一起安装：后者要求带版本号的 `waywallen`，而 `waywallen-bin` 没有声明版本号。这种情况下，请把 `waywallen-bin` 换成 `waywallen`。在 Plasma 上，Rexon 会自行安装壁纸插件 `plasma-wallpaper-waywallen`。`main` 分支上的最新代码对应 `rexon-git` 软件包，参见 [从源码构建](#从源码构建)。
+
+**其他系统：AppImage**
+
+```sh
+chmod +x Rexon-*-x86_64.AppImage
+./Rexon-*-x86_64.AppImage
+```
+
+要更新 AppImage，请使用 AppImageUpdate 或 Gear Lever。如果你使用屏幕阅读器（例如 Orca），请安装适合你系统的软件包：屏幕阅读器目前在 AppImage 中还无法工作。
+
+**校验文件。** 每个发布文件旁边都有一个 `.sha256` 文件；把它下载到同一目录，然后运行 `sha256sum -c <文件名>.sha256`，结果应为 `OK`。发布标签使用密钥 `B4505C7C7841ECC12D7A0E9D0083083C32159A72` 签名。
 
 ## 从源码构建
 
@@ -159,6 +194,18 @@ tools/build_qml_material.sh
 tools/build_qml_control.sh
 tools/build_qml_qextra.sh    # 需要 lito >= 0.8.11、clang、lld（AUR：lito 或 lito-bin）
 ```
+
+Arch Linux / CachyOS 的发布软件包也可以自己构建：[`packaging/rexon/`](packaging/rexon/) 从带签名的发布标签构建，`makepkg` 会用上面的密钥校验其签名。导入一次密钥，然后构建（`lito` 只在构建时需要）：
+
+```sh
+curl -s https://github.com/wehrwolfmann.gpg | gpg --import
+paru -S waywallen open-wallpaper-engine lito
+git clone https://github.com/wehrwolfmann/rexon.git
+cd rexon/packaging/rexon
+makepkg -si
+```
+
+没有 AUR 助手时，用同样的方式逐个构建这三个包，`waywallen` 要先于 `open-wallpaper-engine`：`git clone https://aur.archlinux.org/<名称>.git && cd <名称> && makepkg -si`。
 
 如果想一次性得到全部内容（插件、特权辅助程序及其 polkit 策略），请直接构建软件包（同样需要上面的引擎软件包）：
 
