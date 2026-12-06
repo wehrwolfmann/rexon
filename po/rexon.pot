@@ -3360,7 +3360,8 @@ msgid ""
 "previous one finishes."
 msgstr ""
 
-#: rust/rexon-core/src/aur_install.rs rust/rexon-core/src/system_plan.rs
+#: rust/rexon-core/src/aur_install.rs rust/rexon-core/src/journal_lint.rs
+#: rust/rexon-core/src/system_plan.rs
 msgid "✅ already installed: %1"
 msgstr ""
 
