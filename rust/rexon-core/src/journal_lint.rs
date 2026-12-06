@@ -291,6 +291,7 @@ pub fn plural_dictionary(language: &str) -> &'static [(&'static str, &'static st
     let base = language.split(['_', '-', '.']).next().unwrap_or("");
     match base {
         "ru" => &[
+            // i18n-exempt-begin: recognition data, Russian counting forms looked for in the journal
             ("пакет", "пакета", "пакетов"),
             ("файл", "файла", "файлов"),
             ("группа", "группы", "групп"),
@@ -309,6 +310,7 @@ pub fn plural_dictionary(language: &str) -> &'static [(&'static str, &'static st
             ("день", "дня", "дней"),
             ("зеркало", "зеркала", "зеркал"),
             ("рабочий стол", "рабочих стола", "рабочих столов"),
+            // i18n-exempt-end
         ],
         _ => &[],
     }
@@ -329,6 +331,7 @@ fn plural_form(n: u64) -> usize {
 /// Prepositions that put the counted noun in another case ("из 21 пакета",
 /// "для 3 пакетов"): the number after them is not judged.
 const RU_CASE_PREPOSITIONS: &[&str] = &[
+    // i18n-exempt-begin: recognition data, Russian prepositions looked for in the journal
     "из",
     "для",
     "до",
@@ -355,6 +358,7 @@ const RU_CASE_PREPOSITIONS: &[&str] = &[
     "между",
     "среди",
     "вместо",
+    // i18n-exempt-end
 ];
 
 /// Every "<number> <noun>" of `line` whose noun is a counting form of the
@@ -558,6 +562,7 @@ pub fn lint(text: &str, vocab: &JournalVocab) -> Vec<JournalFinding> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // i18n-exempt-begin: test data, Russian journal lines of the operation window
 
     /// The Russian messages of 0.1.3 as the window wrote them (06.12.2026).
     fn ru_vocab() -> JournalVocab {
@@ -794,4 +799,5 @@ cachyos-extra-znver4/cosmic-store          1:1.12.0-1.1   47.37 MiB      13.26 M
         assert!(is_already_line(&v, "✅ уже установлено: cosmic-session"));
         assert!(!is_already_line(&v, "✅ уже установлено: "));
     }
+    // i18n-exempt-end
 }
