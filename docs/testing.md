@@ -621,6 +621,57 @@ $R --scenario tools/robot-scenarios/desktop-wallpaper-clicks.toml --out ~/robot-
    --display-client ~/build/waywallen-x11-clickthrough/waywallen-x11
 ```
 
+##### As a person has it: `display_client = "packaged"`, the Rexon window on the desktop
+
+`display_client = "packaged"` (or `--display-client packaged`, which turns any
+desktop scenario into this mode) runs only what the installed packages give: the
+stand writes no display manifest, `PATH` loses the folders of the live HOME
+(`~/.local/bin` with a waywallen AppImage, `~/.cargo/bin`), and a missing client is
+not a reason to skip. Before the stand starts the robot decides
+(`desktop_stand::packaged_client`): `/usr/bin/waywallen-x11` if a package installed
+it; else, with `window = true`, Rexon's own output (`rexon-wallpaper-host --mode
+waywallen`, which Rexon registers with the daemon on «Apply»); else the run FAILS
+(exit code 3) with "no X11 display client: waywallen-x11 is not installed … —
+Wallpaper Engine wallpapers cannot reach the desktop". The decision is in the journal.
+
+`[stand] window = true` puts the Rexon window (`--window`, maximized) over the
+desktop, as a person opens it: Rexon starts the daemon itself (its output file
+is linked as `daemon.log`, a copy stays after the run), and the wallpaper is picked
+in the Wallpaper Engine tab — the stand applies nothing, so no `wallpaper`. The
+steps still look into Caja over AT-SPI; the Rexon window is driven with
+`ocr = true` (the waywallen pages publish nothing to AT-SPI). Two more steps:
+
+```toml
+[[step]]
+do = "minimize"                      # the Rexon window, to look at the desktop;
+                                     # do = "restore" brings it back
+[[step]]
+do = "color"                         # >= share of the area is that colour
+area = { x = 40, y = 98, w = 100, h = 22 }
+color = "#20c040"
+pixel_threshold = 48                 # per channel (default 40)
+share = 0.8                          # default 0.9; polled until the timeout
+```
+
+`[[stand.file]] from = "tools/robot-scenarios/media/robot-green.mp4"` copies a file of
+the tree (a path from the tree root, as `golden`) instead of `text`.
+
+The waywallen «Apply» is a QmlMaterial button: not in the tree, and tesseract does
+not read its dark label on the light button. The scenarios click it at its place
+(`click_at x = 1766, y = 1159`: the bottom of the details panel of the maximized
+window on the 1920×1200 stand), after an OCR wait for the panel ("Layout
+override"), and check the effect (a display registered, the colour on the desktop).
+
+`desktop-we-wallpapers` (the self-built client) and `desktop-we-wallpapers-packaged`:
+Wallpaper Engine → Auto detect libraries → the card of a Workshop video
+(`Robot Green Video`, green with a moving white square) → Apply → minimize: the
+green is between the Caja icons and on the open desktop, the frames change; then
+restore → the picture card (`Robot Magenta`, the waywallen image source,
+`~/Pictures/Wallpapers`) → Apply: magenta, holding still.
+`desktop-wallpaper-clicks-packaged`: the web wallpaper of `desktop-wallpaper-clicks`
+applied from Rexon with packages only, the web page's colour checked on the desktop
+before the clicks (a)–(c). Time: about a minute each.
+
 #### All scenarios: `--all`
 
 ```bash

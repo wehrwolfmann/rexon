@@ -555,8 +555,20 @@ pub struct StandConfig {
     pub wallpaper: Option<String>,
     /// Desktop stand: the display client the daemon starts (a path; default:
     /// `waywallen-x11` next to the daemon). `--display-client` overrides it.
+    /// [`crate::desktop_stand::PACKAGED`] (`"packaged"`): as a person has it —
+    /// no manifest from the stand and nothing from the live HOME, only what
+    /// the installed packages (and Rexon, with [`StandConfig::window`]) give
+    /// the daemon; a missing client then FAILS the run instead of skipping it.
     #[serde(default)]
     pub display_client: Option<String>,
+    /// Desktop stand: the Rexon window runs on that desktop too (above it,
+    /// as a person opens it). The daemon is then started by Rexon itself and
+    /// the wallpaper is picked in its interface (steps with `ocr = true`:
+    /// the waywallen pages publish nothing to AT-SPI); `wallpaper` is not
+    /// applied by the stand. The steps still look into the desktop's
+    /// application over AT-SPI; `minimize` hides the Rexon window.
+    #[serde(default)]
+    pub window: bool,
 }
 
 /// The exit code of a scenario that did not run because this machine lacks
@@ -591,6 +603,12 @@ pub struct StandFile {
     pub text: String,
     #[serde(default)]
     pub exec: bool,
+    /// A file of the tree copied byte for byte instead of `text` (a picture,
+    /// a video): a path from the root of the tree that holds the scenario,
+    /// like a golden picture ([`golden_file`]). The robot makes it absolute
+    /// before the stand starts ([`resolve_stand_files`]).
+    #[serde(default)]
+    pub from: Option<String>,
 }
 
 /// One item of `[[stand.store_item]]`: a store card of an Appearance section.
@@ -809,6 +827,12 @@ struct RawStep {
     /// `log`: which log of the stand ([`STAND_LOGS`]).
     #[serde(default)]
     log: Option<String>,
+    /// `color`: the wanted colour, `"#rrggbb"`.
+    #[serde(default)]
+    color: Option<String>,
+    /// `color`: the share of the area (0…1) that must have it.
+    #[serde(default)]
+    share: Option<f64>,
 }
 
 /// `area = { x = 600, y = 300, w = 400, h = 200 }`: screen pixels.
@@ -1085,6 +1109,37 @@ pub enum Action {
         gone: bool,
         since: Option<String>,
     },
+    /// At least `share` of the pixels of `area` are `rgb`, each channel
+    /// within `threshold` (within the step's timeout): the wallpaper on the
+    /// desktop is the one picked, not black, not the previous one.
+    Color {
+        area: crate::visual_compare::Rect,
+        rgb: [u8; 3],
+        threshold: u8,
+        share: f64,
+    },
+    /// Minimizes the Rexon window of a desktop stand (`[stand] window`), as a
+    /// person does to look at the desktop; `restore` (`do = "restore"`) brings
+    /// the minimized window back.
+    Minimize {
+        restore: bool,
+    },
+}
+
+/// `color`: how far a channel may be from the wanted colour by default.
+pub const DEFAULT_COLOR_THRESHOLD: u8 = 40;
+
+/// `color`: the share of the area that must have the colour by default.
+pub const DEFAULT_COLOR_SHARE: f64 = 0.9;
+
+/// `"#rrggbb"` → its three bytes.
+pub fn parse_rgb(s: &str) -> Option<[u8; 3]> {
+    let hex = s.trim().strip_prefix('#')?;
+    if hex.len() != 6 || !hex.is_ascii() {
+        return None;
+    }
+    let b = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
+    Some([b(0)?, b(2)?, b(4)?])
 }
 
 /// Where a `click_at` clicks.
@@ -1320,6 +1375,20 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
                 f.path
             ));
         }
+        if let Some(from) = &f.from {
+            if !f.text.is_empty() {
+                return Err(format!(
+                    "scenario: [[stand.file]] {}: text or from, not both",
+                    f.path
+                ));
+            }
+            if !plain_relative(from) {
+                return Err(format!(
+                    "scenario: [[stand.file]] {}: from = \"{from}\" is not a plain path from the tree root",
+                    f.path
+                ));
+            }
+        }
     }
     for it in &raw.stand.store_items {
         if store_category(&it.section).is_none() {
@@ -1340,14 +1409,21 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
                 crate::desktop_stand::DESKTOP_KINDS.join(", ")
             ));
         }
-        if raw
-            .stand
-            .wallpaper
-            .as_deref()
-            .is_none_or(|w| w.trim().is_empty())
+        if !raw.stand.window
+            && raw
+                .stand
+                .wallpaper
+                .as_deref()
+                .is_none_or(|w| w.trim().is_empty())
         {
             return Err(
-                "scenario: [stand] desktop needs wallpaper (the source id the daemon shows)"
+                "scenario: [stand] desktop needs wallpaper (the source id the daemon shows) or window = true (Rexon picks it)"
+                    .to_string(),
+            );
+        }
+        if raw.stand.window && raw.stand.wallpaper.is_some() {
+            return Err(
+                "scenario: [stand] window = true: the wallpaper is picked in Rexon, not by the stand (no wallpaper)"
                     .to_string(),
             );
         }
@@ -1356,12 +1432,16 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
                 "scenario: [stand] desktop has no Rexon window: no store_item or share".to_string(),
             );
         }
-    } else if raw.stand.wallpaper.is_some() || raw.stand.display_client.is_some() {
+    } else if raw.stand.wallpaper.is_some()
+        || raw.stand.display_client.is_some()
+        || raw.stand.window
+    {
         return Err(
-            "scenario: [stand] wallpaper and display_client are for a desktop stand (desktop = ...)"
+            "scenario: [stand] wallpaper, display_client and window are for a desktop stand (desktop = ...)"
                 .to_string(),
         );
     }
+    let with_window = desktop.is_some() && raw.stand.window;
     let default_timeout = Duration::from_secs_f64(DEFAULT_TIMEOUT_S);
     let mut steps = Vec::new();
     // Marks of the `remember` steps so far, and whether each kept an area.
@@ -1521,12 +1601,47 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
                 }
                 Action::Log { log, contains, gone: r.gone, since: r.mark.clone() }
             }
+            "color" => {
+                if desktop.is_none() {
+                    return Err(format!("step {n} (color): needs a desktop stand"));
+                }
+                let area = match &r.area {
+                    Some(a) if a.w > 0 && a.h > 0 && a.x >= 0 && a.y >= 0 => {
+                        crate::visual_compare::Rect { x: a.x, y: a.y, w: a.w, h: a.h }
+                    }
+                    _ => return Err(format!("step {n} (color): needs area with x, y >= 0 and positive w, h")),
+                };
+                let raw_rgb = r.color.as_deref().ok_or_else(|| format!("step {n} (color): needs color = \"#rrggbb\""))?;
+                let rgb = parse_rgb(raw_rgb).ok_or_else(|| format!("step {n} (color): color = \"{raw_rgb}\" is not #rrggbb"))?;
+                let threshold = match r.pixel_threshold {
+                    None => DEFAULT_COLOR_THRESHOLD,
+                    Some(v) if (0..=255).contains(&v) => v as u8,
+                    Some(v) => return Err(format!("step {n} (color): pixel_threshold {v} is not 0…255")),
+                };
+                let share = r.share.unwrap_or(DEFAULT_COLOR_SHARE);
+                if !(share > 0.0 && share <= 1.0) {
+                    return Err(format!("step {n} (color): share {share} is not in (0, 1]"));
+                }
+                Action::Color { area, rgb, threshold, share }
+            }
+            "minimize" | "restore" => {
+                if !with_window {
+                    return Err(format!("step {n} ({}): needs a desktop stand with window = true", r.kind));
+                }
+                Action::Minimize { restore: r.kind == "restore" }
+            }
             other => {
                 return Err(format!(
-                    "step {n}: unknown do = \"{other}\" (open, press, choose, type, key, wait, assert, order, align, shot, compare, sleep, note, untranslated, scroll, click_at, remember, changed, unchanged, log)"
+                    "step {n}: unknown do = \"{other}\" (open, press, choose, type, key, wait, assert, order, align, shot, compare, sleep, note, untranslated, scroll, click_at, remember, changed, unchanged, log, color, minimize, restore)"
                 ))
             }
         };
+        if !matches!(action, Action::Color { .. }) && (r.color.is_some() || r.share.is_some()) {
+            return Err(format!(
+                "step {n} ({}): color and share are only for color",
+                r.kind
+            ));
+        }
         if !matches!(action, Action::Scroll { .. }) && r.notches.is_some() {
             return Err(format!("step {n} ({}): notches is only for scroll", r.kind));
         }
@@ -1561,8 +1676,11 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
                 r.kind
             ));
         }
-        if !matches!(action, Action::Remember { .. }) && r.area.is_some() {
-            return Err(format!("step {n} ({}): area is only for remember", r.kind));
+        if !matches!(action, Action::Remember { .. } | Action::Color { .. }) && r.area.is_some() {
+            return Err(format!(
+                "step {n} ({}): area is only for remember and color",
+                r.kind
+            ));
         }
         if !matches!(
             action,
@@ -1602,9 +1720,10 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
         }
         let compare = matches!(action, Action::Compare { .. });
         let pictured = compare || matches!(action, Action::Changed { .. });
+        let colour = matches!(action, Action::Color { .. });
         if (!compare && (r.golden.is_some() || r.region.is_some()))
-            || (!pictured
-                && (r.tolerance.is_some() || r.pixel_threshold.is_some() || !r.mask.is_empty()))
+            || (!pictured && (r.tolerance.is_some() || !r.mask.is_empty()))
+            || (!pictured && !colour && r.pixel_threshold.is_some())
         {
             return Err(format!(
                 "step {n} ({}): golden, region, tolerance, pixel_threshold and mask are only for compare",
@@ -1657,6 +1776,8 @@ pub fn parse(text: &str) -> Result<Scenario, String> {
                 | Action::Remember { .. }
                 | Action::Changed { .. }
                 | Action::Log { .. }
+                | Action::Color { .. }
+                | Action::Minimize { .. }
         );
         let only = match r.only.as_deref() {
             // Golden pictures are taken on the stand (its screen, fonts and
@@ -1791,6 +1912,12 @@ fn default_label(a: &Action) -> String {
             if *gone { "has no" } else { "has" },
             contains.join("\" | \"")
         ),
+        Action::Color { area, rgb, .. } => format!(
+            "the area {}x{} at {},{} is #{:02x}{:02x}{:02x}",
+            area.w, area.h, area.x, area.y, rgb[0], rgb[1], rgb[2]
+        ),
+        Action::Minimize { restore: false } => "minimize the Rexon window".to_string(),
+        Action::Minimize { restore: true } => "restore the Rexon window".to_string(),
     }
 }
 
@@ -1955,6 +2082,16 @@ pub fn golden_file(scenario: &std::path::Path, golden: &str) -> std::path::PathB
         .find(|d| d.join("tools").join("robot-scenarios").is_dir())
         .unwrap_or(dir)
         .join(golden)
+}
+
+/// Makes the `from` of every `[[stand.file]]` an absolute path of the tree
+/// that holds `scenario` (the same root as [`golden_file`]).
+pub fn resolve_stand_files(scenario: &std::path::Path, stand: &mut StandConfig) {
+    for f in &mut stand.files {
+        if let Some(from) = &f.from {
+            f.from = Some(golden_file(scenario, from).to_string_lossy().into_owned());
+        }
+    }
 }
 
 /// Keys a step may press, with their X keysyms.
@@ -4679,6 +4816,71 @@ except = ["Restore"]
         let e = parse("name = \"x\"\n[[step]]\ndo = \"log\"\nlog = \"daemon\"\ncontains = \"x\"\n")
             .unwrap_err();
         assert!(e.contains("desktop stand"), "{e}");
+    }
+
+    #[test]
+    fn a_desktop_with_the_rexon_window_picks_its_own_wallpaper() {
+        let w = "name = \"d\"\n[stand]\ndesktop = \"mate\"\nwindow = true\ndisplay_client = \"packaged\"\n";
+        let s = parse(&format!(
+            "{w}[[stand.file]]\npath = \"~/Pictures/Wallpapers/a.png\"\nfrom = \"tools/robot-scenarios/media/a.png\"\n\
+             [[step]]\ndo = \"minimize\"\n\
+             [[step]]\ndo = \"restore\"\n\
+             [[step]]\ndo = \"color\"\narea = {{ x = 10, y = 20, w = 30, h = 40 }}\ncolor = \"#D02090\"\nshare = 0.5\npixel_threshold = 30\n"
+        ))
+        .unwrap();
+        assert!(s.stand.window);
+        assert_eq!(s.steps[0].action, Action::Minimize { restore: false });
+        assert_eq!(s.steps[1].action, Action::Minimize { restore: true });
+        assert_eq!(
+            s.steps[2].action,
+            Action::Color {
+                area: crate::visual_compare::Rect {
+                    x: 10,
+                    y: 20,
+                    w: 30,
+                    h: 40
+                },
+                rgb: [0xd0, 0x20, 0x90],
+                threshold: 30,
+                share: 0.5
+            }
+        );
+        assert!(s.steps.iter().all(|st| st.only == Only::Stand));
+        assert!(s.steps[2].label.contains("#d02090"), "{}", s.steps[2].label);
+        // The from path becomes the tree's.
+        let mut stand = s.stand.clone();
+        let tree = std::env::temp_dir().join(format!("rexon-from-{}", std::process::id()));
+        std::fs::create_dir_all(tree.join("tools/robot-scenarios")).unwrap();
+        resolve_stand_files(&tree.join("tools/robot-scenarios/x.toml"), &mut stand);
+        assert_eq!(
+            stand.files[0].from.as_deref(),
+            Some(
+                tree.join("tools/robot-scenarios/media/a.png")
+                    .to_str()
+                    .unwrap()
+            )
+        );
+        let _ = std::fs::remove_dir_all(&tree);
+        for (text, word) in [
+            // The stand applies nothing when Rexon picks the wallpaper.
+            ("name = \"d\"\n[stand]\ndesktop = \"mate\"\nwindow = true\nwallpaper = \"1\"\n[[step]]\ndo = \"shot\"\n", "picked in Rexon"),
+            ("name = \"d\"\n[stand]\nwindow = true\n[[step]]\ndo = \"shot\"\n", "desktop stand"),
+            (&format!("{DESK}[[step]]\ndo = \"minimize\"\n"), "window = true"),
+            (&format!("{DESK}[[step]]\ndo = \"restore\"\n"), "window = true"),
+            ("name = \"d\"\n[[step]]\ndo = \"color\"\narea = { x = 0, y = 0, w = 1, h = 1 }\ncolor = \"#000000\"\n", "desktop stand"),
+            (&format!("{w}[[step]]\ndo = \"color\"\ncolor = \"#000000\"\n"), "needs area"),
+            (&format!("{w}[[step]]\ndo = \"color\"\narea = {{ x = 0, y = 0, w = 1, h = 1 }}\ncolor = \"red\"\n"), "#rrggbb"),
+            (&format!("{w}[[step]]\ndo = \"color\"\narea = {{ x = 0, y = 0, w = 1, h = 1 }}\ncolor = \"#000000\"\nshare = 0\n"), "share"),
+            (&format!("{w}[[step]]\ndo = \"shot\"\ncolor = \"#000000\"\n"), "only for color"),
+            (&format!("{w}[[stand.file]]\npath = \"~/a\"\ntext = \"x\"\nfrom = \"a\"\n[[step]]\ndo = \"shot\"\n"), "not both"),
+            (&format!("{w}[[stand.file]]\npath = \"~/a\"\nfrom = \"../a\"\n[[step]]\ndo = \"shot\"\n"), "plain path"),
+        ] {
+            let e = parse(text).unwrap_err();
+            assert!(e.contains(word), "{text}: {e}");
+        }
+        assert_eq!(parse_rgb("#20c040"), Some([0x20, 0xc0, 0x40]));
+        assert_eq!(parse_rgb("20c040"), None);
+        assert_eq!(parse_rgb("#20c04"), None);
     }
 
     #[test]
