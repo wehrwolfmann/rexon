@@ -117,10 +117,10 @@ Rexon 使用 Rust 编写，界面基于 Qt 6 / QML（通过 [cxx-qt](https://git
 [![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu_26.04-.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 [![Fedora 45](https://img.shields.io/badge/Fedora_45-.rpm-51A2DA?style=for-the-badge&logo=fedora&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 [![openSUSE Tumbleweed](https://img.shields.io/badge/openSUSE_Tumbleweed-.rpm-73BA25?style=for-the-badge&logo=opensuse&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
-[![Arch Linux / CachyOS](https://img.shields.io/badge/Arch_Linux_%7C_CachyOS-.pkg.tar.zst-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![Arch Linux / CachyOS](https://img.shields.io/badge/Arch_Linux_%7C_CachyOS-AUR-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://aur.archlinux.org/packages/rexon)
 [![AppImage](https://img.shields.io/badge/%E5%85%B6%E4%BB%96%E7%B3%BB%E7%BB%9F-AppImage-4B5563?style=for-the-badge&logo=appimage&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 
-按钮指向最新发布页面：下载适合你系统的文件，然后在文件所保存的目录中运行命令。Debian、Ubuntu、Fedora 和 openSUSE 的软件包已内置动态壁纸引擎（`waywallen` 和 Open Wallpaper Engine）。在 Arch 上需要从 AUR 安装它，命令见下文。
+按钮指向最新发布页面（Arch 按钮指向 AUR 中的软件包页面）：下载适合你系统的文件，然后在文件所保存的目录中运行命令。Debian、Ubuntu、Fedora 和 openSUSE 的软件包已内置动态壁纸引擎（`waywallen` 和 Open Wallpaper Engine）。在 Arch 上，Rexon 从 AUR 安装，并会连同引擎一起安装，命令见下文。
 
 **Debian testing / Ubuntu 26.04**
 
@@ -141,14 +141,20 @@ sudo dnf install ./rexon-*.fc45.x86_64.rpm
 sudo zypper install --allow-unsigned-rpm ./rexon-*.tw.x86_64.rpm
 ```
 
-**Arch Linux / CachyOS**：先从 AUR 安装引擎，再安装软件包本身：
+**Arch Linux / CachyOS**：Rexon 已收录于 [AUR](https://aur.archlinux.org/packages/rexon)。AUR 助手（`paru`、`yay` 或其他任意助手）会把它连同引擎一起安装：
+
+```sh
+paru -S rexon
+```
+
+也可以安装发布页面中的文件，此时需要单独从 AUR 安装引擎：
 
 ```sh
 paru -S waywallen open-wallpaper-engine
 sudo pacman -U ./rexon-*-x86_64.pkg.tar.zst
 ```
 
-如果你已安装 `waywallen-bin`，Rexon 可以配合它工作，但 AUR 中的 `open-wallpaper-engine` 无法与它一起安装：后者要求带版本号的 `waywallen`，而 `waywallen-bin` 没有声明版本号。这种情况下，请把 `waywallen-bin` 换成 `waywallen`。在 Plasma 上，Rexon 会自行安装壁纸插件 `plasma-wallpaper-waywallen`。`main` 分支上的最新代码对应 `rexon-git` 软件包，参见 [从源码构建](#从源码构建)。
+如果你已安装 `waywallen-bin`，Rexon 可以配合它工作，但 AUR 中的 `rexon` 和 `open-wallpaper-engine` 无法与它一起安装：它们要求带版本号的 `waywallen`，而 `waywallen-bin` 没有声明版本号。这种情况下，请把 `waywallen-bin` 换成 `waywallen`。在 Plasma 上，Rexon 会自行安装壁纸插件 `plasma-wallpaper-waywallen`。`main` 分支上的最新代码对应 `rexon-git` 软件包，参见 [从源码构建](#从源码构建)。
 
 **其他系统：AppImage**
 

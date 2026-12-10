@@ -177,14 +177,15 @@ El paquete se compila para x86_64. Se necesita Qt 6.9 o posterior.
 [![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu_26.04-.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 [![Fedora 45](https://img.shields.io/badge/Fedora_45-.rpm-51A2DA?style=for-the-badge&logo=fedora&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 [![openSUSE Tumbleweed](https://img.shields.io/badge/openSUSE_Tumbleweed-.rpm-73BA25?style=for-the-badge&logo=opensuse&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
-[![Arch Linux / CachyOS](https://img.shields.io/badge/Arch_Linux_%7C_CachyOS-.pkg.tar.zst-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![Arch Linux / CachyOS](https://img.shields.io/badge/Arch_Linux_%7C_CachyOS-AUR-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://aur.archlinux.org/packages/rexon)
 [![AppImage](https://img.shields.io/badge/Otros_sistemas-AppImage-4B5563?style=for-the-badge&logo=appimage&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 
-Los botones llevan a la página de la última versión publicada: descarga el
-archivo para tu sistema y ejecuta la orden en la carpeta donde se haya
-guardado. Los paquetes para Debian, Ubuntu, Fedora y openSUSE ya incluyen el
-motor de fondos de pantalla animados (`waywallen` y Open Wallpaper Engine). En
-Arch hay que instalarlo desde el AUR; la orden está más abajo.
+Los botones llevan a la página de la última versión publicada (el de Arch, a
+la página del paquete en el AUR): descarga el archivo para tu sistema y ejecuta
+la orden en la carpeta donde se haya guardado. Los paquetes para Debian,
+Ubuntu, Fedora y openSUSE ya incluyen el motor de fondos de pantalla animados
+(`waywallen` y Open Wallpaper Engine). En Arch, Rexon se instala desde el AUR
+junto con el motor; la orden está más abajo.
 
 **Debian testing / Ubuntu 26.04**
 
@@ -205,16 +206,25 @@ sudo dnf install ./rexon-*.fc45.x86_64.rpm
 sudo zypper install --allow-unsigned-rpm ./rexon-*.tw.x86_64.rpm
 ```
 
-**Arch Linux / CachyOS**: primero el motor desde el AUR y después el propio paquete:
+**Arch Linux / CachyOS**: Rexon está en el [AUR](https://aur.archlinux.org/packages/rexon).
+Un asistente del AUR (`paru`, `yay` o cualquier otro) lo instala junto con el
+motor:
+
+```sh
+paru -S rexon
+```
+
+También puedes instalar el archivo de la versión publicada; en ese caso, el
+motor del AUR se instala por separado:
 
 ```sh
 paru -S waywallen open-wallpaper-engine
 sudo pacman -U ./rexon-*-x86_64.pkg.tar.zst
 ```
 
-Si tienes instalado `waywallen-bin`, Rexon funciona con él, pero
-`open-wallpaper-engine` del AUR no se instala junto a él: requiere `waywallen`
-con número de versión, y `waywallen-bin` no lo declara. En ese caso, sustituye
+Si tienes instalado `waywallen-bin`, Rexon funciona con él, pero `rexon` y
+`open-wallpaper-engine` del AUR no se instalan junto a él: requieren
+`waywallen` con número de versión, y `waywallen-bin` no lo declara. En ese caso, sustituye
 `waywallen-bin` por `waywallen`. En Plasma, Rexon instala por sí mismo el
 complemento de fondos `plasma-wallpaper-waywallen`. El código más reciente de
 `main` está en el paquete `rexon-git`; consulta

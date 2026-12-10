@@ -162,13 +162,14 @@ Rexon написан на Rust, интерфейс — на Qt 6 / QML (чере
 [![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu_26.04-.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 [![Fedora 45](https://img.shields.io/badge/Fedora_45-.rpm-51A2DA?style=for-the-badge&logo=fedora&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 [![openSUSE Tumbleweed](https://img.shields.io/badge/openSUSE_Tumbleweed-.rpm-73BA25?style=for-the-badge&logo=opensuse&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
-[![Arch Linux / CachyOS](https://img.shields.io/badge/Arch_Linux_%7C_CachyOS-.pkg.tar.zst-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![Arch Linux / CachyOS](https://img.shields.io/badge/Arch_Linux_%7C_CachyOS-AUR-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://aur.archlinux.org/packages/rexon)
 [![AppImage](https://img.shields.io/badge/%D0%94%D1%80%D1%83%D0%B3%D0%B8%D0%B5_%D1%81%D0%B8%D1%81%D1%82%D0%B5%D0%BC%D1%8B-AppImage-4B5563?style=for-the-badge&logo=appimage&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 
-Кнопки ведут на страницу последнего выпуска: скачайте файл для своей системы и
-выполните команду в папке, куда он сохранился. В пакеты для Debian, Ubuntu,
-Fedora и openSUSE движок живых обоев (`waywallen` и Open Wallpaper Engine) уже
-встроен. Для Arch его нужно поставить из AUR — команда ниже.
+Кнопки ведут на страницу последнего выпуска (кнопка Arch — на страницу пакета
+в AUR): скачайте файл для своей системы и выполните команду в папке, куда он
+сохранился. В пакеты для Debian, Ubuntu, Fedora и openSUSE движок живых обоев
+(`waywallen` и Open Wallpaper Engine) уже встроен. В Arch Rexon ставится из AUR
+вместе с движком — команда ниже.
 
 **Debian testing / Ubuntu 26.04**
 
@@ -189,17 +190,24 @@ sudo dnf install ./rexon-*.fc45.x86_64.rpm
 sudo zypper install --allow-unsigned-rpm ./rexon-*.tw.x86_64.rpm
 ```
 
-**Arch Linux / CachyOS** — сначала движок из AUR, потом сам пакет:
+**Arch Linux / CachyOS** — Rexon есть в [AUR](https://aur.archlinux.org/packages/rexon).
+Помощник AUR (`paru`, `yay` или любой другой) поставит его вместе с движком:
+
+```sh
+paru -S rexon
+```
+
+Можно поставить и файл из выпуска — тогда движок из AUR ставится отдельно:
 
 ```sh
 paru -S waywallen open-wallpaper-engine
 sudo pacman -U ./rexon-*-x86_64.pkg.tar.zst
 ```
 
-Если у вас стоит `waywallen-bin`, Rexon с ним работает, но `open-wallpaper-engine`
-из AUR с ним не ставится: тот требует `waywallen` с номером версии, а
-`waywallen-bin` его не объявляет. В этом случае замените `waywallen-bin` на
-`waywallen`. В Plasma модуль обоев `plasma-wallpaper-waywallen`
+Если у вас стоит `waywallen-bin`, Rexon с ним работает, но `rexon` и
+`open-wallpaper-engine` из AUR с ним не ставятся: они требуют `waywallen` с
+номером версии, а `waywallen-bin` его не объявляет. В этом случае замените
+`waywallen-bin` на `waywallen`. В Plasma модуль обоев `plasma-wallpaper-waywallen`
 Rexon ставит сам. Свежий код из `main` — пакет `rexon-git`, см.
 [Сборка из исходников](#сборка-из-исходников).
 

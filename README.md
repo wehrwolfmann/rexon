@@ -156,14 +156,15 @@ The package is built for x86_64. Qt 6.9 or newer is required.
 [![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu_26.04-.deb-E95420?style=for-the-badge&logo=ubuntu&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 [![Fedora 45](https://img.shields.io/badge/Fedora_45-.rpm-51A2DA?style=for-the-badge&logo=fedora&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 [![openSUSE Tumbleweed](https://img.shields.io/badge/openSUSE_Tumbleweed-.rpm-73BA25?style=for-the-badge&logo=opensuse&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
-[![Arch Linux / CachyOS](https://img.shields.io/badge/Arch_Linux_%7C_CachyOS-.pkg.tar.zst-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
+[![Arch Linux / CachyOS](https://img.shields.io/badge/Arch_Linux_%7C_CachyOS-AUR-1793D1?style=for-the-badge&logo=archlinux&logoColor=white)](https://aur.archlinux.org/packages/rexon)
 [![AppImage](https://img.shields.io/badge/Other_systems-AppImage-4B5563?style=for-the-badge&logo=appimage&logoColor=white)](https://github.com/wehrwolfmann/rexon/releases/latest)
 
-The buttons lead to the latest release page: download the file for your system
-and run the command in the folder where it was saved. The packages for Debian,
-Ubuntu, Fedora and openSUSE already include the live wallpaper engine
-(`waywallen` and Open Wallpaper Engine). On Arch it has to be installed from
-the AUR — the command is below.
+The buttons lead to the latest release page (the Arch button leads to the
+package page in the AUR): download the file for your system and run the command
+in the folder where it was saved. The packages for Debian, Ubuntu, Fedora and
+openSUSE already include the live wallpaper engine (`waywallen` and Open
+Wallpaper Engine). On Arch, Rexon is installed from the AUR together with the
+engine — the command is below.
 
 **Debian testing / Ubuntu 26.04**
 
@@ -184,17 +185,24 @@ sudo dnf install ./rexon-*.fc45.x86_64.rpm
 sudo zypper install --allow-unsigned-rpm ./rexon-*.tw.x86_64.rpm
 ```
 
-**Arch Linux / CachyOS** — first the engine from the AUR, then the package itself:
+**Arch Linux / CachyOS** — Rexon is in the [AUR](https://aur.archlinux.org/packages/rexon).
+An AUR helper (`paru`, `yay` or any other) installs it together with the engine:
+
+```sh
+paru -S rexon
+```
+
+You can also install the file from the release — then the engine from the AUR
+is installed separately:
 
 ```sh
 paru -S waywallen open-wallpaper-engine
 sudo pacman -U ./rexon-*-x86_64.pkg.tar.zst
 ```
 
-If you have `waywallen-bin` installed, Rexon works with it, but
-`open-wallpaper-engine` from the AUR does not install alongside it: that
-package requires `waywallen` with a version number, and `waywallen-bin` does
-not declare one. In that case, replace `waywallen-bin` with `waywallen`. On
+If you have `waywallen-bin` installed, Rexon works with it, but `rexon` and
+`open-wallpaper-engine` from the AUR do not install alongside it: they require
+`waywallen` with a version number, and `waywallen-bin` does not declare one. In that case, replace `waywallen-bin` with `waywallen`. On
 Plasma, Rexon installs the `plasma-wallpaper-waywallen` wallpaper plugin by
 itself. The latest code from `main` is the `rexon-git` package, see
 [Building from source](#building-from-source).
