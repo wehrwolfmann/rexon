@@ -1,7 +1,7 @@
 # Maintainer: Alexander Berg (Wehrwolfmann) <256216494+wehrwolfmann@users.noreply.github.com>
 
 pkgname=rexon
-pkgver=0.1.3
+pkgver=0.1.4
 pkgrel=1
 pkgdesc="Universal desktop environment manager for Linux: install/switch DE, themes, live wallpapers"
 arch=('x86_64')

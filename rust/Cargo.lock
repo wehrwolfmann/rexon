@@ -3371,7 +3371,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "rexon-core"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "aes",
  "cbc",
@@ -3405,7 +3405,7 @@ dependencies = [
 
 [[package]]
 name = "rexon-gui"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "cxx",
  "cxx-qt",
@@ -3431,7 +3431,7 @@ dependencies = [
 
 [[package]]
 name = "rexon-qt-filter"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "cxx",
  "cxx-qt",
@@ -3441,7 +3441,7 @@ dependencies = [
 
 [[package]]
 name = "rexon-robot"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "brighella",
  "prost",
@@ -3451,7 +3451,7 @@ dependencies = [
 
 [[package]]
 name = "rexon-splash-overlay"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "khronos-egl",
  "libc",
