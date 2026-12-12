@@ -37,6 +37,9 @@
 #     target-shared without the freshness marks of our crates: foreign packages are taken
 #     ready-made, ours are rebuilt from their own sources. It is removed together with
 #     the copy (`git worktree remove --force`), abandoned ones — by rexon-build-clean.
+#     The cargo build directory (build.build-dir, cargo 1.100) is pinned to the same
+#     place, and a runner guard refuses test binaries from another directory or
+#     compiled from another tree (07.12.2026, see --run-guard).
 #
 # Usage (from any directory, arguments as for cargo in rust/):
 #   scripts/build-queue check -p rexon-core       # quick check without building
@@ -63,7 +66,45 @@
 
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# `--run-guard <exe> <args…>` — the target runner every cargo run of the queue gets
+# (CARGO_TARGET_<host>_RUNNER, set below): cargo calls it for each test binary and
+# for `cargo run`. On 06.12.2026 a test-core run in one tree copy ran 124 of 136
+# test binaries out of ANOTHER copy's build directory, and its Cyrillic watcher
+# judged the other copy's sources. Green from such a run means nothing, so the
+# binary is refused when it lies outside this run's build directory or was
+# compiled from another tree (env!("CARGO_MANIFEST_DIR") is baked in at compile
+# time, and cargo does not rebuild when only that path changes).
+if [ "${1:-}" = "--run-guard" ]; then
+    shift
+    exe="${1:-}"
+    own="${BUILD_QUEUE_OWN_TARGET:-}" tree="${BUILD_QUEUE_OWN_TREE:-}"
+    if [ -n "$own" ] && [ -n "$exe" ]; then
+        real="$(realpath -m -- "$exe")"
+        case "$real" in
+            "$own"/*)
+                dir="$(sed -n 's/^# env-dep:CARGO_MANIFEST_DIR=//p' "$real.d" 2>/dev/null | head -n 1)"
+                if [ -n "$tree" ] && [ -n "$dir" ]; then
+                    case "$(realpath -m -- "$dir")/" in
+                        "$tree"/*) ;;
+                        *) echo "build-queue: refusing to run $exe: it was compiled from $dir, not from this tree ($tree); remove ${real%/out/*}/fingerprint to rebuild it" >&2
+                           exit 97 ;;
+                    esac
+                fi
+                ;;
+            */target-wt/*|*/target-shared/*|*/target-slot[0-9]*/*|*/target/*/build/*|*/target/*/deps/*)
+                echo "build-queue: refusing to run $exe: it is not in this run's build directory $own" >&2
+                exit 97
+                ;;
+        esac
+    fi
+    if [ -n "${BUILD_QUEUE_NEXT_RUNNER:-}" ]; then
+        # shellcheck disable=SC2086  # a cargo runner is a whitespace-separated list
+        exec $BUILD_QUEUE_NEXT_RUNNER "$@"
+    fi
+    exec "$@"
+fi
+
+ROOT="$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Main tree: a git worktree has a shared git directory — <main>/.git.
 QROOT="$ROOT"
 common="$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
@@ -514,15 +555,40 @@ if [ "$RAW" -eq 1 ]; then
     exec nice -n 15 ionice -c 3 "$@"
 fi
 
+# Packages built from this tree's own sources: the workspace and the vendored
+# crates — every Cargo.lock entry without a `source` line.
+path_packages() {
+    awk '/^\[\[package\]\]/ { if (name != "" && !src) print name; name = ""; src = 0 }
+         /^name = / { gsub(/"/, "", $3); name = $3 }
+         /^source = / { src = 1 }
+         END { if (name != "" && !src) print name }' "$ROOT/rust/Cargo.lock" 2>/dev/null
+}
+
+# Erase the freshness marks of our own packages in a build directory that came
+# from elsewhere, so cargo rebuilds them from THIS tree's sources. Otherwise
+# cargo compares the copied output times with this tree's sources and, when they
+# look older, keeps binaries built from another tree — with that tree's
+# CARGO_MANIFEST_DIR baked in. Both layouts: the old `<profile>/.fingerprint/
+# <pkg>-<hash>` and the build-dir layout of cargo 1.100 (`<profile>/build/<pkg>/
+# <hash>/fingerprint`). Until 07.12.2026 only the old one was erased, so since the
+# switch to cargo 1.100 a new target-wt kept every mark of target-shared.
+forget_ours() {
+    local dir="$1" pkg
+    while IFS= read -r pkg; do
+        [ -n "$pkg" ] || continue
+        find "$dir" -mindepth 3 -maxdepth 6 \( -path "*/.fingerprint/$pkg-*" \
+            -o -path "*/build/$pkg/*/fingerprint" \) -prune -exec rm -rf {} + 2>/dev/null || true
+    done < <(path_packages)
+}
+
 # A new build directory is a reflink copy of target-shared (Btrfs shares blocks,
 # it takes almost no space). cxx-qt puts ABSOLUTE links to its own
 # build directory into out/: in the copy they would point into target-shared, and build-app would fail
 # with "Conflicting include_prefixes for cxx-qt" (10.10.2026, slots 2 and 3),
 # so the links are redirected into the new directory. For a tree copy the
-# freshness marks of our crates (`.fingerprint/rexon*`) are also erased: otherwise
-# cargo would compare times with the sources of the MAIN tree and take its binaries.
+# freshness marks of our crates are also erased (forget_ours).
 seed_target() {
-    local t="$1" forget_ours="$2"
+    local t="$1" forget="$2"
     [ ! -d "$t" ] && [ -d "$SHARED" ] || return 0
     if cp -a --reflink=always "$SHARED" "$t.tmp" 2>/dev/null; then
         find "$t.tmp" -type l -lname "$SHARED/*" -print0 |
@@ -530,9 +596,9 @@ seed_target() {
                 dst=$(readlink "$l")
                 ln -sfn "$t${dst#"$SHARED"}" "$l"
             done
-        if [ "$forget_ours" = 1 ]; then
-            find "$t.tmp" -mindepth 3 -maxdepth 3 -path '*/.fingerprint/rexon*' \
-                -exec rm -rf {} + 2>/dev/null || true
+        if [ "$forget" = 1 ]; then
+            forget_ours "$t.tmp"
+            : >"$t.tmp/$OWN_MARK"
         fi
         mv "$t.tmp" "$t"
     else
@@ -540,6 +606,9 @@ seed_target() {
     fi
 }
 
+# A target-wt seeded before 07.12.2026 still holds the marks of target-shared
+# (see forget_ours): erase them once, the mark file says it is done.
+OWN_MARK=".build-queue-own-tree"
 if [ "$ROOT" != "$QROOT" ]; then
     # Tree copy (git worktree): its own build directory, never the shared one.
     TARGET="$ROOT/target-wt"
@@ -550,7 +619,14 @@ if [ "$ROOT" != "$QROOT" ]; then
             TARGET="$BUILD_QUEUE_TARGET"
         fi
     fi
-    [ "$TARGET" != "$ROOT/target-wt" ] || seed_target "$TARGET" 1
+    if [ "$TARGET" = "$ROOT/target-wt" ]; then
+        seed_target "$TARGET" 1
+        if [ -d "$TARGET" ] && [ ! -e "$TARGET/$OWN_MARK" ]; then
+            echo "build-queue: $TARGET was seeded with foreign freshness marks: our packages are rebuilt once" >&2
+            forget_ours "$TARGET"
+            : >"$TARGET/$OWN_MARK"
+        fi
+    fi
 elif [ -n "${BUILD_QUEUE_TARGET:-}" ]; then
     TARGET="$BUILD_QUEUE_TARGET"
 elif [ "$slot" -eq 0 ]; then
@@ -561,7 +637,34 @@ else
 fi
 mkdir -p "$TARGET"
 
-export CARGO_TARGET_DIR="$TARGET"
+# Both cargo directories go to the same place. Since cargo 1.100 the build
+# directory (build.build-dir: intermediate units, test binaries, fingerprints) is
+# a setting of its own; the queue owns it like the target directory, so neither
+# a config file nor the caller's environment can point one tree's run at
+# another tree's units.
+export CARGO_TARGET_DIR="$TARGET" CARGO_BUILD_BUILD_DIR="$TARGET"
+# One line saying whose run this is. On 06.12.2026 two copies redirected their
+# test-core output into the SAME log file name; the mixed log looked like one run
+# executing another copy's binaries. With this line a mixed log shows two heads.
+echo "build-queue: tree $ROOT, build directory $TARGET" >&2
+unset CARGO_BUILD_TARGET_DIR
+# The runner guard (see --run-guard at the top): every test binary and `cargo
+# run` must come from this run's directory and from this tree's sources. A
+# caller's own runner still runs, behind the guard. Paths with blanks cannot go
+# into a cargo runner list — then there is no guard.
+host="$(rustc -vV 2>/dev/null | sed -n 's/^host: //p')"
+if [ -n "$host" ]; then
+    runner_var="CARGO_TARGET_$(printf '%s' "$host" | tr 'a-z.-' 'A-Z__')_RUNNER"
+    case "$ROOT$TARGET" in
+        *[[:space:]]*) ;;
+        *)
+            export BUILD_QUEUE_NEXT_RUNNER="${!runner_var:-}"
+            export BUILD_QUEUE_OWN_TARGET="$(realpath -m "$TARGET")"
+            export BUILD_QUEUE_OWN_TREE="$(realpath -m "$ROOT/rust")"
+            export "$runner_var=$ROOT/scripts/build-queue --run-guard"
+            ;;
+    esac
+fi
 # With the pool cargo takes as many jobs as there are tokens; -j (CARGO_BUILD_JOBS)
 # would only cap it. Without the pool — the old fixed share per build.
 if [ "$POOL_READY" -eq 1 ] && [ -z "${BUILD_QUEUE_JOBS:-}" ]; then
@@ -591,7 +694,6 @@ if [ "${BUILD_QUEUE_FAST:-1}" = 1 ]; then
     export CARGO_PROFILE_RELEASE_CODEGEN_UNITS="${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:-16}"
     export CARGO_PROFILE_RELEASE_INCREMENTAL="${CARGO_PROFILE_RELEASE_INCREMENTAL:-true}"
     if [ "${BUILD_QUEUE_MOLD:-1}" = 1 ] && command -v mold >/dev/null; then
-        host="$(rustc -vV 2>/dev/null | sed -n 's/^host: //p')"
         case "$host" in
             *-linux-gnu*)
                 var="CARGO_TARGET_$(printf '%s' "$host" | tr 'a-z.-' 'A-Z__')_RUSTFLAGS"

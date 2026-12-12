@@ -7,7 +7,8 @@
 # Qt's private headers (rexon-gui/build.rs, QmlMaterial), so all of Rexon's
 # modules must be built against exactly the Qt that ships in the image.
 #
-# Not here, built from source by the build script: qtgrpc (Qt Protobuf,
+# Not here, built from source by the build script: qtbase (with the AT-SPI2
+# bridge, see the build script), qtgrpc (Qt Protobuf,
 # conda-forge has no package), LayerShellQt and extra-cmake-modules (KDE),
 # and libmpv (see below).
 #
@@ -26,6 +27,23 @@ dependencies:
   - qt6-main=6.12.0
   - qt6-wayland=6.12.0
   - qt6-multimedia=6.12.0
+  # Web wallpapers and the Steam screensaver previews (the wallpaper host in
+  # web mode). conda-forge numbers QtWebEngine by its Chromium (6.140.0 =
+  # Chromium 140); the build chosen is the one made for qt6-main 6.12.0.*
+  # (its dependency says so), so it uses exactly this Qt's private API. The
+  # distribution's qt6-webengine cannot stand in: it is built for another Qt
+  # and fails to load ("undefined symbol ... Qt_6_PRIVATE_API").
+  - qt6-webengine=6.140.0
+  # Headers of the AT-SPI2 bridge for the qtbase build (see the build script,
+  # SOURCES): conda-forge's qt6-main has the bridge off. Header-only use, no
+  # library of at-spi2-core is linked or shipped.
+  - at-spi2-core
+  # The other host packages of conda-forge's qt6-main recipe whose headers
+  # qtbase's configure needs (their libraries are already here).
+  - libvulkan-headers
+  - harfbuzz
+  - brotli
+  - glib
 
   # Toolchain: clang/lld 22 on the glibc 2.28 sysroot (C, C++ and the Rust
   # linker); clang-scan-deps from clang-tools for QExtra's C++ modules.

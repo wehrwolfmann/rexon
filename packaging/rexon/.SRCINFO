@@ -49,6 +49,7 @@ pkgbase = rexon
 	depends = wayland
 	depends = libglvnd
 	depends = dbus
+	depends = dconf
 	depends = openssl
 	depends = polkit
 	depends = pacman-contrib

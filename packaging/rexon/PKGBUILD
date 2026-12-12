@@ -16,7 +16,7 @@ depends=(
   glibc libgcc libstdc++ bash
   qt6-base qt6-declarative qt6-translations qt6-svg qt6-imageformats
   qt6-webengine qt6-multimedia qt6-websockets qt6-grpc layer-shell-qt qt6ct
-  vulkan-icd-loader alsa-lib mpv wayland libglvnd dbus openssl polkit
+  vulkan-icd-loader alsa-lib mpv wayland libglvnd dbus dconf openssl polkit
   pacman-contrib hicolor-icon-theme noto-fonts noto-fonts-emoji
   libarchive xorg-server-xvfb ffmpeg libva curl
   waywallen
@@ -41,7 +41,7 @@ optdepends=(
 conflicts=(rexon-git)
 # cxx-qt builds its C++ with makepkg's CFLAGS; with LTO the static libraries
 # hold only GIMPLE and rustc cannot link them. Rust LTO is set in Cargo.toml.
-options=('!lto')
+options=('!lto' '!debug')
 install=rexon.install
 
 # Pinned next to the vendored QML: data/qt_wallpaper_engine/qml_ui/waywallen/ui/QML_MATERIAL_PIN

@@ -74,6 +74,11 @@ do_build() {
   # separately so that feature unification does not rebuild rexon-gui.
   cargo build --frozen --release -p rexon-core -p rexon-gui -p rexon-qt-filter
   cargo build --frozen --release -p rexon-splash-overlay
+  # The accessibility robot (rexon-robot: the Brighella engine with Rexon's
+  # facts) is not part of the package: only the release check asks for it.
+  if [[ ${REXON_BUILD_ROBOT:-} == 1 ]]; then
+    cargo build --frozen --release -p rexon-robot
+  fi
   "$rel"/desktop-entry --package > "$srcdir/rexon.desktop"
   "$rel"/desktop-entry --package --recover > "$srcdir/rexon-recover.desktop"
 
@@ -88,10 +93,9 @@ do_build() {
 
 do_check() {
   desktop-file-validate "$srcdir/rexon.desktop" "$srcdir/rexon-recover.desktop"
-  # The id must stay rexon.desktop, and there is no homepage besides GitHub.
-  appstreamcli validate --no-net \
-    --override=cid-desktopapp-is-not-rdns=info,url-homepage-missing=info \
-    "$tree/packaging/rexon.metainfo.xml"
+  # There is no homepage besides GitHub.
+  appstreamcli validate --no-net --override=url-homepage-missing=info \
+    "$tree/packaging/io.github.wehrwolfmann.rexon.metainfo.xml"
 }
 
 do_install() {
@@ -129,8 +133,16 @@ LAUNCHER
   install -d "$qmod"
   cp -a "$srcdir/qml_modules/." "$qmod/"
   find "$qmod" -name '*_qml_module_dir_map.qrc' -delete
-  for b in Qcm/Material/libqml_materialplugin.so waywallen/control/libwaywallen-controlplugin.so \
-           waywallen/control/proto.sha256 QExtra/libqextraplugin.so QExtra/QT_VERSION; do
+  # QExtra needs Qt 6.9 or newer (tools/build_qml_qextra.sh); on an older
+  # Qt the package has none and Rexon takes its QML stand-in.
+  local need=(Qcm/Material/libqml_materialplugin.so waywallen/control/libwaywallen-controlplugin.so
+              waywallen/control/proto.sha256 )
+  local qt_ver
+  qt_ver=$("${QMAKE:-qmake6}" -query QT_VERSION 2>/dev/null || true)
+  if [[ -z $qt_ver || "$(printf '%s\n%s\n' 6.9 "$qt_ver" | sort -V | head -n1)" == 6.9 ]]; then
+    need+=(QExtra/libqextraplugin.so QExtra/QT_VERSION)
+  fi
+  for b in "${need[@]}"; do
     [[ -s $qmod/$b ]] || { echo "missing QML module file: $b" >&2; return 1; }
   done
   install -Dm755 "$rel/librexon_qt_filter.so" "$qmod/waywallen/control/librexon_qt_filter.so"
@@ -180,7 +192,7 @@ LAUNCHER
 
   install -Dm644 "$srcdir/rexon.desktop" "$pkgdir/usr/share/applications/rexon.desktop"
   install -Dm644 "$srcdir/rexon-recover.desktop" "$pkgdir/usr/share/applications/rexon-recover.desktop"
-  install -Dm644 packaging/rexon.metainfo.xml "$pkgdir/usr/share/metainfo/rexon.metainfo.xml"
+  install -Dm644 -t "$pkgdir/usr/share/metainfo" packaging/io.github.wehrwolfmann.rexon.metainfo.xml
   for size in 16 24 32 48 64 128 256 512; do
     install -Dm644 "rexon_icon_$size.png" "$pkgdir/usr/share/icons/hicolor/${size}x$size/apps/rexon.png"
   done

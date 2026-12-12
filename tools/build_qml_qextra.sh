@@ -77,6 +77,18 @@ if [ "$(printf '%s\n%s\n' "$LITO_MIN" "$LITO_VER" | sort -V | head -1)" != "$LIT
 fi
 
 PIN="$(grep -oE 'QExtra\.git#[0-9a-f]+' "$SRC/lito.lock" | cut -d'#' -f2)"
+
+# QExtra is written for Qt 6.9 or newer: its macro header carries the moc
+# layout of 6.9 (Q_MOC_OUTPUT_REVISION 69), and its build asks for the 6.9
+# CMake packages QuickPrivate and GuiPrivate. On an older Qt (Debian 13 has
+# 6.8) nothing is built: Rexon then takes the QML stand-in from
+# qml_ui/QExtra/ (qml_modules::choose_qextra, QExtraFallback::NoPlugin).
+QMAKE_BIN="${QMAKE:-$(command -v qmake6 || command -v qmake-qt6 || command -v qmake || true)}"
+QT_RUN_VER="$([ -n "$QMAKE_BIN" ] && "$QMAKE_BIN" -query QT_VERSION 2>/dev/null || true)"
+if [ -n "$QT_RUN_VER" ] && [ "$(printf '%s\n%s\n' 6.9 "$QT_RUN_VER" | sort -V | head -1)" != 6.9 ]; then
+    echo "== QExtra пропущен: Qt $QT_RUN_VER, а QExtra нужен Qt 6.9 или новее; Rexon возьмёт QML-подмену =="
+    exit 0
+fi
 echo "== QExtra @${PIN:-?} (lito $LITO_VER, -j $JOBS) → $DEST =="
 
 # The wrapper is copied into the build directory anew, the `build/` directory in it
