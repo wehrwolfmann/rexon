@@ -193,20 +193,30 @@ Rectangle {
                         wrapMode: Text.WordWrap
                     }
 
-                    Flow {
+                    // One height per row, the buttons pinned to the bottom:
+                    // a card with a note stands level with its neighbours.
+                    RexonCardFlow {
+                        id: shelfCards
                         width: parent.width
                         spacing: 12
+                        cards: shelfRepeater
+                        cardWidth: 260
 
                         Repeater {
+                            id: shelfRepeater
                             model: shelf.modelData.cards
 
                             delegate: Rectangle {
                                 id: card
                                 required property var modelData
+                                required property int index
+                                readonly property real naturalHeight: cardColumn.implicitHeight + 20
 
                                 objectName: "mateApplet_" + card.modelData.id
-                                width: 260
-                                height: cardColumn.implicitHeight + 20
+                                width: shelfCards.cardWidth
+                                height: Math.max(card.naturalHeight, shelfCards.rowHeight(card.index))
+                                onNaturalHeightChanged: shelfCards.remeasure()
+                                Component.onCompleted: shelfCards.remeasure()
                                 radius: 8
                                 color: section.pal.bg_card
                                 border.width: card.modelData.on_panel > 0 ? 2 : 1
@@ -217,10 +227,8 @@ Rectangle {
 
                                 ColumnLayout {
                                     id: cardColumn
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
+                                    anchors.fill: parent
                                     anchors.margins: 10
-                                    y: 10
                                     spacing: 6
 
                                     RowLayout {
@@ -298,6 +306,11 @@ Rectangle {
                                         color: card.modelData.warn ? section.pal.state_warn : section.pal.text_secondary
                                         font.italic: true
                                         wrapMode: Text.WordWrap
+                                    }
+
+                                    // Takes the room a taller neighbour gives the row.
+                                    Item {
+                                        Layout.fillHeight: true
                                     }
 
                                     RexonButton {

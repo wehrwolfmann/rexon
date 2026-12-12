@@ -67,6 +67,12 @@ fn main() {
 /// set, and the log writes only the crate version.
 fn git_revision(manifest: &std::path::Path) {
     let root = manifest.join("../..");
+    // An archive build has no `.git` of its own; git would walk up and report
+    // the commit of an enclosing repository (a package recipe repository that
+    // makepkg builds in), which is not Rexon's.
+    if !root.join(".git").exists() {
+        return;
+    }
     // The files to watch come from git itself: in a worktree `.git` is a file,
     // HEAD lives under the main repository's `worktrees/<name>/` and branch refs
     // in its common directory. Only existing files are watched — cargo treats a

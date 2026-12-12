@@ -267,9 +267,10 @@ Item {
                                     height: view.previewHeight + 76
                                     radius: 6
                                     activeFocusOnTab: true
+                                    readonly property RexonKeyFocus keyFocus: RexonKeyFocus { target: tile }
                                     color: tileMouse.containsMouse ? view.colCardHover : view.colCard
-                                    border.width: tile.activeFocus ? 2 : 1
-                                    border.color: (tile.activeFocus || tile.modelData.playing)
+                                    border.width: tile.keyFocus.shown ? 2 : 1
+                                    border.color: (tile.keyFocus.shown || tile.modelData.playing)
                                                   ? view.colAccent : view.colBorder
                                     opacity: tile.modelData.downloaded ? 1.0 : 0.6
 
@@ -328,7 +329,7 @@ Item {
                                         hoverEnabled: true
                                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                                         onClicked: mouse => {
-                                            tile.forceActiveFocus();
+                                            tile.keyFocus.fromPointer();
                                             if (mouse.button === Qt.RightButton)
                                                 view.openMenu(tile.modelData.id);
                                         }
@@ -733,7 +734,7 @@ Item {
                         pal: view.pal
                         enabled: (view.detail.folder || "") !== ""
                         text: view.t.openLocation || ""
-                        ToolTip.text: view.detail.folder || ""
+                        ToolTip.text: HomePaths.shown(view.detail.folder || "")
                         ToolTip.visible: hovered && (view.detail.folder || "") !== ""
                         onClicked: axon.openLocation(view.detail.id)
                     }

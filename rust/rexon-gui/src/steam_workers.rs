@@ -108,6 +108,9 @@ pub enum SteamEvent {
     InventoryDone {
         items: Vec<ProfileBackgroundItem>,
         error: String,
+        /// The Steam language the list was asked in — the mark of its disk
+        /// cache ([`qs::CACHE_LANG_KEY`]).
+        lang: String,
     },
     /// How the request for owned items ended — the only source of animated
     /// backgrounds. Arrives BEFORE `InventoryDone` on every list load;
@@ -433,6 +436,9 @@ impl SteamTasks {
         let token = self.root.child_token();
         let tx = self.tx.clone();
         let env = self.env.clone();
+        // Both requests below ask Steam in the interface language; the caches
+        // they fill are marked with it.
+        let lang = qs::steam_language().to_string();
         self.spawn(async move {
             // Owned backgrounds: the only source of animation links.
             // The order of steps and the verdict are the core's
@@ -462,6 +468,7 @@ impl SteamTasks {
                 let _ = tx.send(SteamEvent::InventoryDone {
                     items,
                     error: String::new(),
+                    lang: lang.clone(),
                 });
                 answered = true;
             }
@@ -481,6 +488,7 @@ impl SteamTasks {
                         let _ = tx.send(SteamEvent::InventoryDone {
                             items: Vec::new(),
                             error: e,
+                            lang: lang.clone(),
                         });
                     }
                     return;
@@ -497,6 +505,7 @@ impl SteamTasks {
                 let _ = tx.send(SteamEvent::InventoryDone {
                     items,
                     error: String::new(),
+                    lang: lang.clone(),
                 });
             }
 
@@ -511,7 +520,7 @@ impl SteamTasks {
                 return;
             }
             let path = qs::splash_meta_cache_path(env.cache(), &env.home, &req.sid);
-            let text = qs::meta_cache_json(&meta);
+            let text = qs::meta_cache_json(&meta, &lang);
             let _ = tokio::task::spawn_blocking(move || write_atomic(&path, text.as_bytes())).await;
             if !token.is_cancelled() {
                 let _ = tx.send(SteamEvent::SplashMeta(meta));
@@ -958,7 +967,8 @@ fn fetch_owned(
             })
         })?;
     let data = serde_json::from_slice::<Value>(&body).map_err(|_| qs::OwnedError::NoAnswer)?;
-    Ok(steam_profile::parse_owned_backgrounds(&data)
+    // `item_title` is in the language asked for above — the interface one.
+    Ok(steam_profile::parse_owned_backgrounds(&data, true)
         .into_iter()
         .map(|b| ProfileBackgroundItem {
             id: b.id,
@@ -968,6 +978,7 @@ fn fetch_owned(
             preview: b.preview,
             animated: b.animated,
             equipped: false,
+            original_name: b.original_name,
         })
         .collect())
 }
@@ -1200,8 +1211,10 @@ pub fn detect_account(steam_root: &str) -> Option<String> {
 }
 
 /// A port of `_equipped_profile_background`: the background equipped in the
-/// profile from `localconfig.vdf` (may be animated).
-pub fn read_equipped_background(steam_root: &str) -> Option<ProfileBackgroundItem> {
+/// profile from `localconfig.vdf` (may be animated). Its cached title is in
+/// the Steam client language: shown only when that is the interface one.
+pub fn read_equipped_background(steam_root: &str, home: &str) -> Option<ProfileBackgroundItem> {
+    let localized = qs::cached_titles_localized_here(home);
     let userdata = format!("{steam_root}/userdata");
     for e in std::fs::read_dir(&userdata).ok()?.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
@@ -1216,7 +1229,7 @@ pub fn read_equipped_background(steam_root: &str) -> Option<ProfileBackgroundIte
         let Ok(data) = serde_json::from_str::<Value>(&raw) else {
             continue;
         };
-        if let Some(item) = spi::parse_equipped_background(&data) {
+        if let Some(item) = spi::parse_equipped_background(&data, localized) {
             return Some(item);
         }
     }
@@ -1226,31 +1239,44 @@ pub fn read_equipped_background(steam_root: &str) -> Option<ProfileBackgroundIte
 /// Disk cache of the inventory LIST: show the showcase INSTANTLY while the
 /// network quietly updates it in the background (the original's
 /// stale-while-revalidate).
+///
+/// A list cached in another language than the interface one comes back under
+/// the original names ([`qs::parse_inventory_cache`]).
 pub fn read_inventory_cache(env: &SteamEnv, sid: &str) -> Option<Vec<ProfileBackgroundItem>> {
     let path = qs::inventory_cache_path(env.cache(), &env.home, sid);
     let text = std::fs::read_to_string(path).ok()?;
     let data: Value = serde_json::from_str(&text).ok()?;
-    qs::parse_inventory_cache(&data, sid)
+    qs::parse_inventory_cache(&data, sid, qs::steam_language())
 }
 
-/// Atomic write of the inventory list cache (`.tmp` + `rename`).
-pub fn write_inventory_cache(env: &SteamEnv, sid: &str, items: &[ProfileBackgroundItem]) {
+/// Atomic write of the inventory list cache (`.tmp` + `rename`), marked with
+/// the language `lang` the list was received in.
+pub fn write_inventory_cache(
+    env: &SteamEnv,
+    sid: &str,
+    items: &[ProfileBackgroundItem],
+    lang: &str,
+) {
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
     let path = qs::inventory_cache_path(env.cache(), &env.home, sid);
-    write_atomic(&path, qs::inventory_cache_json(sid, items, ts).as_bytes());
+    write_atomic(
+        &path,
+        qs::inventory_cache_json(sid, items, ts, lang).as_bytes(),
+    );
 }
 
 /// Video splash markers from the disk cache — instantly, without the
-/// network.
+/// network. A cache of another language gives none
+/// ([`qs::parse_meta_cache`]).
 pub fn read_meta_cache(env: &SteamEnv, sid: &str) -> qs::MetaMap {
     let path = qs::splash_meta_cache_path(env.cache(), &env.home, sid);
     std::fs::read_to_string(path)
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .map(|v| qs::parse_meta_cache(&v))
+        .map(|v| qs::parse_meta_cache(&v, qs::steam_language()))
         .unwrap_or_default()
 }
 
@@ -1381,6 +1407,7 @@ mod tests {
             preview: String::new(),
             animated: false,
             equipped: false,
+            original_name: String::new(),
         };
         let a: Arc<dyn WallpaperApply> = Arc::new(Slow);
         assert!(tasks.apply_background(item.clone(), false, a.clone()));
@@ -1479,10 +1506,22 @@ mod tests {
             preview: String::new(),
             animated: false,
             equipped: true,
+            original_name: "Night".into(),
         }];
-        write_inventory_cache(&env, "765", &items);
-        assert_eq!(read_inventory_cache(&env, "765"), Some(items));
+        let lang = qs::steam_language();
+        write_inventory_cache(&env, "765", &items, lang);
+        assert_eq!(read_inventory_cache(&env, "765"), Some(items.clone()));
         assert_eq!(read_inventory_cache(&env, "999"), None);
+        // A list received in another language goes under the original name.
+        let other = if lang == "english" {
+            "russian"
+        } else {
+            "english"
+        };
+        write_inventory_cache(&env, "765", &items, other);
+        let back = read_inventory_cache(&env, "765").expect("the cache is read");
+        assert_eq!(back[0].name, "Night");
+        assert_eq!(back[0].game, "");
 
         write_applied(&env, "1", "Ночь");
         assert_eq!(read_applied_id(&env), "1");

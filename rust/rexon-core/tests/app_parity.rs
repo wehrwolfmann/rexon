@@ -195,7 +195,7 @@ fn cli_routing() {
         app::route(&args(&["--session-splash"])),
         Route::SessionSplash
     );
-    assert_eq!(app::route(&args(&["--recover-kde"])), Route::RecoverKde);
+    assert_eq!(app::route(&args(&["--recover-kde"])), Route::Recover);
     assert_eq!(
         app::route(&args(&["--settings-qt"])),
         Route::SingleTab {
@@ -358,16 +358,43 @@ fn quick_actions_go_to_rust_window_and_are_understood() {
         // a route without a window. A flag nobody understands is a lie.
         let rest = args[1..].to_vec();
         let understood = rexon_core::cli::start_section(&rest).is_some()
-            || app::route(&rest) == app::Route::RecoverKde;
+            || app::route(&rest) == app::Route::Recover;
         assert!(
             understood,
             "Rust-окно не понимает {rest:?} из действия {id}"
         );
     }
     assert!(
-        text.contains(&format!("\nExec={RUST_BIN} {}\n", app::RECOVER_KDE_FLAG)),
+        text.contains(&format!("\nExec={RUST_BIN} {}\n", app::RECOVER_FLAG)),
         "аварийный откат обязан идти на Rust-окно"
     );
+}
+
+/// ⭐ 07.12.2026: the emergency rollback works on every supported desktop, so
+/// its separate entry is shown everywhere (no `OnlyShowIn=KDE;`), calls
+/// `--recover`, does not name KDE or Plasma, and keeps the owner's category.
+#[test]
+fn recover_entry_is_shown_on_every_desktop() {
+    let _lang = i18n_pin::en();
+    for entry in [rust_entry(), inst::LaunchEntry::Python] {
+        let text = inst::recover_desktop_content_for(&entry);
+        assert!(!text.contains("OnlyShowIn"), "{entry:?}: {text}");
+        assert!(text.contains("\nCategories=Qt;Graphics;\n"), "{text}");
+        let g = groups(&text);
+        let args = argv(key(&g[0].1, "Exec").unwrap());
+        assert_eq!(args.last().map(String::as_str), Some(app::RECOVER_FLAG));
+        for line in text.lines().filter(|l| {
+            ["Name", "GenericName", "Comment", "Keywords"]
+                .iter()
+                .any(|k| l.starts_with(&format!("{k}=")) || l.starts_with(&format!("{k}[")))
+        }) {
+            let low = line.to_lowercase();
+            assert!(
+                !low.contains("kde") && !low.contains("plasma"),
+                "ярлык восстановления не про одну Plasma: {line}"
+            );
+        }
+    }
 }
 
 /// ⭐ 16.09.2026: the «Rexon (классическое окно)» item is NO LONGER in the shortcut.
@@ -451,8 +478,12 @@ fn window_binary_candidates_in_order() {
             "/usr/bin/rexon-main-window",
             inst::PACKAGE_MAIN_WINDOW,
             "/usr/local/lib/rexon/rexon-main-window",
+            // An install made from an AppImage keeps the image's whole prefix
+            // inside the install directory (`InstallLayout::bundled`).
+            "/usr/local/lib/rexon/usr/lib/rexon/rexon-main-window",
             // Installing into the home folder — the same layout.
             "/home/u/.local/lib/rexon/rexon-main-window",
+            "/home/u/.local/lib/rexon/usr/lib/rexon/rexon-main-window",
             "/home/u/tree/rust/target/release/rexon-main-window",
         ]
     );
@@ -461,7 +492,8 @@ fn window_binary_candidates_in_order() {
         inst::main_window_candidates(None, "", &[]),
         vec![
             inst::PACKAGE_MAIN_WINDOW,
-            "/usr/local/lib/rexon/rexon-main-window"
+            "/usr/local/lib/rexon/rexon-main-window",
+            "/usr/local/lib/rexon/usr/lib/rexon/rexon-main-window"
         ]
     );
 }
@@ -786,6 +818,28 @@ fn package_launchers_printed_by_core_generator() {
         "PKGBUILD ставит окно не туда, куда ведёт ярлык ({})",
         inst::PACKAGE_MAIN_WINDOW
     );
+
+    // The AppStream card: rDNS id, launchable = the entry the core prints,
+    // the same categories as the entry.
+    let id = "io.github.wehrwolfmann.rexon";
+    let metainfo = std::fs::read_to_string(aur.join(format!("../{id}.metainfo.xml"))).unwrap();
+    assert!(pkgbuild.contains(&format!("packaging/{id}.metainfo.xml")));
+    assert!(metainfo.contains(&format!("<id>{id}</id>")));
+    assert!(metainfo.contains(&format!(
+        "<launchable type=\"desktop-id\">{}</launchable>",
+        rexon_core::installer_exec::DESKTOP_FILE
+    )));
+    let entry = inst::desktop_content_for(&package);
+    let cats = entry
+        .lines()
+        .find_map(|l| l.strip_prefix("Categories="))
+        .unwrap();
+    for cat in cats.split(';').filter(|c| !c.is_empty() && *c != "Qt") {
+        assert!(
+            metainfo.contains(&format!("<category>{cat}</category>")),
+            "metainfo lacks category {cat} of the desktop entry"
+        );
+    }
 }
 
 /// The package ships both QML plugins of the wallpaper tab, and the `Qcm.Material` revision in
@@ -1305,238 +1359,59 @@ fn wallpaper_reset_argv() {
 // a person whose desktop look is broken.
 
 #[test]
-fn refusal_on_foreign_desktop_in_same_words() {
-    let _lang = i18n_pin::ru();
+fn recover_goes_to_its_branch_by_session() {
+    use app::RecoverDesktop::{Other, Plasma};
     assert!(app::is_plasma_desktop("KDE"));
     assert!(app::is_plasma_desktop("plasmawayland"));
     // An empty variable is "unknown", not "a foreign desktop": the route is also called
     // from a tty when the session no longer starts.
     assert!(app::is_plasma_desktop(""));
     assert!(!app::is_plasma_desktop("GNOME"));
-    assert!(!app::is_plasma_desktop("XFCE"));
 
-    let lines = app::not_plasma_lines("GNOME");
-    assert_eq!(lines.len(), 3);
-    assert!(lines[1].contains("GNOME"), "{}", lines[1]);
+    assert_eq!(app::recover_desktop("KDE", "", true), Plasma);
+    assert_eq!(app::recover_desktop("", "", false), Plasma);
+    assert_eq!(app::recover_desktop("", "plasma", false), Plasma);
     assert_eq!(
-        lines[0],
-        "⚠️  Аварийное восстановление оформления пока умеет только KDE Plasma."
+        app::recover_desktop("GNOME", "", true),
+        Other("gnome".into())
     );
     assert_eq!(
-        lines[1],
-        "    Текущий рабочий стол: GNOME. Ничего не изменено."
+        app::recover_desktop("X-Cinnamon", "", false),
+        Other("cinnamon-mint".into())
+    );
+    assert_eq!(
+        app::recover_desktop("", "xfce", false),
+        Other("xfce".into())
+    );
+    assert_eq!(app::recover_desktop("sway", "", true), Other("sway".into()));
+    // A desktop Rexon does not know still gets the common GTK path.
+    assert_eq!(
+        app::recover_desktop("Foo:Bar", "", false),
+        Other("foo".into())
     );
 }
 
 #[test]
-fn theme_from_backup_otherwise_default() {
-    assert_eq!(
-        app::recover_theme_target(Some(" org.kde.oxygen.desktop \n")),
-        "org.kde.oxygen.desktop"
-    );
-    assert_eq!(
-        app::recover_theme_target(Some("   ")),
-        app::RECOVER_DEFAULT_TARGET
-    );
-    assert_eq!(app::recover_theme_target(None), app::RECOVER_DEFAULT_TARGET);
-    assert_eq!(
-        app::RECOVER_DEFAULT_TARGET,
-        "org.kde.breezedark.desktop",
-        "тема по умолчанию"
-    );
-    assert_eq!(app::RECOVER_COLORSCHEME, "BreezeDark", "цветовая схема");
-    assert_eq!(
-        app::lookandfeel_apply_argv("X"),
-        vec!["plasma-apply-lookandfeel", "-a", "X"]
-    );
-    assert_eq!(
-        app::colorscheme_apply_argv(),
-        vec!["plasma-apply-colorscheme", app::RECOVER_COLORSCHEME]
-    );
-}
-
-#[test]
-fn fork_warning_matches_original() {
-    let _lang = i18n_pin::ru();
-    let forks = vec!["aeroshell-workspace-git".to_string()];
-    let with_cmd = app::fork_warning_lines(&forks, true, "sudo pacman -Rns X");
-    assert_eq!(with_cmd[1], "      • aeroshell-workspace-git");
-    assert!(with_cmd[3].contains("sudo pacman -Rns X"), "{:?}", with_cmd);
-    // The targets are not in the repositories — we do NOT print the command, otherwise the person
-    // will run it by hand and get "target not found".
-    let without = app::fork_warning_lines(&forks, false, "Первая\nВторая");
-    assert_eq!(without[2], "    Первая");
-    assert_eq!(without[3], "    Вторая");
-    assert!(
-        !without.iter().any(|l| l.contains("удалите их")),
-        "{without:?}"
-    );
-
-    // The words of the title and caveats are rewritten (see JARGON_GONE), the structure is the same:
-    // title, packages one by one, a call to action, the command, a caveat.
-    assert_eq!(with_cmd.len(), 5, "{with_cmd:?}");
-    assert!(
-        with_cmd[0].starts_with("⚠️  ") && with_cmd[0].ends_with(':'),
-        "{}",
-        with_cmd[0]
-    );
-    assert!(
-        with_cmd[2].starts_with("    ") && with_cmd[2].ends_with("удалите их:"),
-        "{}",
-        with_cmd[2]
-    );
-    assert_eq!(with_cmd[3], "      sudo pacman -Rns X");
-    assert!(
-        with_cmd[4].contains("выйдите из сеанса и войдите снова"),
-        "{}",
-        with_cmd[4]
-    );
-}
-
-#[test]
-fn assembled_strings_read_like_original() {
+fn recover_desktop_lines_in_russian() {
     let _lang = i18n_pin::ru();
     assert_eq!(
-        app::sddm_already_stock_line(Some("breeze")),
-        "🖥️ Экран входа (SDDM) уже со стандартными настройками (тема «breeze»)."
+        app::recovering_desktop_line("GNOME"),
+        "🛟 Возвращаю стандартное оформление GNOME"
     );
     assert_eq!(
-        app::sddm_already_stock_line(None),
-        "🖥️ Экран входа (SDDM) уже со стандартными настройками."
+        app::look_part_line(app::LookPart::Theme),
+        "🎨 Тема, значки, курсор и светлый/тёмный режим возвращены к стандартным."
     );
     assert_eq!(
-        app::sddm_removing_line(&["a.conf".into(), "b.conf".into()], Some("breeze")),
-        "🖥️ Экран входа (SDDM): убираю сторонние настройки [a.conf, b.conf] → вернётся тема «breeze»."
-    );
-    assert!(
-        app::sddm_removing_line(&["a.conf".into()], None)
-            .ends_with("вернётся вид по умолчанию дистрибутива."),
-        "без имени темы — вид по умолчанию дистрибутива"
+        app::look_part_line(app::LookPart::Fonts),
+        "🔤 Шрифты возвращены к стандартным."
     );
     assert_eq!(
-        app::applets_removed_line(&["x".into(), "y".into()], "/cfg/appletsrc.rexon-bak"),
-        "🧱 С панели убраны сломанные виджеты от замен Plasma: 2 (x, y). Резервная копия: /cfg/appletsrc.rexon-bak"
+        app::look_part_line(app::LookPart::Windows),
+        "🪟 Рамки окон и кнопки заголовка возвращены к стандартным."
     );
-    assert_eq!(app::step_ok_line("готово"), "   ✅ готово");
-    // Truncating foreign stderr — BY CHARACTERS: a slice in the middle of a multi-byte letter
-    // panics in Rust, i.e. the route would crash on the failure itself.
-    let long = "я".repeat(500);
-    let cut = app::apply_failed_line(&long);
-    assert_eq!(cut.chars().count(), "❌ Ошибка: ".chars().count() + 200);
 }
 
-/// Phrases the emergency rollback moved away from on 01.10.2026: the original spoke
-/// jargon («сток», «оверрайды», «logout/login», «родной дефолт»,
-/// «форки», «апплеты», «бэкап», «reboot», «раскладка панели») incomprehensible
-/// to the buyer, while the emergency rollback is read precisely by a person for whom everything
-/// broke. Not a single Russian rollback string may bring them back. The new
-/// text is held by `собранные_строки_…` and `russian_fallback_as_before`, the structure by
-/// `предупреждение_о_форках_…`.
-const JARGON_GONE: &[(&str, &str)] = &[
-    (
-        "Обнаружены ПАКЕТЫ-ФОРКИ Plasma (подменяют ядро",
-        "заголовок про пакеты-замены",
-    ),
-    (
-        "Чтобы вернуться на сток ПОЛНОСТЬЮ, удалите их:",
-        "призыв к полному откату",
-    ),
-    (
-        "(затем logout/login). Сброс темы ниже",
-        "оговорка про выход из сеанса",
-    ),
-    ("Эффекты KWin от форк-тем сняты.", "снятие эффектов KWin"),
-    (
-        "Не удалось определить родной дефолт Plymouth",
-        "стандартная заставка не определена",
-    ),
-    ("применится после reboot", "смена загрузочной заставки"),
-    ("уже на стоковом конфиге", "SDDM уже стандартный"),
-    ("удаляю оверрайды [", "план сброса SDDM"),
-    ("дистро-дефолту", "цель сброса SDDM без имени темы"),
-    (
-        "Найдены форки Plasma или их следы",
-        "переход к чистке панели",
-    ),
-    (
-        "Из панели удалено битых апплетов форк-темы: ",
-        "итог чистки панели",
-    ),
-    (
-        "lookandfeeltool не найден — раскладка панели не сброшена.",
-        "нет lookandfeeltool",
-    ),
-    (
-        "Раскладка панели сброшена на стандартную (Kickoff).",
-        "сброс панели",
-    ),
-];
-
-#[test]
-fn original_jargon_replaced_deliberately() {
-    let _lang = i18n_pin::ru();
-    let lines = every_recover_line();
-    assert!(lines.len() > 30, "сверять было нечего: {}", lines.len());
-    for (old, what) in JARGON_GONE {
-        assert!(
-            !lines.iter().any(|l| l.contains(old)),
-            "{what}: в русском тексте отката снова жаргон оригинала «{old}»"
-        );
-    }
-    for jargon in [
-        "сток",
-        "оверрайд",
-        "дефолт",
-        "logout",
-        "reboot",
-        "форк",
-        "апплет",
-        "Бэкап",
-    ] {
-        for l in &lines {
-            assert!(
-                !l.contains(jargon),
-                "жаргон «{jargon}» в строке отката: {l}"
-            );
-        }
-    }
-}
-
-#[test]
-fn default_wallpapers_chosen_in_order() {
-    let _lang = i18n_pin::ru();
-    // There is a stock candidate — we take it and look no further.
-    let got = app::default_wallpaper_dir(
-        &|p| p == "/usr/share/wallpapers/Next",
-        &["Zebra".to_string()],
-        &|_| true,
-    );
-    assert_eq!(
-        got, "/usr/share/wallpapers/Next/",
-        "слэш на конце обязателен"
-    );
-
-    // Not a single candidate — we take ANY installed wallpaper package, but
-    // only a real one (with a picture directory inside).
-    let got = app::default_wallpaper_dir(
-        &|_| false,
-        &["Aaa".to_string(), "Zebra".to_string()],
-        &|p| p == "/usr/share/wallpapers/Zebra/contents/images",
-    );
-    assert_eq!(got, "/usr/share/wallpapers/Zebra/");
-
-    // No wallpapers on the system at all — we do not invent a name.
-    assert_eq!(app::default_wallpaper_dir(&|_| false, &[], &|_| false), "");
-    assert_eq!(
-        app::wallpaper_reset_line(2, ""),
-        "🖼️  Обои сброшены на стандартные (на 2 рабочих столах)",
-        "без картинки имя не называется"
-    );
-    assert!(app::wallpaper_reset_line(1, "/usr/share/wallpapers/Next/").ends_with(": Next"));
-}
-
-// ============================================================================
-// Translation of the emergency rollback
 // ============================================================================
 //
 // The `--recover-kde` strings were hard-coded in Russian; now the source language is
@@ -1550,7 +1425,22 @@ fn cyrillic(s: &str) -> bool {
 
 /// All rollback strings the person may see — in one list.
 fn every_recover_line() -> Vec<String> {
-    let mut all = app::not_plasma_lines("GNOME");
+    let mut all = vec![
+        app::recovering_desktop_line("GNOME"),
+        app::look_part_line(app::LookPart::Theme),
+        app::look_part_line(app::LookPart::Fonts),
+        app::look_part_line(app::LookPart::Windows),
+        app::LOOK_TOOLS_MISSING_LINE.to_string(),
+        app::look_untouched_line("Deepin"),
+        app::look_revert_failed_line("steamos", "x"),
+        app::PANEL_NO_COPY_LINE.to_string(),
+        app::panel_recovered_line("07.12.2026"),
+        app::panel_safety_failed_line("x"),
+        app::panel_recover_failed_line("x"),
+        app::LOGIN_BG_RESET_LINE.to_string(),
+        app::login_bg_failed_line("x"),
+        app::RECOVER_DESKTOP_DONE_LINE.to_string(),
+    ];
     all.extend(app::fork_warning_lines(
         &["aeroshell-plasma".into()],
         true,
@@ -1601,13 +1491,8 @@ fn english_recover_lines_have_no_russian() {
         );
     }
     assert_eq!(
-        app::not_plasma_lines("GNOME"),
-        vec![
-            "⚠️  Emergency appearance recovery only supports KDE Plasma for now.",
-            "    Current desktop: GNOME. Nothing was changed.",
-            "    On this desktop, roll the appearance back with the desktop's own tools or \
-             on the Appearance tab in Rexon.",
-        ]
+        app::recovering_desktop_line("GNOME"),
+        "🛟 Restoring the standard look of GNOME"
     );
     assert_eq!(app::recovering_line("X"), "🛟 Restoring the KDE theme: X");
     assert_eq!(app::restored_line("X"), "✅ Restored: X");
@@ -1686,13 +1571,6 @@ fn russian_fallback_as_before() {
     let _lang = i18n_pin::ru();
     let forks = vec!["aeroshell-plasma".to_string()];
     let before: Vec<(String, &str)> = vec![
-        (app::not_plasma_lines("GNOME")[0].clone(), "⚠️  Аварийное восстановление оформления пока умеет только KDE Plasma."),
-        (app::not_plasma_lines("GNOME")[1].clone(), "    Текущий рабочий стол: GNOME. Ничего не изменено."),
-        (
-            app::not_plasma_lines("GNOME")[2].clone(),
-            "    Для него откат оформления делается средствами самого рабочего стола либо через \
-             вкладку «Оформление» в Rexon.",
-        ),
         (
             app::fork_warning_lines(&forks, true, "cmd")[0].clone(),
             "⚠️  Установлены ПАКЕТЫ-ЗАМЕНЫ частей Plasma (они подменяют саму Plasma, и сброс темы \
@@ -1710,11 +1588,11 @@ fn russian_fallback_as_before() {
         (app::FONTS_RESET_LINE.to_string(), "🔤 Шрифты KDE сброшены на стандартные."),
         (app::KWIN_EFFECTS_RESET_LINE.to_string(), "🪟 Эффекты KWin, оставленные заменами Plasma, сняты."),
         (app::kvantum_breeze_line("SevenAero"), "🎨 Тема Kvantum «SevenAero» (Aero) → стиль Breeze."),
-        (app::PLYMOUTH_TARGET_UNKNOWN_LINE.to_string(), "⚠️ Не удалось узнать стандартную загрузочную заставку дистрибутива (Plymouth) — этот шаг пропущен."),
-        (app::plymouth_already_stock_line("bgrt"), "🐧 Загрузочная заставка уже стандартная (bgrt)."),
+        (app::PLYMOUTH_TARGET_UNKNOWN_LINE.to_string(), "⚠️ Не удалось узнать стандартную заставку загрузки дистрибутива (Plymouth) — этот шаг пропущен."),
+        (app::plymouth_already_stock_line("bgrt"), "🐧 Заставка загрузки уже стандартная (bgrt)."),
         (
             app::plymouth_switch_line("aero", "bgrt"),
-            "🐧 Загрузочная заставка: «aero» → «bgrt» (пересобирается initramfs, заработает после \
+            "🐧 Заставка загрузки: «aero» → «bgrt» (пересобирается initramfs, заработает после \
              перезагрузки).",
         ),
         (app::plymouth_failed_line("m"), "   ⚠️ Plymouth не сброшен: m"),
@@ -2068,5 +1946,37 @@ fn ci_installs_what_the_package_build_needs() {
         problems.is_empty(),
         "the CI build and the package recipe diverged:\n  {}",
         problems.join("\n  ")
+    );
+}
+
+/// The rollback also resets the companion keys the font button writes: with
+/// `titlebar-uses-system-font` left `false` the Arch Cinnamon title font would
+/// stay non-standard; XFCE keeps the desktop font size switch.
+#[test]
+fn recover_plan_resets_font_companions() {
+    use app::{LookPart, LookReset};
+    let runs = |de: &str| -> Vec<String> {
+        app::look_reset_plan(de, "/home/u", None)
+            .into_iter()
+            .filter(|(part, _)| *part == LookPart::Fonts)
+            .filter_map(|(_, step)| match step {
+                LookReset::Run(argv) => Some(argv.join(" ")),
+                _ => None,
+            })
+            .collect()
+    };
+    for (de, schema) in [
+        ("cinnamon-mint", "org.cinnamon.desktop.wm.preferences"),
+        ("gnome", "org.gnome.desktop.wm.preferences"),
+    ] {
+        let want = format!("gsettings reset {schema} titlebar-uses-system-font");
+        assert!(runs(de).contains(&want), "{de}: {:?}", runs(de));
+    }
+    assert!(
+        runs("xfce")
+            .iter()
+            .any(|r| r.contains("/desktop-icons/use-custom-font-size") && r.contains(" -r")),
+        "{:?}",
+        runs("xfce")
     );
 }

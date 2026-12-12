@@ -237,8 +237,12 @@ pub fn line_is_step(stage: &str, message: &str) -> bool {
         return false;
     }
     match stage {
-        // One line per package / hook / file: counted, not listed.
+        // One line per package / hook / file: counted, not listed. The table
+        // rows and "already installed: x" name every package of the set: the
+        // steps say how many are missing ("2 of 29 are missing"), the names are
+        // under "Details".
         STAGE_PKG_INSTALL | "hook" | "check" => false,
+        plan::LOG_STAGE_PKG_ROW | plan::LOG_STAGE_SKIP => false,
         "download" => plan::pkg_counter_of_message(message).is_none(),
         // The AUR tail: our parsed lines ("✅ already installed: x") are steps,
         // the counted ones are not, and the helper's own headers
@@ -317,6 +321,11 @@ pub struct ProgressTracker {
     last_step: String,
     /// The last title: a new title clears the counter line.
     last_title: Option<String>,
+    /// The run of pacman hooks under way: its size and the last hook seen.
+    /// One line says the whole run ([`plan::pkg_hooks_message`]).
+    hooks: Option<(u64, u64)>,
+    /// What the transaction does to its packages (for the hooks after it).
+    last_action: Option<crate::system_plan::PkgAction>,
 }
 
 impl ProgressTracker {
@@ -334,6 +343,7 @@ impl ProgressTracker {
         use crate::system_plan as plan;
         let mut update = on_progress(stage, message, fraction);
 
+        self.fold_hooks(stage, message, &mut update);
         let counter = self.counter_line(stage, message);
         let title_changed = update.status.is_some() && update.status != self.last_title;
         if update.status.is_some() {
@@ -366,6 +376,40 @@ impl ProgressTracker {
             }
         }
         update
+    }
+
+    /// A pacman hook "🔧 (k/N) Finishing the installation…": the first of a run
+    /// becomes one step for the whole run ("🔧 Setting up the system after the
+    /// installation (6 steps)"), the rest go nowhere — the counter line still
+    /// counts them. Before any package was touched the run is the
+    /// pre-transaction one.
+    fn fold_hooks(&mut self, stage: &str, message: &str, update: &mut ProgressUpdate) {
+        use crate::system_plan as plan;
+        if stage != "hook" {
+            return;
+        }
+        let Some(c) =
+            plan::pkg_counter_of_message(message).filter(|c| c.kind == plan::PkgCounterKind::Hook)
+        else {
+            return;
+        };
+        let (Some(cur), Some(total)) = (c.current, c.total) else {
+            return;
+        };
+        let continues = matches!(self.hooks, Some((t, last)) if t == total && cur > last);
+        self.hooks = Some((total, cur));
+        if continues {
+            update.log_line = None;
+            return;
+        }
+        let phase = match self.last_action {
+            None => plan::HookPhase::Before,
+            Some(plan::PkgAction::Install) => plan::HookPhase::AfterInstall,
+            Some(plan::PkgAction::Upgrade) => plan::HookPhase::AfterUpgrade,
+            Some(plan::PkgAction::Remove) => plan::HookPhase::AfterRemoval,
+        };
+        update.log_line = Some(plan::pkg_hooks_message(phase, total));
+        update.step = true;
     }
 
     /// The counter line for this message, if it counts something, and for a
@@ -432,6 +476,7 @@ impl ProgressTracker {
                 )
             }
             plan::PkgCounterKind::Package(action) => {
+                self.last_action = Some(action);
                 self.packages = c.current.unwrap_or(self.packages + 1);
                 let total = c.total.or(self.total);
                 let label = match action {
@@ -462,6 +507,8 @@ impl ProgressTracker {
         self.total = total;
         self.downloads = 0;
         self.packages = 0;
+        self.hooks = None;
+        self.last_action = None;
     }
 }
 

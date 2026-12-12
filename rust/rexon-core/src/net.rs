@@ -24,6 +24,28 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 
+/// Loads OpenSSL's "default" provider once and never unloads it. Call it
+/// first in `main`, before any thread.
+///
+/// Qt 6.12 (`QCryptographicHash`, e.g. the render thread hashing shaders for
+/// its cache) does `OSSL_PROVIDER_try_load("default")` + `OSSL_PROVIDER_unload`
+/// around every hash. When Qt gets there first, its provider is a separate
+/// instance whose activation count drops to 0 on each unload, and OpenSSL then
+/// frees that provider's methods while another thread is walking them
+/// (`SSL_CTX_load_verify_locations` → `EVP_KEYMGMT_do_all_provided` in our TLS
+/// connections): a use-after-free, seen as SIGBUS/SIGSEGV right after the
+/// window shows. With one pinned instance Qt reuses it and the count never
+/// reaches 0. Qt itself stopped unloading later (QTBUG-148575).
+pub fn pin_default_tls_provider() -> bool {
+    match openssl::provider::Provider::try_load(None, "default", true) {
+        Ok(provider) => {
+            std::mem::forget(provider);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
 /// Log message level — the original's `log.info` / `log.warning` / `log.error`.
 /// Behavior does not depend on it, but the texts are visible in `rexon.log`, so
 /// they are part of the parity.
@@ -191,6 +213,19 @@ pub trait NetIo {
     /// megabytes, and there is no point in downloading it entirely only to throw it
     /// away.
     fn content_type(&mut self) -> String;
+
+    /// The size of a file from a `HEAD` request (`Content-Length`), without
+    /// downloading it; `Ok(None)` — the server did not say. Used to tell a
+    /// person how heavy a download is BEFORE it starts (an AUR wallpaper
+    /// archive, `archive_pictures`). The default knows nothing.
+    fn content_length(
+        &mut self,
+        _url: &str,
+        _user_agent: &str,
+        _timeout_secs: u64,
+    ) -> Result<Option<u64>, NetError> {
+        Ok(None)
+    }
 }
 
 // ============================================================================
@@ -483,6 +518,36 @@ impl ureq::unversioned::transport::Transport for CancelTransport {
     }
 }
 
+/// An agent whose requests stop on `token`: the connection chain of
+/// `ureq::DefaultConnector` (without socks: the feature is off) with our two
+/// links. Shared by every live transport of the core ([`UreqNet`] and
+/// `cinnamon_spices::UreqConditional`), so a request of either can be cut.
+///
+/// Never: cancellation goes UNDER the encryption, on the bare socket, not on
+/// top of TLS. Slicing the wait into CANCEL_POLL slices on top of native-tls
+/// broke the connection: OpenSSL considers a slice that expires in the middle
+/// of a read a fatal error, and the next read gives "OpenSSL error". Sites
+/// answering faster than 200 ms did not notice this, while Wallhaven behind
+/// Cloudflare (~0.4–1 s) never opened once (16.11.2026; probe: our client 0 of
+/// 3, ureq without the link 3 of 3). Under TLS the slice expires at the socket,
+/// and the encryption does not see it. [`HeadFixConnector`] makes the chain
+/// tolerant of a crooked response header.
+pub(crate) fn cancellable_agent(config: ureq::config::Config, token: CancelToken) -> ureq::Agent {
+    use ureq::unversioned::transport::Connector as _;
+    let agent_has_proxy = config.proxy().is_some();
+    let connector =
+        ().chain(ureq::unversioned::transport::ConnectProxyConnector::default())
+            .chain(ureq::unversioned::transport::TcpConnector::default())
+            .chain(CancelConnector { token })
+            .chain(ureq::unversioned::transport::NativeTlsConnector::default())
+            .chain(HeadFixConnector { agent_has_proxy });
+    ureq::Agent::with_parts(
+        config,
+        connector,
+        ureq::unversioned::resolver::DefaultResolver::default(),
+    )
+}
+
 // ============================================================================
 // Tolerance of a crooked response header
 // ============================================================================
@@ -548,7 +613,25 @@ fn fix_bad_content_length(head: &[u8]) -> Option<Vec<u8>> {
 
 /// A link of the connection chain: wraps the transport into [`HeadFixTransport`].
 #[derive(Debug)]
-struct HeadFixConnector;
+struct HeadFixConnector {
+    /// The agent goes through a proxy (`HTTPS_PROXY`/`ALL_PROXY`…).
+    agent_has_proxy: bool,
+}
+
+/// Does the header fix belong on this leg of a connection?
+///
+/// Behind a CONNECT proxy `ureq` runs the WHOLE chain twice: once for the
+/// connection to the proxy itself (with a copy of the config that has no
+/// proxy), and once more on top of the tunnel for the real request. The fix
+/// belongs only on the second leg, above the encryption. On the first one it
+/// sits under TLS: every write of the TLS handshake restarted its header scan,
+/// and it held the server's binary handshake back while waiting for an empty
+/// line that never comes — every HTTPS request through a proxy ended in
+/// "timeout: connect" (12.12.2026, found by the robot's slow-network stand;
+/// curl through the same proxy worked).
+fn head_fix_applies(agent_has_proxy: bool, leg_has_proxy: bool) -> bool {
+    !(agent_has_proxy && !leg_has_proxy)
+}
 
 impl<In: ureq::unversioned::transport::Transport> ureq::unversioned::transport::Connector<In>
     for HeadFixConnector
@@ -563,7 +646,13 @@ impl<In: ureq::unversioned::transport::Transport> ureq::unversioned::transport::
         let Some(inner) = chained else {
             return Ok(None);
         };
-        Ok(Some(HeadFixTransport::new(inner, details.config)))
+        let mut t = HeadFixTransport::new(inner, details.config);
+        if !head_fix_applies(self.agent_has_proxy, details.config.proxy().is_some()) {
+            // The leg to the proxy: bytes go through untouched.
+            t.scanning = false;
+            t.passthrough = true;
+        }
+        Ok(Some(t))
     }
 }
 
@@ -598,6 +687,9 @@ struct HeadFixTransport<T: ureq::unversioned::transport::Transport> {
     sent: usize,
     /// The response header has not been passed yet.
     scanning: bool,
+    /// Never scan: the leg to a proxy, under the encryption
+    /// ([`head_fix_applies`]).
+    passthrough: bool,
 }
 
 impl<T: ureq::unversioned::transport::Transport> HeadFixTransport<T> {
@@ -611,6 +703,7 @@ impl<T: ureq::unversioned::transport::Transport> HeadFixTransport<T> {
             pending: Vec::new(),
             sent: 0,
             scanning: true,
+            passthrough: false,
         }
     }
 
@@ -700,7 +793,7 @@ impl<T: ureq::unversioned::transport::Transport> ureq::unversioned::transport::T
     ) -> Result<(), ureq::Error> {
         use ureq::unversioned::transport::Buffers;
         // A new request has started — a new response header lies ahead.
-        self.scanning = true;
+        self.scanning = !self.passthrough;
         self.pending.clear();
         self.sent = 0;
         let mut done = 0usize;
@@ -783,6 +876,9 @@ pub struct UreqNet {
     /// asks for `Accept: application/vnd.github+json` (the set of pairs is given by
     /// `engine_update::api_headers`).
     extra_headers: Vec<(String, String)>,
+    /// How many redirects to follow (10, as urllib). Zero for requests that
+    /// carry a sign-in cookie: a redirect must not take it to another address.
+    max_redirects: u32,
 }
 
 /// A download being written by [`UreqNet`]: into `part`, renamed to `dest`
@@ -818,6 +914,153 @@ impl Default for UreqNet {
     }
 }
 
+// ============================================================================
+// Recorded answers for the robot's stand
+// ============================================================================
+//
+// Why. A robot scenario of a network feature (an AUR wallpaper set's pictures,
+// its source archive) must not depend on GitHub, the AUR or a mirror being up,
+// nor spend the 60 GitHub requests an hour. With `REXON_NET_REPLAY` set, every
+// request of the core's live transports ([`UreqNet`], the conditional
+// `cinnamon_spices::UreqConditional`) is answered from a folder of recorded
+// answers and NEVER reaches the network: an address that is not recorded fails
+// as if offline. Each answer is written to stderr (`rexon net-replay: …`), so a
+// scenario can check what was asked — and what was not (an archive that must
+// not be downloaded by itself).
+//
+// The folder: `index.json` — `{"answers": [{"url", "file" | "text", "status",
+// "headers"}]}`; `file` is a name in the same folder. The variable's value is
+// the folder, `~/…` from the home folder, or `1` — `~/.cache/rexon/net-replay`.
+
+/// The variable that switches the live transports to recorded answers.
+pub const REPLAY_ENV: &str = "REXON_NET_REPLAY";
+
+/// A recorded answer as the transports use it: status, headers (names in
+/// lower case), body.
+pub type ReplayReply = (u16, Vec<(String, String)>, Vec<u8>);
+
+/// One recorded answer.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(default)]
+pub struct ReplayAnswer {
+    pub url: String,
+    /// The body from a file of the folder…
+    pub file: String,
+    /// … or written right here.
+    pub text: String,
+    /// 0 — 200.
+    pub status: u16,
+    /// Response headers (`etag`, `content-type`, `x-ratelimit-remaining`…).
+    pub headers: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(default)]
+struct ReplayIndex {
+    answers: Vec<ReplayAnswer>,
+}
+
+/// One line of the replay log on stderr, in ONE write: other threads log
+/// there too, and `eprintln!` writes its pieces one by one (a scenario reads
+/// these lines whole).
+fn replay_log(line: &str) {
+    use std::io::Write as _;
+    let _ = std::io::stderr().write_all(format!("rexon net-replay: {line}\n").as_bytes());
+}
+
+/// The folder of recorded answers when the variable is set.
+pub fn replay_dir() -> Option<String> {
+    let v = std::env::var(REPLAY_ENV).ok().filter(|v| !v.is_empty())?;
+    let home = std::env::var("HOME").unwrap_or_default();
+    Some(if v == "1" {
+        format!("{}/net-replay", crate::appearance_cache::cache_dir(&home))
+    } else if let Some(rest) = v.strip_prefix("~/") {
+        format!("{home}/{rest}")
+    } else {
+        v
+    })
+}
+
+/// A recorded answer for `url` (`None` — replay is off): status, headers
+/// (names lower case) and body; an address not recorded is a transport error.
+pub fn replay(method: &str, url: &str) -> Option<Result<ReplayReply, NetError>> {
+    let dir = replay_dir()?;
+    let index: ReplayIndex = std::fs::read_to_string(format!("{dir}/index.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    let Some(a) = index.answers.into_iter().find(|a| a.url == url) else {
+        replay_log(&format!("{method} {url} -> not recorded"));
+        return Some(Err(NetError::Transport {
+            detail: format!("<urlopen error {REPLAY_ENV}: not recorded>"),
+        }));
+    };
+    let body = if a.file.is_empty() {
+        a.text.into_bytes()
+    } else {
+        match std::fs::read(format!("{dir}/{}", a.file)) {
+            Ok(b) => b,
+            Err(e) => {
+                replay_log(&format!("{method} {url} -> file {}: {e}", a.file));
+                return Some(Err(NetError::Transport {
+                    detail: format!("<urlopen error {REPLAY_ENV}: {e}>"),
+                }));
+            }
+        }
+    };
+    let status = if a.status == 0 { 200 } else { a.status };
+    replay_log(&format!("{method} {url} -> {status}"));
+    let headers = a
+        .headers
+        .into_iter()
+        .map(|(k, v)| (k.to_ascii_lowercase(), v))
+        .collect();
+    Some(Ok((status, headers, body)))
+}
+
+/// [`replay`] as a `ureq` response (the live transports' own type).
+fn replay_response(
+    method: &str,
+    url: &str,
+) -> Option<Result<ureq::http::Response<ureq::Body>, NetError>> {
+    Some(replay(method, url)?.and_then(|(status, headers, body)| {
+        let mut b = ureq::http::Response::builder().status(status);
+        let mut mime = String::new();
+        for (k, v) in &headers {
+            if k == "content-type" {
+                mime = v.clone();
+            }
+            b = b.header(k.as_str(), v.as_str());
+        }
+        if !headers.iter().any(|(k, _)| k == "content-length") {
+            b = b.header("content-length", body.len().to_string());
+        }
+        let mut body_b = ureq::Body::builder();
+        if !mime.is_empty() {
+            body_b = body_b.mime_type(mime);
+        }
+        b.body(body_b.data(body)).map_err(|e| NetError::Transport {
+            detail: format!("<urlopen error {e}>"),
+        })
+    }))
+}
+
+/// [`replay`] for a conditional request: a recorded `etag` equal to the one
+/// sent answers 304 (as GitHub does).
+pub fn replay_conditional(url: &str, etag: &str) -> Option<Result<ReplayReply, NetError>> {
+    Some(replay("GET", url)?.map(|(status, headers, body)| {
+        let same = !etag.is_empty()
+            && headers
+                .iter()
+                .any(|(k, v)| k == "etag" && v.as_str() == etag);
+        if same && status == 200 {
+            (304, headers, Vec::new())
+        } else {
+            (status, headers, body)
+        }
+    }))
+}
+
 impl UreqNet {
     pub fn new() -> Self {
         UreqNet {
@@ -830,6 +1073,7 @@ impl UreqNet {
             sink: None,
             cancel: CancelToken::new(),
             extra_headers: Vec::new(),
+            max_redirects: 10,
         }
     }
 
@@ -854,6 +1098,16 @@ impl UreqNet {
     /// of every request and will be set on top.
     pub fn with_headers(mut self, headers: Vec<(String, String)>) -> Self {
         self.extra_headers = headers;
+        self
+    }
+
+    /// Do not follow redirects: a 3xx answer becomes [`NetError::Status`].
+    /// For requests with a sign-in cookie in [`with_headers`](Self::with_headers):
+    /// the cookie goes to the asked address and nowhere else. Call BEFORE the
+    /// first request: agents are cached.
+    pub fn without_redirects(mut self) -> Self {
+        self.max_redirects = 0;
+        self.agents.clear();
         self
     }
 
@@ -884,6 +1138,7 @@ impl UreqNet {
     /// without it `ureq` without the `tls` feature refuses any https.
     fn agent(&mut self, timeout_secs: u64) -> ureq::Agent {
         let token = self.cancel.clone();
+        let max_redirects = self.max_redirects;
         self.agents
             .entry(timeout_secs)
             .or_insert_with(|| {
@@ -907,7 +1162,7 @@ impl UreqNet {
                     .timeout_send_request(Some(t))
                     .timeout_recv_response(None)
                     .timeout_recv_body(Some(t))
-                    .max_redirects(10)
+                    .max_redirects(max_redirects)
                     // We parse an answer outside 2xx ourselves (below), as before: that
                     // way there is one path both for "ureq returned a status error" and
                     // for "hit the redirect limit and got a 3xx".
@@ -924,33 +1179,7 @@ impl UreqNet {
                             .build(),
                     )
                     .build();
-                // Our own links in the connection chain: one makes the request
-                // cancellable (CancelConnector), the other tolerant of a crooked
-                // response header (HeadFixConnector).
-                //
-                // Never: cancellation goes UNDER the encryption, on the bare socket,
-                // not on top of TLS. Slicing the wait into CANCEL_POLL slices on top
-                // of native-tls broke the connection: OpenSSL considers a slice that
-                // expires in the middle of a read a fatal error, and the next read
-                // gives "OpenSSL error". Sites answering faster than 200 ms did not
-                // notice this, while Wallhaven behind Cloudflare (~0.4–1 s) never
-                // opened once (16.11.2026; probe: our client 0 of 3, ureq without
-                // the link 3 of 3). Under TLS the slice expires at the socket, and
-                // the encryption does not see it. The order of links is as in
-                // ureq::DefaultConnector (without socks: the feature is off), with
-                // our link between TCP and TLS.
-                use ureq::unversioned::transport::Connector as _;
-                let connector =
-                    ().chain(ureq::unversioned::transport::ConnectProxyConnector::default())
-                        .chain(ureq::unversioned::transport::TcpConnector::default())
-                        .chain(CancelConnector { token })
-                        .chain(ureq::unversioned::transport::NativeTlsConnector::default())
-                        .chain(HeadFixConnector);
-                ureq::Agent::with_parts(
-                    config,
-                    connector,
-                    ureq::unversioned::resolver::DefaultResolver::default(),
-                )
+                cancellable_agent(config, token)
             })
             .clone()
     }
@@ -961,12 +1190,19 @@ impl UreqNet {
         user_agent: &str,
         timeout_secs: u64,
     ) -> Result<ureq::http::Response<ureq::Body>, NetError> {
-        let agent = self.agent(timeout_secs);
-        let mut req = agent.get(url).header("User-Agent", user_agent);
-        for (name, value) in &self.extra_headers {
-            req = req.header(name, value);
-        }
-        match req.call() {
+        let called = match replay_response("GET", url) {
+            Some(Ok(resp)) => Ok(resp),
+            Some(Err(e)) => return Err(e),
+            None => {
+                let agent = self.agent(timeout_secs);
+                let mut req = agent.get(url).header("User-Agent", user_agent);
+                for (name, value) in &self.extra_headers {
+                    req = req.header(name, value);
+                }
+                req.call()
+            }
+        };
+        match called {
             Ok(resp) => {
                 // ureq returns Ok on a 3xx too when it hits the redirect limit;
                 // urlopen raises HTTPError at this point — we bring it to that.
@@ -1168,6 +1404,48 @@ impl NetIo for UreqNet {
     fn content_type(&mut self) -> String {
         self.ctype.clone()
     }
+
+    fn content_length(
+        &mut self,
+        url: &str,
+        user_agent: &str,
+        timeout_secs: u64,
+    ) -> Result<Option<u64>, NetError> {
+        if let Some(r) = replay("HEAD", url) {
+            let (status, headers, body) = r?;
+            if !(200..300).contains(&status) {
+                return Err(NetError::Status {
+                    code: status,
+                    reason: String::new(),
+                });
+            }
+            let header = headers
+                .iter()
+                .find(|(k, _)| k == "content-length")
+                .and_then(|(_, v)| v.trim().parse::<u64>().ok());
+            return Ok(Some(header.unwrap_or(body.len() as u64)));
+        }
+        let agent = self.agent(timeout_secs);
+        let mut req = agent.head(url).header("User-Agent", user_agent);
+        for (name, value) in &self.extra_headers {
+            req = req.header(name, value);
+        }
+        let resp = req.call().map_err(|e| NetError::Transport {
+            detail: format!("<urlopen error {e}>"),
+        })?;
+        let status = resp.status().as_u16();
+        if !(200..300).contains(&status) {
+            return Err(NetError::Status {
+                code: status,
+                reason: resp.status().canonical_reason().unwrap_or("").to_string(),
+            });
+        }
+        Ok(resp
+            .headers()
+            .get(ureq::http::header::CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<u64>().ok()))
+    }
 }
 
 // ============================================================================
@@ -1180,6 +1458,16 @@ mod tests {
     use std::net::TcpListener;
 
     const UA: &str = "Rexon-test";
+
+    #[test]
+    fn the_header_fix_stays_off_the_leg_to_a_proxy() {
+        // No proxy: the only leg is the request's own.
+        assert!(head_fix_applies(false, false));
+        // Through a proxy: the request's leg (its config keeps the proxy)…
+        assert!(head_fix_applies(true, true));
+        // …but not the leg to the proxy, under the TLS of the tunnel.
+        assert!(!head_fix_applies(true, false));
+    }
 
     /// A server for one request: accepts a connection, reads the request to the end
     /// and sends `parts` in pieces (with a pause between pieces, so that the header

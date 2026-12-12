@@ -34,7 +34,7 @@
   "window": {
     "title": "Rexon — менеджер рабочих столов",
     "min_width": 1100,
-    "min_height": 750
+    "min_height": 640
   },
   "menu": {
     "button": "☰",

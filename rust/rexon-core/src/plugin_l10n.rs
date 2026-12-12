@@ -469,6 +469,8 @@ msgstr ""
     fn locale_tags_from_exact_to_general() {
         assert_eq!(locale_candidates("ru_RU.UTF-8"), vec!["ru-RU", "ru"]);
         assert_eq!(locale_candidates("zh-CN"), vec!["zh-CN", "zh"]);
+        // Plugins name the Brazilian catalog `pt-BR.po`.
+        assert_eq!(locale_candidates("pt_BR"), vec!["pt-BR", "pt"]);
         assert_eq!(locale_candidates("ru"), vec!["ru"]);
         assert!(locale_candidates("").is_empty());
     }

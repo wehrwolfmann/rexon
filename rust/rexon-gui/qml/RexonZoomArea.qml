@@ -34,7 +34,9 @@ Item {
 
     readonly property color colAccent: area.pal && area.pal.accent !== undefined
                                        ? area.pal.accent : "#66c0f4"
-    readonly property bool hot: areaHover.hovered || area.activeFocus
+    /// The focus frame: from the keyboard only (`RexonKeyFocus.qml`).
+    readonly property RexonKeyFocus keyFocus: RexonKeyFocus { target: area }
+    readonly property bool hot: areaHover.hovered || area.keyFocus.shown
 
     activeFocusOnTab: area.enabled && area.visible
 
@@ -67,7 +69,7 @@ Item {
     // Focus frame: from the keyboard it is visible which thumbnail will open.
     Rectangle {
         anchors.fill: parent
-        visible: area.activeFocus
+        visible: area.keyFocus.shown
         color: "transparent"
         radius: area.radius
         border.color: area.colAccent
@@ -86,8 +88,8 @@ Item {
         visible: area.hot
         color: badgeArea.containsMouse ? "#e6000000" : "#b3000000"
         border.width: 1
-        border.color: badgeArea.containsMouse || area.activeFocus ? area.colAccent
-                                                                  : "#40ffffff"
+        border.color: badgeArea.containsMouse || area.keyFocus.shown ? area.colAccent
+                                                                     : "#40ffffff"
 
         RexonText {
             anchors.centerIn: parent

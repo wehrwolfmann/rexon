@@ -39,6 +39,9 @@ ColumnLayout {
     readonly property int undoCount: Object.keys(map.undo).length
     /// File to give focus back to after the map is re-read.
     property string keepFocus: ""
+    /// The move was a drag, not the arrows: the focus comes back without a
+    /// keyboard frame (`RexonKeyFocus.qml`).
+    property bool keepFocusByPointer: false
 
     readonly property color colText: map.pal ? map.pal.text_primary : "#ffffff"
     readonly property color colHint: map.pal ? map.pal.text_secondary : "#8f98a0"
@@ -81,6 +84,7 @@ ColumnLayout {
             map.undo = u;
         }
         map.keepFocus = w.conf;
+        map.keepFocusByPointer = snap;
         map.actions.moveConkyWidget(w.item_id, w.conf, Math.round(x), Math.round(y),
                                     w.rect.w, w.rect.h, snap, map.screensJson());
         map.reload();
@@ -112,8 +116,10 @@ ColumnLayout {
         }
     }
 
-    RowLayout {
-        Layout.fillWidth: true
+    // «Undo moves» right after the title, not at the far edge of the window
+    // (`RexonListRow.qml`).
+    RexonListRow {
+        spacing: 8
         RexonText {
             Layout.fillWidth: true
             text: map.t.title || ""
@@ -213,11 +219,12 @@ ColumnLayout {
                 radius: 2
                 color: Qt.rgba(map.colAccent.r, map.colAccent.g, map.colAccent.b,
                                gadget.modelData.focus ? 0.55 : 0.32)
-                border.width: gadget.activeFocus ? 3 : 1
-                border.color: gadget.activeFocus ? map.colText
+                border.width: gadget.keyFocus.shown ? 3 : 1
+                border.color: gadget.keyFocus.shown ? map.colText
                               : (gadget.modelData.unknown ? map.colWarn : map.colAccent)
                 opacity: gadget.modelData.running ? 1 : 0.7
                 activeFocusOnTab: true
+                readonly property RexonKeyFocus keyFocus: RexonKeyFocus { target: gadget }
                 enabled: !map.busy
                 z: drag.active || gadget.activeFocus ? 2 : 1
 
@@ -228,7 +235,14 @@ ColumnLayout {
                 ToolTip.visible: hover.hovered && !drag.active
                 ToolTip.delay: 500
 
-                Component.onCompleted: if (gadget.modelData.conf === map.keepFocus) gadget.forceActiveFocus()
+                Component.onCompleted: {
+                    if (gadget.modelData.conf !== map.keepFocus)
+                        return;
+                    if (map.keepFocusByPointer)
+                        gadget.keyFocus.fromPointer();
+                    else
+                        gadget.forceActiveFocus();
+                }
 
                 Text {
                     anchors.fill: parent
@@ -257,7 +271,7 @@ ColumnLayout {
                     }
                     onActiveChanged: {
                         if (active) {
-                            gadget.forceActiveFocus();
+                            gadget.keyFocus.fromPointer();
                             return;
                         }
                         const x = gadget.modelData.rect.x + gadget.dx;
@@ -295,6 +309,7 @@ ColumnLayout {
                         moved = false;
                     if (moved) {
                         event.accepted = true;
+                        gadget.keyFocus.fromKeyboard();
                         keyCommit.restart();
                     }
                 }

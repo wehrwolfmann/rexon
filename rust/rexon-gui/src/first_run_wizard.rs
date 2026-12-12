@@ -311,7 +311,10 @@ impl qobject::FirstRunWizard {
     /// One of our own lines (a result, an error): shown with the steps and in
     /// "Details" (`de_progress::ProgressUpdate::step`).
     fn operation_log(self: Pin<&mut Self>, line: QString) {
-        self.operation_log_line(line, true);
+        self.operation_log_line(
+            QString::from(&rexon_core::utils::shown_text(&line.to_string())),
+            true,
+        );
     }
 
     // ── Decision and labels ──────────────────────────────────────────────
@@ -340,7 +343,9 @@ impl qobject::FirstRunWizard {
         // The labels are composed by the core — here there is only forwarding
         // (rule #12).
         let welcome = inst::welcome_texts(&distro_id, &home, xdg_data.as_deref(), lang);
-        let consent = inst::passwordless_consent_texts(lang);
+        // The same family the install request writes the rule with.
+        let consent =
+            inst::passwordless_consent_texts(lang, DistroDetector::detect_live().family_live());
         let dry_run_notice = inst::dry_run_notice(lang);
         let mut out = VMap::default();
         let mut put = |key: &str, value: QVariant| {
@@ -501,7 +506,8 @@ impl qobject::FirstRunWizard {
             return;
         };
         if let Some((line, step)) = log_line {
-            self.as_mut().operation_log_line(QString::from(&line), step);
+            self.as_mut()
+                .operation_log_line(QString::from(&rexon_core::utils::shown_text(&line)), step);
         }
         // There are no installation stages in `de_progress::STAGE_TITLES`, and the
         // core gives no title for them: the status line is the executor's last

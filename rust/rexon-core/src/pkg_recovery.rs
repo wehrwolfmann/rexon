@@ -127,7 +127,21 @@ fn is_not_found(reason: &str) -> bool {
 /// send the person the wrong way.
 pub fn classify(output: &str) -> Option<PkgFailure> {
     let lower = output.to_ascii_lowercase();
-    if lower.contains("unable to lock database") || lower.contains("could not lock database") {
+    // pacman and apk ("unable to lock database"), apt/dpkg ("Could not get
+    // lock …", "Unable to acquire the dpkg frontend lock"), zypper ("System
+    // management is locked"), rpm ("can't create transaction lock").
+    if [
+        "unable to lock database",
+        "could not lock database",
+        "could not get lock",
+        "unable to acquire the dpkg frontend lock",
+        "unable to lock the administration directory",
+        "system management is locked",
+        "can't create transaction lock",
+    ]
+    .iter()
+    .any(|m| lower.contains(m))
+    {
         return Some(PkgFailure::DatabaseLocked);
     }
     if crate::system_plan::download_failed(output) {
@@ -499,6 +513,12 @@ mod tests {
              error: could not lock database: File exists\n",
             ":: Synchronizing package databases...\n\
              error: failed to synchronize all databases (unable to lock database)\n",
+            "E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 4242 \
+             (apt-get)\nE: Unable to acquire the dpkg frontend lock \
+             (/var/lib/dpkg/lock-frontend), is another process using it?\n",
+            "System management is locked by the application with pid 4242 (zypper).\n",
+            "error: can't create transaction lock on /usr/lib/sysimage/rpm/.rpm.lock \
+             (Resource temporarily unavailable)\n",
         ] {
             assert_eq!(classify(out), Some(PkgFailure::DatabaseLocked), "{out}");
         }

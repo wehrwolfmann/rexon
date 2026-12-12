@@ -1184,6 +1184,24 @@ fn xargs_command(words: &[String], functions: &[String]) -> Option<ShellCmd> {
     }
 }
 
+/// A redirection word: `> f`, `2>>f`, `200>"$lock"`, `&>/dev/null`, `< in`,
+/// `<<EOF`. `Some((writes, target))`: whether it writes (an output, not an
+/// input), and the target written in the same word (empty — it is the next
+/// word). `None` — an ordinary word.
+fn redirection(word: &str) -> Option<(bool, String)> {
+    let digits = word.trim_start_matches(|c: char| c.is_ascii_digit());
+    if let Some(op) = ["&>>", "&>", ">>", ">|", ">"]
+        .iter()
+        .find(|op| digits.starts_with(**op))
+    {
+        return Some((true, digits[op.len()..].to_string()));
+    }
+    ["<<<", "<<-", "<<", "<>", "<"]
+        .iter()
+        .find(|op| digits.starts_with(**op))
+        .map(|op| (false, digits[op.len()..].to_string()))
+}
+
 /// A simple command from its words (`seg` — the same command as written, for its text).
 fn parse_words(words: &[String], seg: &str, functions: &[String]) -> Segment {
     let mut k = 0;
@@ -1231,13 +1249,46 @@ fn parse_words(words: &[String], seg: &str, functions: &[String]) -> Segment {
         t.trim_end_matches(['{', ' ']).trim().to_string()
     };
     let mut admin = false;
+    // Outputs of redirections written BEFORE the program (`> "$f" cmd`) or with
+    // no program at all: `exec 200>"$lock"` opens a lock file, `} > "$tmp"`
+    // closes a block. They are files the line writes, never a program or a
+    // script (LMDE check 08.12.2026: «runs scripts: 200>…/.fan_sensors.lock;
+    // starts programs: flock, >»).
+    let mut outputs: Vec<String> = Vec::new();
     let mut j = k;
     loop {
         let Some(w) = words.get(j) else {
-            return Segment::Nothing;
+            return if outputs.is_empty() {
+                Segment::Nothing
+            } else {
+                Segment::Command(ShellCmd {
+                    text,
+                    admin,
+                    program: String::new(),
+                    args: Vec::new(),
+                    outputs,
+                    nested: Vec::new(),
+                    dynamic: false,
+                })
+            };
         };
         let bare = unquote(w);
-        if is_assignment(w) || (j > k && bare.starts_with('-')) {
+        if let Some((writes, attached)) = redirection(&bare) {
+            let target = if attached.is_empty() {
+                j += 1;
+                words.get(j).map(|t| unquote(t)).unwrap_or_default()
+            } else {
+                attached
+            };
+            if writes
+                && !target.is_empty()
+                && !target.starts_with('&')
+                && !target.starts_with("/dev/")
+            {
+                outputs.push(target);
+            }
+            j += 1;
+        } else if is_assignment(w) || (j > k && bare.starts_with('-')) {
             j += 1;
         } else if ADMIN.contains(&bare.as_str()) {
             admin = true;
@@ -1302,7 +1353,6 @@ fn parse_words(words: &[String], seg: &str, functions: &[String]) -> Segment {
         return Segment::Nothing;
     };
     let mut args = Vec::new();
-    let mut outputs = Vec::new();
     let after = &words[j + 1..];
     let (nested, dynamic) = match program.rsplit('/').next().unwrap_or("") {
         "find" => (find_actions(after, functions, &mut outputs), false),
@@ -1313,25 +1363,19 @@ fn parse_words(words: &[String], seg: &str, functions: &[String]) -> Segment {
     let mut n = j + 1;
     while n < words.len() {
         let w = unquote(&words[n]);
-        let digits = w.trim_start_matches(|c: char| c.is_ascii_digit());
-        let out_op = ["&>>", "&>", ">>", ">|", ">"]
-            .iter()
-            .find(|op| digits.starts_with(**op));
-        let in_op = ["<<<", "<<-", "<<", "<"]
-            .iter()
-            .find(|op| digits.starts_with(**op));
-        if let Some(op) = out_op {
-            let mut target = digits[op.len()..].to_string();
-            if target.is_empty() {
+        if let Some((writes, attached)) = redirection(&w) {
+            let target = if attached.is_empty() {
                 n += 1;
-                target = words.get(n).map(|t| unquote(t)).unwrap_or_default();
-            }
-            if !target.is_empty() && !target.starts_with('&') && !target.starts_with("/dev/") {
+                words.get(n).map(|t| unquote(t)).unwrap_or_default()
+            } else {
+                attached
+            };
+            if writes
+                && !target.is_empty()
+                && !target.starts_with('&')
+                && !target.starts_with("/dev/")
+            {
                 outputs.push(target);
-            }
-        } else if let Some(op) = in_op {
-            if digits.len() == op.len() {
-                n += 1;
             }
         } else {
             args.push(w);
@@ -1867,6 +1911,14 @@ pub fn widget_inside_programs(io: &dyn LookIo, ctx: &Ctx, id: &str) -> Vec<Insid
     inside_programs(io, &widget(io, ctx, id))
 }
 
+/// A path on a pseudo file system of the kernel (`/proc`, `/sys`, `/dev`):
+/// its contents are the machine's live state, not a widget's code.
+fn is_live_state_path(path: &str) -> bool {
+    ["/proc", "/sys", "/dev"]
+        .iter()
+        .any(|root| path == *root || path.starts_with(&format!("{root}/")))
+}
+
 /// The fingerprint of the widget's code files: settings files, scripts (by extension
 /// or `#!` in the first line) and files the directives reference.
 /// Binary and other data (a cache, pictures) is not included.
@@ -1895,7 +1947,11 @@ fn fingerprint(io: &dyn LookIo, w: &Widget, refs: &[String]) -> String {
             }
         }
     }
-    for r in refs {
+    // A file of the kernel's live state (`cat /proc/loadavg`, `/sys/class/…`,
+    // `/dev/…`) is data that changes from one read to the next, not code: in
+    // the fingerprint it made the permission void at once, and a widget that
+    // reads one could never be allowed (LMDE 7, 08.12.2026).
+    for r in refs.iter().filter(|r| !is_live_state_path(r)) {
         if let Some(t) = io.read(r) {
             add(r, t);
         }
@@ -2090,6 +2146,9 @@ struct Deeds {
     stops: bool,
     deletes: Vec<Place>,
     scripts: Vec<String>,
+    /// Conky settings files the file brings up as windows (`conky -c net.rc &`):
+    /// a launch script of several windows names every one of them.
+    windows: Vec<String>,
     programs: Vec<String>,
     writes: Vec<Place>,
     lua: Vec<String>,
@@ -2192,12 +2251,7 @@ impl Describe<'_> {
         if r != path {
             return r;
         }
-        let home = self.ctx.home.trim_end_matches('/');
-        match path.strip_prefix(&format!("{home}/")) {
-            Some(rest) => format!("~/{rest}"),
-            None if path == home => "~".to_string(),
-            None => path.to_string(),
-        }
+        crate::utils::home_tilde(path, &self.ctx.home)
     }
 
     /// Where an expanded path lies; `dir` — the path is a folder itself (not a file in it).
@@ -2277,6 +2331,25 @@ impl Describe<'_> {
             }
         }
         let positional: Vec<&String> = cmd.args.iter().filter(|a| !a.starts_with('-')).collect();
+        // Conky itself is no news, the windows it is told to draw are: the
+        // question names every settings file a launch script brings up.
+        if p.rsplit('/').next() == Some("conky") {
+            let mut args = cmd.args.iter();
+            while let Some(a) = args.next() {
+                let file = if a == "-c" || a == "--config" {
+                    args.next().cloned()
+                } else {
+                    a.strip_prefix("--config=").map(str::to_string)
+                };
+                let Some(file) = file else { continue };
+                let file = expand(&file);
+                let name = file.rsplit('/').next().unwrap_or(&file);
+                if !name.is_empty() {
+                    add(&mut d.windows, name.to_string());
+                }
+            }
+            return;
+        }
         if p.is_empty()
             || p == "$0"
             || p == "${0}"
@@ -2465,6 +2538,10 @@ fn deeds_text(d: &Deeds) -> String {
     if !d.scripts.is_empty() {
         // TRANSLATORS: %1 is a list of script files of the widget.
         facts.push(trf("runs scripts: %1", &[&list(&d.scripts)]));
+    }
+    if !d.windows.is_empty() {
+        // TRANSLATORS: %1 is a list of Conky settings files (clock.rc, net.rc) — each one a widget window.
+        facts.push(trf("starts Conky windows: %1", &[&list(&d.windows)]));
     }
     if !d.programs.is_empty() {
         // TRANSLATORS: %1 is a list of program names (sensors, nvidia-smi).
@@ -3100,6 +3177,32 @@ const WRAPPERS: &[&str] = &[
     "env", "sudo", "nice", "nohup", "exec", "command", "stdbuf", "ionice",
 ];
 
+/// Programs every system has (coreutils, procps, util-linux, grep, sed, awk,
+/// findutils, the shell, iproute2): a widget calling them needs nothing, and
+/// they are never named as missing — not even on a stand whose `PATH` is short.
+const BASE_PROGRAMS: &[&str] = &[
+    // coreutils
+    "basename", "cat", "cut", "date", "df", "dirname", "du", "echo", "env", "expr", "fold", "head",
+    "id", "ls", "nproc", "paste", "printf", "readlink", "realpath", "seq", "sleep", "sort", "stat",
+    "tail", "tee", "tr", "uname", "uniq", "wc", "whoami", "yes", "numfmt", // procps
+    "free", "kill", "pgrep", "pidof", "pkill", "ps", "top", "uptime", "vmstat", "w", "watch",
+    // util-linux
+    "cal", "dmesg", "findmnt", "lsblk", "lscpu", "mount", "rev", "column",
+    // text tools and the shell
+    "grep", "egrep", "fgrep", "sed", "awk", "gawk", "find", "xargs", "sh", "bash",
+    // iproute2
+    "ip", "ss",
+];
+
+/// The programs of a command a widget may miss: [`command_programs`] without
+/// the [`BASE_PROGRAMS`].
+fn needed_programs(cmd: &str) -> Vec<String> {
+    command_programs(cmd)
+        .into_iter()
+        .filter(|p| !BASE_PROGRAMS.contains(&p.as_str()))
+        .collect()
+}
+
 /// A program the widget is missing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MissingProgram {
@@ -3123,6 +3226,11 @@ pub struct Health {
     /// desktop: not installed by themselves — the person's choice decides
     /// ([`crate::conky_foreign`]).
     pub foreign: Vec<(String, &'static str)>,
+    /// A missing file names `~/.config/conky/<name>/…`, and the widget holds
+    /// several folders `<name>` with it: `(name, those folders relative to
+    /// the widget)`. The path repair does not guess
+    /// ([`crate::de_apply::conky_own_folder`]).
+    pub ambiguous: Vec<(String, Vec<String>)>,
 }
 
 impl Health {
@@ -3233,7 +3341,7 @@ pub fn widget_programs(io: &dyn LookIo, ctx: &Ctx, id: &str) -> Vec<String> {
         {
             continue;
         }
-        for prog in command_programs(&r.what) {
+        for prog in needed_programs(&r.what) {
             if prog != "conky" && !out.contains(&prog) {
                 out.push(prog);
             }
@@ -3245,6 +3353,63 @@ pub fn widget_programs(io: &dyn LookIo, ctx: &Ctx, id: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// The folders of widget folder `base` through `io` (at most 8 levels and
+/// 4000 entries), for [`ambiguous_own_folder`].
+fn io_dirs(io: &dyn LookIo, base: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![(base.trim_end_matches('/').to_string(), 0usize)];
+    let mut seen = 0;
+    while let Some((dir, depth)) = stack.pop() {
+        for n in io.list_dir(&dir) {
+            seen += 1;
+            if seen > 4000 {
+                return out;
+            }
+            let p = format!("{dir}/{n}");
+            if depth < 8 && !io.list_dir(&p).is_empty() {
+                out.push(p.clone());
+                stack.push((p, depth + 1));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// A missing file `path` under `~/.config/conky/<name>/…` (or `~/.conky/…`)
+/// that several folders `<name>` of the widget hold: `(name, those folders
+/// relative to the widget)`.
+fn ambiguous_own_folder(
+    io: &dyn LookIo,
+    ctx: &Ctx,
+    base: &str,
+    dirs: &[String],
+    path: &str,
+) -> Option<(String, Vec<String>)> {
+    let home = format!("{}/", ctx.home.trim_end_matches('/'));
+    let rel = path.strip_prefix(&home)?;
+    let tail = [".config/conky/", ".config/Conky/", ".conky/", ".Conky/"]
+        .iter()
+        .find_map(|r| rel.strip_prefix(r))?;
+    let parts: Vec<&str> = tail.split('/').filter(|p| !p.is_empty()).collect();
+    let exists = |p: &str| io.read(p).is_some() || !io.list_dir(p).is_empty();
+    let is_dir = |p: &str| !io.list_dir(p).is_empty();
+    let named = |n: &str| crate::de_apply::conky_dirs_named(dirs, n);
+    match crate::de_apply::conky_own_folder(&parts, false, &exists, &is_dir, &named) {
+        crate::de_apply::ConkyOwnFolder::Many(found) => {
+            let base = format!("{}/", base.trim_end_matches('/'));
+            Some((
+                parts[0].to_string(),
+                found
+                    .iter()
+                    .map(|d| d.strip_prefix(&base).unwrap_or(d).to_string())
+                    .collect(),
+            ))
+        }
+        _ => None,
+    }
 }
 
 /// The health check of the widget `id`: missing scripts (`lua_load`,
@@ -3259,12 +3424,18 @@ pub fn health(io: &dyn LookIo, ctx: &Ctx, id: &str, family: &str) -> Health {
         .map(|c| crate::de_apply::conky_work_dir(c).to_string())
         .unwrap_or_else(|| w.base.clone());
     let mut h = Health::default();
+    let widget_dirs = io_dirs(io, &w.base);
     let missing_file = |h: &mut Health, what: &str, path: String| {
         if io.read(&path).is_none()
             && io.list_dir(&path).is_empty()
             && !h.missing_files.iter().any(|f| f == what)
         {
             h.missing_files.push(what.to_string());
+            if let Some(many) = ambiguous_own_folder(io, ctx, &w.base, &widget_dirs, &path) {
+                if !h.ambiguous.contains(&many) {
+                    h.ambiguous.push(many);
+                }
+            }
         }
     };
     for r in &risks {
@@ -3296,7 +3467,7 @@ pub fn health(io: &dyn LookIo, ctx: &Ctx, id: &str, family: &str) -> Health {
                         missing_file(&mut h, t, path);
                     }
                 }
-                for prog in command_programs(&r.what) {
+                for prog in needed_programs(&r.what) {
                     if io.have(&prog) || h.missing_programs.iter().any(|m| m.program == prog) {
                         continue;
                     }
@@ -3358,6 +3529,222 @@ pub fn health(io: &dyn LookIo, ctx: &Ctx, id: &str, family: &str) -> Health {
         })
         .collect();
     h
+}
+
+/// The programs one part (`conf`) of the widget `id` needs, read the same
+/// way as its label ([`crate::conky_topics::part_commands`]): the programs
+/// of its commands, and the music player it is about — `exaile` for a part
+/// that runs `conkyExaile.py` under `${if_running exaile}`. A part about
+/// several players shows whichever runs: none of them is needed then, nor
+/// the commands about them. `${if_running X}` of anything but a known player
+/// is a check, not a need ("Dropbox is running"); conky's own variables
+/// (`${mpd_title}`) need nothing; [`BASE_PROGRAMS`] are always there.
+pub fn part_programs(io: &dyn LookIo, ctx: &Ctx, id: &str, conf: &str) -> Vec<String> {
+    use crate::conky_topics::{command_player, part_commands};
+    let w = widget(io, ctx, id);
+    let pc = part_commands(io, conf, &w.base, &ctx.home);
+    let mut players: Vec<&'static str> = Vec::new();
+    for p in pc
+        .running
+        .iter()
+        .chain(&pc.commands)
+        .filter_map(|c| command_player(c))
+    {
+        if !players.contains(&p) {
+            players.push(p);
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    for cmd in &pc.commands {
+        if players.len() > 1 && command_player(cmd).is_some() {
+            continue;
+        }
+        for prog in needed_programs(cmd) {
+            if prog != "conky" && !out.contains(&prog) {
+                out.push(prog);
+            }
+        }
+    }
+    if let [player] = players.as_slice() {
+        if !out.iter().any(|p| p == player) {
+            out.push(player.to_string());
+        }
+    }
+    out
+}
+
+/// What the part `conf` of the widget `id` is missing: its programs
+/// ([`part_programs`]) that are not on the machine, each with its package for
+/// the family `family`. Programs of another desktop are left to the widget's
+/// own choice ([`crate::conky_foreign`]).
+pub fn part_missing(
+    io: &dyn LookIo,
+    ctx: &Ctx,
+    id: &str,
+    conf: &str,
+    family: &str,
+) -> Vec<MissingProgram> {
+    part_programs(io, ctx, id, conf)
+        .into_iter()
+        .filter(|p| !io.have(p))
+        .filter(|p| crate::conky_foreign::foreign_desktop(p, &ctx.de).is_none())
+        .map(|program| MissingProgram {
+            package: program_package(&program, family),
+            aur: program_aur_package(&program, family),
+            program,
+        })
+        .collect()
+}
+
+/// The line under a widget part that lacks programs, and its button.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct PartNeeds {
+    /// "Needs the program exaile — not installed." and what to do; empty —
+    /// the part has everything.
+    pub text: String,
+    /// "📦 Install" when Rexon can install them itself (official
+    /// repositories); empty — no button.
+    pub install: String,
+}
+
+/// The line of a part missing `missing` (`installable` — Rexon can install
+/// packages here). Repository packages get the button; a program only in the
+/// AUR is named with an example command; one whose package Rexon does not
+/// know is said so honestly, without a button.
+pub fn part_needs(missing: &[MissingProgram], installable: bool) -> PartNeeds {
+    if missing.is_empty() {
+        return PartNeeds::default();
+    }
+    // Plain names, as in the start warning ([`warning`]): quotes differ by
+    // language.
+    let names = |list: &[&MissingProgram]| -> String {
+        list.iter()
+            .map(|m| m.program.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let all: Vec<&MissingProgram> = missing.iter().collect();
+    let mut parts = vec![crate::i18n::fill(
+        // TRANSLATORS: under a part of a Conky widget; %1 is a list of
+        // programs.
+        &ntr(
+            "Needs the program %1 — not installed.",
+            "Needs the programs %1 — not installed.",
+            all.len() as u64,
+        ),
+        &[&names(&all)],
+    )];
+    let repo: Vec<&MissingProgram> = missing
+        .iter()
+        .filter(|m| installable && m.package.is_some())
+        .collect();
+    let aur: Vec<&MissingProgram> = missing
+        .iter()
+        .filter(|m| m.package.is_none() && m.aur.is_some())
+        .collect();
+    let by_hand: Vec<&MissingProgram> = missing
+        .iter()
+        .filter(|m| !installable && m.package.is_some())
+        .collect();
+    let unknown: Vec<&MissingProgram> = missing
+        .iter()
+        .filter(|m| m.package.is_none() && m.aur.is_none())
+        .collect();
+    if !aur.is_empty() {
+        let pkgs: Vec<&str> = aur.iter().filter_map(|m| m.aur.as_deref()).collect();
+        parts.push(crate::i18n::fill(
+            // TRANSLATORS: %1 is a list of programs, %2 an example command
+            // that installs them from the AUR (yay -S …).
+            &ntr(
+                "%1 is only in the AUR — install it yourself, for example: %2.",
+                "%1 are only in the AUR — install them yourself, for example: %2.",
+                aur.len() as u64,
+            ),
+            &[&names(&aur), &format!("yay -S {}", pkgs.join(" "))],
+        ));
+    }
+    if !by_hand.is_empty() {
+        parts.push(trf(
+            // TRANSLATORS: %1 is a list of programs.
+            "Install %1 yourself and start the widget again.",
+            &[&names(&by_hand)],
+        ));
+    }
+    if !unknown.is_empty() {
+        parts.push(crate::i18n::fill(
+            // TRANSLATORS: %1 is a list of programs.
+            &ntr(
+                "Rexon doesn't know which package has %1 — install it yourself.",
+                "Rexon doesn't know which packages have %1 — install them yourself.",
+                unknown.len() as u64,
+            ),
+            &[&names(&unknown)],
+        ));
+    }
+    PartNeeds {
+        text: parts.join(" "),
+        install: if repo.is_empty() {
+            String::new()
+        } else {
+            tr("📦 Install")
+        },
+    }
+}
+
+/// The lines of the parts `confs` of the widget `id`, in the same order.
+pub fn parts_needs(
+    io: &dyn LookIo,
+    ctx: &Ctx,
+    id: &str,
+    confs: &[String],
+    family: &str,
+    installable: bool,
+) -> Vec<PartNeeds> {
+    confs
+        .iter()
+        .map(|conf| part_needs(&part_missing(io, ctx, id, conf, family), installable))
+        .collect()
+}
+
+/// The part's "📦 Install": the packages of its missing programs from the
+/// official repositories, through the shared install path of the widgets
+/// ([`install_packages_live`]: pkexec + helper, one password window, no
+/// "Yes/No" question). Then the part is checked anew — the disk decides.
+/// `(ok, message)` for the page.
+pub fn live_install_part(id: &str, conf: &str) -> (bool, String) {
+    let io = crate::animations::SystemIo;
+    let ctx = Ctx::live();
+    let (family, installable) = live_family();
+    let missing = part_missing(&io, &ctx, id, conf, &family);
+    let packages: Vec<String> = {
+        let mut out: Vec<String> = Vec::new();
+        for p in missing.iter().filter_map(|m| m.package.clone()) {
+            if !out.contains(&p) {
+                out.push(p);
+            }
+        }
+        out
+    };
+    if !installable || packages.is_empty() {
+        let text = part_needs(&missing, installable).text;
+        return (missing.is_empty(), text);
+    }
+    if let Err(why) = install_packages_live(&packages) {
+        crate::log_warn!(
+            "conky",
+            "packages of a widget part did not install ({}): {why}",
+            packages.join(", ")
+        );
+        return (false, trf("Installation failed: %1.", &[&why]));
+    }
+    let fresh = part_missing(&io, &ctx, id, conf, &family);
+    if fresh.iter().any(|m| m.package.is_some()) {
+        return (false, part_needs(&fresh, installable).text);
+    }
+    (
+        true,
+        crate::partial_install::widget_completed_text(&crate::conky_scan::widget_title(id)),
+    )
 }
 
 /// Programs from the theme description (`theme.json`, the `requires` field) — for a widget
@@ -3648,6 +4035,9 @@ pub fn prepare_start(
                 Choice::Install => {}
             }
             notes.extend(files_note(&h));
+            // The paths Rexon repaired in the widget's files (now or before):
+            // the widget works, but its author should hear about it.
+            notes.extend(crate::de_apply::conky_repairs_note_of(io, ctx, id));
             Ok((!notes.is_empty()).then(|| notes.join(" ")))
         })
         .collect()
@@ -3656,6 +4046,14 @@ pub fn prepare_start(
 /// [`prepare_start`] on this machine: packages — [`install_packages_live`]
 /// (pkexec + helper, repositories only).
 pub fn live_prepare_start(ids: &[String], retry: Retry) -> Vec<Readiness> {
+    // The path repair first (`de_apply::conky_prepare`): a widget installed
+    // before a repair rule existed is fixed here, and the check below does
+    // not report files that are only written at the wrong place. Repeating
+    // it changes nothing.
+    let ctx = Ctx::live();
+    for id in ids {
+        crate::de_apply::conky_prepare(&ctx, id);
+    }
     let (family, installable) = live_family();
     let install = |packages: &[String]| {
         let result = install_packages_live(packages);
@@ -3704,6 +4102,15 @@ pub fn files_note(h: &Health) -> Option<String> {
         ));
     }
     parts.extend(crate::conky_package::blanks_note(&blanks));
+    for (name, folders) in &h.ambiguous {
+        parts.push(trf(
+            // TRANSLATORS: %1 is a folder name the widget's files refer to
+            // (“skyrim”), %2 the list of folders with that name inside the widget.
+            "The widget's files refer to the folder “%1”, and the widget has several of them (%2): \
+             Rexon can't tell which one the author meant, so it left those paths as they were.",
+            &[name, &folders.join(", ")],
+        ));
+    }
     (!parts.is_empty()).then(|| parts.join(" "))
 }
 

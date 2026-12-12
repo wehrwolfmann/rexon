@@ -168,6 +168,34 @@ pub trait SystemIo {
     fn run(&self, argv: &[String], timeout_secs: Option<u64>, lang_c: bool) -> RunOut;
     /// An environment variable; a missing one is an empty string.
     fn env(&self, name: &str) -> String;
+    /// Whether this Rexon runs from a snap. The fakes answer from their
+    /// environment (`SNAP`); the live executors from the facts of the process
+    /// ([`crate::self_locate::in_snap`]), which also check that the binary
+    /// runs from that snap.
+    fn in_snap(&self) -> bool {
+        crate::packagekit::in_snap(&self.env(crate::self_locate::SNAP_ENV))
+    }
+    /// The host's os-release: inside a snap from the host's tree, the files
+    /// under `/etc` and `/usr/lib` there belong to the base snap
+    /// ([`crate::self_locate::os_release_paths`]).
+    fn os_release_detector(&self) -> DistroDetector {
+        DistroDetector::detect_with(self.in_snap(), &|path| self.read_text(path), &|| {
+            self.host_os_release_by_service()
+        })
+    }
+    /// The host's os-release as the PackageKit service tells it
+    /// ([`crate::packagekit::os_release_from_distro_id`]); `None`: no service.
+    fn host_os_release_by_service(&self) -> Option<String> {
+        None
+    }
+    /// Whether `package` is installed, asked from the PackageKit service.
+    /// `None`: this executor has no service to ask. Used only inside a snap,
+    /// where the package database the snap sees is the base snap's, not the
+    /// host's ([`SystemExec::is_pkg_installed`]).
+    fn pkg_installed_by_service(&self, package: &str) -> Option<bool> {
+        let _ = package;
+        None
+    }
     /// `resolve_tool(name)`: the PATH to a program, taking name aliases
     /// (`kwriteconfig6` → `kwriteconfig5`) and directories outside `PATH` into
     /// account.
@@ -278,10 +306,7 @@ impl<'a, IO: SystemIo + ?Sized> SystemExec<'a, IO> {
         if let Some(f) = self.family.get() {
             return f;
         }
-        let detector = DistroDetector::from_os_release_files(
-            self.io.read_text("/etc/os-release").as_deref(),
-            self.io.read_text("/usr/lib/os-release").as_deref(),
-        );
+        let detector = self.io.os_release_detector();
         let f = detector.family(&|b| self.io.which(b));
         self.family.set(Some(f));
         f
@@ -329,6 +354,11 @@ impl<'a, IO: SystemIo + ?Sized> SystemExec<'a, IO> {
     /// Port of `PackageManager.is_installed` / `_is_pkg_installed`.
     /// Best-effort: `false` on any failure.
     pub fn is_pkg_installed(&self, package: &str) -> bool {
+        // Inside a snap `dpkg`/`rpm`/`pacman` would answer for the base snap
+        // (or not be there at all): only the service knows the host.
+        if self.io.in_snap() {
+            return self.io.pkg_installed_by_service(package).unwrap_or(false);
+        }
         let Ok(argv) = plan::query_cmd(self.family(), package) else {
             return false;
         };
@@ -860,11 +890,7 @@ impl<'a, IO: SystemIo + ?Sized> SystemExec<'a, IO> {
     /// Immutable system (Silverblue, Kinoite, Bazzite, SteamOS…): in the first
     /// version Rexon does not switch the login screen there.
     fn distro_immutable(&self) -> bool {
-        DistroDetector::from_os_release_files(
-            self.io.read_text("/etc/os-release").as_deref(),
-            self.io.read_text("/usr/lib/os-release").as_deref(),
-        )
-        .is_immutable()
+        self.io.os_release_detector().is_immutable()
     }
 
     /// Which of `units` are running NOW (`systemctl is-active` in one call, one
@@ -1627,7 +1653,30 @@ impl<'a, IO: SystemIo + ?Sized> SystemExec<'a, IO> {
         )
     }
 
-    /// The whole `--recover-kde` route. → process exit code (0/1).
+    /// The whole `--recover` route (and its synonym `--recover-kde`). → process
+    /// exit code (0/1).
+    ///
+    /// Plasma (or a session nothing is known about) goes the Plasma branch
+    /// [`Self::recover_kde`], exactly as before 07.12.2026; any other desktop
+    /// goes [`Self::recover_desktop`]. Until then the route refused outside
+    /// Plasma, although Rexon changes the look on every desktop it supports.
+    ///
+    /// `parts` are the steps that live in other modules and touch the machine
+    /// on their own (panel copies, the colors layer, the accent, looks «As in
+    /// the distribution»): the live ones are [`LiveRecoverParts`].
+    pub fn recover(&self, parts: &dyn RecoverParts, out: &mut dyn FnMut(&str)) -> i32 {
+        let target = app::recover_desktop(
+            &self.io.env("XDG_CURRENT_DESKTOP"),
+            &self.io.env("DESKTOP_SESSION"),
+            !self.io.env("WAYLAND_DISPLAY").is_empty(),
+        );
+        match target {
+            app::RecoverDesktop::Plasma => self.recover_kde(out),
+            app::RecoverDesktop::Other(de) => self.recover_desktop(&de, parts, out),
+        }
+    }
+
+    /// The Plasma branch of `--recover`. → process exit code (0/1).
     ///
     /// `out` is the sink for lines for the person (`println!` in the product):
     /// the order and the words are exactly what the original printed.
@@ -1640,16 +1689,6 @@ impl<'a, IO: SystemIo + ?Sized> SystemExec<'a, IO> {
     /// `plasma-apply-*`, `kwriteconfig`, `lookandfeeltool`, `systemctl
     /// --user`, and root-level ones only by `pkexec` from the core's plans.
     pub fn recover_kde(&self, out: &mut dyn FnMut(&str)) -> i32 {
-        // Foolproof guard: only Plasma can be restored, and on another desktop we
-        // say so out loud instead of pretending it worked.
-        let xdg = self.io.env("XDG_CURRENT_DESKTOP");
-        if !app::is_plasma_desktop(&xdg) {
-            for line in app::not_plasma_lines(&xdg) {
-                out(&line);
-            }
-            return 1;
-        }
-
         // The theme backup location is shared with the window
         // ([`crate::window_menu::recover_backup_path`]): the dialog names to the
         // person the theme this route will apply.
@@ -1705,6 +1744,192 @@ impl<'a, IO: SystemIo + ?Sized> SystemExec<'a, IO> {
         self.recover_kde_config(&target, &forks, out);
         self.recover_kde_wallpaper(out);
         0
+    }
+
+    /// `--recover` on a desktop other than Plasma. → process exit code (0/1).
+    ///
+    /// Undoes what Rexon changes there, each step best-effort and said in
+    /// words: looks «As in the distribution» → theme, icons, cursor, fonts,
+    /// window borders and title bar buttons back to the desktop's own default
+    /// ([`app::look_reset_plan`]) → Rexon font layers → the colors layer and
+    /// the accent → the panel back to its earliest copy → the login screen
+    /// (SDDM overrides, the Rexon GDM/LightDM picture) → the boot splash.
+    ///
+    /// ⛔ BOUNDARY. With its own hands it removes only keys and files Rexon
+    /// writes (ini keys GTK and LXQt maintain, our cursor files and managed
+    /// blocks, the font layers); keys go back through `gsettings reset` /
+    /// `xfconf-query -r`; root-level ones only by `pkexec` from the core's plans.
+    pub fn recover_desktop(
+        &self,
+        de: &str,
+        parts: &dyn RecoverParts,
+        out: &mut dyn FnMut(&str),
+    ) -> i32 {
+        let name = crate::qt_desktops::display_name(de).to_string();
+        out(&app::recovering_desktop_line(&name));
+
+        for line in parts.revert_looks(de) {
+            out(&line);
+        }
+
+        if app::look_untouched_by_rexon(de) {
+            out(&app::look_untouched_line(&name));
+        } else {
+            self.reset_look_keys(de, out);
+            for line in parts.revert_colors() {
+                out(&line);
+            }
+        }
+
+        for line in parts.restore_panel(de) {
+            out(&line);
+        }
+
+        if self.io.which("sddm") || self.io.is_dir(plan::SDDM_CONF_D) {
+            self.reset_sddm_step(out);
+        }
+        self.reset_login_background_step(out);
+        self.reset_plymouth_step(out);
+
+        out(app::RECOVER_DESKTOP_DONE_LINE);
+        0
+    }
+
+    /// Run [`app::look_reset_plan`] and the font layers reset; one line per
+    /// part that came back, or one line that nothing could be reached.
+    fn reset_look_keys(&self, de: &str, out: &mut dyn FnMut(&str)) {
+        let home = self.io.env("HOME");
+        let xdg = self.io.env("XDG_CONFIG_HOME");
+        let steps = app::look_reset_plan(de, &home, (!xdg.is_empty()).then_some(xdg.as_str()));
+        let mut done: Vec<app::LookPart> = Vec::new();
+        for (part, step) in &steps {
+            if self.run_look_reset(step) && !done.contains(part) {
+                done.push(*part);
+            }
+        }
+        // The font layers (our blocks in gtk.css, fonts.conf, Xresources, the
+        // qt6ct style sheet, COSMIC fonts) are the same on every desktop.
+        self.reset_font_layers();
+        if done.is_empty() && !steps.is_empty() {
+            out(app::LOOK_TOOLS_MISSING_LINE);
+            return;
+        }
+        done.sort();
+        for part in done {
+            out(&app::look_part_line(part));
+        }
+    }
+
+    /// One reset step. → whether it went through (a missing tool, file or key
+    /// is "nothing done", not an error).
+    fn run_look_reset(&self, step: &app::LookReset) -> bool {
+        match step {
+            app::LookReset::Run(argv) => {
+                let Some(tool) = argv.first() else {
+                    return false;
+                };
+                if !self.io.which(tool) {
+                    return false;
+                }
+                self.io
+                    .run(argv, Some(app::KWRITECONFIG_TIMEOUT_SECS), false)
+                    .rc()
+                    == Some(0)
+            }
+            app::LookReset::IniKey { path, section, key } => {
+                let Some(text) = self.io.read_text(path) else {
+                    return false;
+                };
+                match app::ini_without_key(&text, section, key) {
+                    Some(new) => self.write_logged(path, &new),
+                    None => false,
+                }
+            }
+            app::LookReset::RemoveFile(path) => self.io.is_file(path) && self.unlink_logged(path),
+            app::LookReset::WmBlock {
+                path,
+                comment,
+                own_path,
+            } => {
+                let Some(text) = self.io.read_text(path) else {
+                    return false;
+                };
+                let new = crate::themes::remove_managed_block(
+                    &text,
+                    comment,
+                    crate::themes::CURSOR_BLOCK_TAG,
+                );
+                if new == text {
+                    return false;
+                }
+                let ok = self.write_logged(path, &new);
+                if ok && self.io.is_file(own_path) {
+                    self.unlink_logged(own_path);
+                }
+                ok
+            }
+        }
+    }
+
+    fn write_logged(&self, path: &str, text: &str) -> bool {
+        match self.io.write_text(path, text) {
+            Ok(()) => true,
+            Err(e) => {
+                self.log(format!("recover: write {path}: {e}"));
+                false
+            }
+        }
+    }
+
+    fn unlink_logged(&self, path: &str) -> bool {
+        match self.io.unlink_file(path) {
+            Ok(()) => true,
+            Err(e) => {
+                self.log(format!("recover: remove {path}: {e}"));
+                false
+            }
+        }
+    }
+
+    /// Take the Rexon picture off the GDM / LightDM login screen
+    /// ([`app::login_background_reset_script`]). Idempotent: nothing of ours —
+    /// no `pkexec`, no password asked in vain.
+    pub fn reset_login_background_step(&self, out: &mut dyn FnMut(&str)) {
+        let gdm = self.io.is_file(app::GDM_LOGIN_BG_FILE);
+        let confs: Vec<String> = app::LIGHTDM_GREETER_CONFS
+            .iter()
+            .filter(|c| {
+                self.io
+                    .read_text(c)
+                    .is_some_and(|t| app::lightdm_has_rexon_background(&t))
+            })
+            .map(|c| c.to_string())
+            .collect();
+        let Some(script) = app::login_background_reset_script(gdm, &confs) else {
+            return;
+        };
+        out(app::LOGIN_BG_RESET_LINE);
+        let argv = vec![
+            "pkexec".to_string(),
+            "sh".to_string(),
+            "-c".to_string(),
+            script.clone(),
+        ];
+        let res = self.io.run(&argv, Some(120), false);
+        if res.rc() == Some(0) {
+            out(&app::step_ok_line(app::LOGIN_BG_RESET_DONE));
+        } else {
+            let why = if res.no_answer() {
+                "pkexec".to_string()
+            } else {
+                res.stderr.trim().to_string()
+            };
+            out(&app::login_bg_failed_line(&why));
+            out(&app::manual_command_line(&format!(
+                "sudo sh -c {}",
+                crate::ext_manager::shlex_quote(&script)
+            )));
+        }
     }
 
     /// Port of `_recover_kde_config`: full config reset (part 2).
@@ -2104,6 +2329,77 @@ impl<'a, IO: SystemIo + ?Sized> SystemExec<'a, IO> {
 }
 
 // ============================================================================
+// `--recover`: the steps that live in other modules
+// ============================================================================
+
+/// Steps of `--recover` outside Plasma that belong to other modules and
+/// touch the machine by themselves. Each returns the lines for the person.
+/// Tests substitute them; the live ones are [`LiveRecoverParts`].
+pub trait RecoverParts {
+    /// Undo every applied look «As in the distribution» (`distro_looks::revert`).
+    fn revert_looks(&self, de: &str) -> Vec<String>;
+    /// The colors layer outside Plasma and the accent back to their pre-Rexon state.
+    fn revert_colors(&self) -> Vec<String>;
+    /// The panel back to its earliest copy, after a copy of the current one.
+    fn restore_panel(&self, de: &str) -> Vec<String>;
+}
+
+/// The live [`RecoverParts`].
+pub struct LiveRecoverParts;
+
+impl RecoverParts for LiveRecoverParts {
+    fn revert_looks(&self, de: &str) -> Vec<String> {
+        let dir = crate::distro_looks::rexon_dir_live();
+        let mut lines = Vec::new();
+        for id in crate::distro_looks::all_builtin_ids() {
+            if !crate::distro_looks::is_applied(id, &dir) {
+                continue;
+            }
+            match crate::distro_looks::revert_live(id, de) {
+                Ok(r) if !r.message.trim().is_empty() => lines.push(r.message),
+                Ok(_) => {}
+                Err(e) => lines.push(app::look_revert_failed_line(id, &e)),
+            }
+        }
+        lines
+    }
+
+    fn revert_colors(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        match crate::shell_palette::revert_scheme_layer(&crate::shell_palette::PaletteHome::live())
+        {
+            Ok(m) | Err(m) => lines.push(format!("🎨 {m}")),
+        }
+        let (_, m) = crate::accent::live_revert();
+        if !m.trim().is_empty() {
+            lines.push(format!("🎨 {m}"));
+        }
+        lines
+    }
+
+    fn restore_panel(&self, de: &str) -> Vec<String> {
+        use crate::backup;
+        let key = backup::panel_de_key(de).to_string();
+        let Some(copy) = app::recover_panel_copy(&backup::panel_inventory_live(), &key) else {
+            return vec![app::PANEL_NO_COPY_LINE.to_string()];
+        };
+        if let Err(e) = backup::panel_save_live(&key, app::PANEL_RECOVER_REASON) {
+            return vec![app::panel_safety_failed_line(&e)];
+        }
+        match backup::panel_restore_live(&copy.path) {
+            Ok((snap, notes)) => {
+                let mut lines = vec![app::panel_recovered_line(
+                    &crate::qt_settings::pretty_backup_ts(&snap.timestamp),
+                )];
+                lines.extend(notes);
+                lines
+            }
+            Err(e) => vec![app::panel_recover_failed_line(&e)],
+        }
+    }
+}
+
+// ============================================================================
 // Live executor
 // ============================================================================
 
@@ -2259,6 +2555,19 @@ impl SystemIo for LiveSystemIo {
 
     fn env(&self, name: &str) -> String {
         std::env::var(name).unwrap_or_default()
+    }
+
+    fn in_snap(&self) -> bool {
+        crate::self_locate::in_snap()
+    }
+
+    fn pkg_installed_by_service(&self, package: &str) -> Option<bool> {
+        let service = crate::packagekit::LivePackageKit::shared()?;
+        crate::packagekit::installed_by_service(service, package)
+    }
+
+    fn host_os_release_by_service(&self) -> Option<String> {
+        crate::packagekit::host_os_release_live()
     }
 
     fn which_path(&self, name: &str) -> Option<String> {

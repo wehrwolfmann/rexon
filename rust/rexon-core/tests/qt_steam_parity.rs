@@ -20,6 +20,7 @@ mod i18n_pin;
 use rexon_core::i18n;
 use rexon_core::qt_steam as qs;
 use rexon_core::session_splash as ss;
+use rexon_core::steam_profile;
 use rexon_core::steam_profile_items::ProfileBackgroundItem;
 use rexon_core::ui_base;
 use serde_json::{json, Value};
@@ -43,13 +44,23 @@ fn window_texts_match_python() {
 fn header_found_text_matches_python() {
     let _lang = i18n_pin::ru();
     assert_eq!(
-        qs::header_found_text(Some("/home/u/.steam/steam")),
-        ("Найден: ".to_string(), "/home/u/.steam/steam".to_string())
+        qs::header_found_text(Some("/home/u/.steam/steam"), "/home/u"),
+        ("Найден: ".to_string(), "~/.steam/steam".to_string())
+    );
+    // Another person's home and a folder outside the home stay whole.
+    assert_eq!(
+        qs::header_found_text(Some("/home/uX/.steam/steam"), "/home/u").1,
+        "/home/uX/.steam/steam"
     );
     assert_eq!(
-        qs::header_found_text(None),
+        qs::header_found_text(Some("/mnt/games/Steam"), "/home/u").1,
+        "/mnt/games/Steam"
+    );
+    assert_eq!(
+        qs::header_found_text(None, "/home/u"),
         (
-            "Steam не найден — установите Steam, чтобы использовать заставки и фоны".to_string(),
+            "Steam не найден — установите Steam, чтобы использовать видеозаставки и фоны"
+                .to_string(),
             String::new()
         )
     );
@@ -89,7 +100,6 @@ fn grid_sizes_match_python() {
     assert_eq!(qs::SV_CARD_W, 200);
     assert_eq!((qs::SV_MIN_COLS, qs::SV_MAX_COLS), (2, 8));
     assert_eq!((qs::SV_HERO_W, qs::SV_HERO_H), (400, 250));
-    assert_eq!(qs::SV_TITLE_ELIDE_W, 154);
     assert_eq!(qs::SV_HOVER_DELAY_MS, 220);
     assert_eq!(qs::SV_TEST_PAUSE_S, 25.0);
     assert_eq!(qs::SV_FRAME_MIN_INTERVAL, 1.0 / 15.0);
@@ -168,7 +178,7 @@ fn source_text_matches_python() {
     let builtin = movie("/b.webm", "B", "", ss::ORIGIN_BUILTIN, 0);
     assert_eq!(
         qs::source_text(&builtin, &empty),
-        "Встроенная заставка Steam"
+        "Встроенная видеозаставка Steam"
     );
     let custom = movie("/c.webm", "C", "", ss::ORIGIN_CUSTOM, 0);
     assert_eq!(qs::source_text(&custom, &empty), "Своё видео с диска");
@@ -331,7 +341,10 @@ fn count_text_matches_python() {
     let _lang = i18n_pin::ru();
     assert_eq!(qs::sv_count_text(0, 0, false), qs::sv_empty_text());
     assert_eq!(qs::sv_count_text(3, 10, true), "Показано 3 из 10");
-    assert_eq!(qs::sv_count_text(10, 10, false), "Доступно заставок: 10");
+    assert_eq!(
+        qs::sv_count_text(10, 10, false),
+        "Доступно видеозаставок: 10"
+    );
 }
 
 #[test]
@@ -362,7 +375,7 @@ fn hero_matches_python() {
 
     let h = qs::hero(None, None, &[], &meta);
     assert!(!h.present);
-    assert_eq!(h.title, "Заставка не выбрана");
+    assert_eq!(h.title, "Видеозаставка не выбрана");
 
     let favs = vec!["/a.webm".to_string()];
     let h = qs::hero(Some(&cur), Some(&cur), &favs, &meta);
@@ -381,7 +394,7 @@ fn state_chip_matches_python() {
 
     assert_eq!(
         qs::state_chip(None, true, false, 0, 0),
-        ("⚪ Заставка не выбрана".to_string(), qs::CHIP_OFF)
+        ("⚪ Видеозаставка не выбрана".to_string(), qs::CHIP_OFF)
     );
     assert_eq!(
         qs::state_chip(Some(&cur), false, false, 0, 5),
@@ -421,6 +434,7 @@ fn bg(id: &str, name: &str, game: &str, animated: bool, equipped: bool) -> Profi
         preview: String::new(),
         animated,
         equipped,
+        original_name: String::new(),
     }
 }
 
@@ -833,10 +847,19 @@ fn splash_item_meta_matches_python() {
     assert_eq!(m.event, "Летняя распродажа");
     assert_eq!(m.labels, vec!["Видеозаставка"]);
 
-    // The tag cache survives the "written → read" round.
-    let json_text = qs::meta_cache_json(&meta);
-    let back = qs::parse_meta_cache(&serde_json::from_str::<Value>(&json_text).unwrap());
-    assert_eq!(back, meta);
+    // The tag cache survives the "written → read" round in its own language.
+    let json_text = qs::meta_cache_json(&meta, "russian");
+    let data = serde_json::from_str::<Value>(&json_text).unwrap();
+    assert_eq!(data["lang"], json!("russian"));
+    assert_eq!(qs::parse_meta_cache(&data, "russian"), meta);
+    // Another interface language: no Russian tags, the showcase goes without
+    // them until the fresh inventory arrives.
+    assert!(qs::parse_meta_cache(&data, "english").is_empty());
+    // A cache of an earlier version has no language mark: unknown, not shown.
+    let mut old = data.clone();
+    old.as_object_mut().unwrap().remove("lang");
+    assert!(qs::parse_meta_cache(&old, "russian").is_empty());
+    assert!(qs::parse_meta_cache(&old, "english").is_empty());
 }
 
 #[test]
@@ -938,17 +961,74 @@ fn inventory_cache_roundtrip() {
         bg("1", "Ночь", "Portal 2", false, true),
         bg("2", "День", "", true, false),
     ];
-    let text = qs::inventory_cache_json("765", &items, 1700000000);
+    let text = qs::inventory_cache_json("765", &items, 1700000000, "russian");
     let data: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(data["sid"], json!("765"));
     assert_eq!(data["ts"], json!(1700000000));
+    assert_eq!(data["lang"], json!("russian"));
 
-    assert_eq!(qs::parse_inventory_cache(&data, "765"), Some(items));
+    assert_eq!(
+        qs::parse_inventory_cache(&data, "765", "russian"),
+        Some(items)
+    );
     // Another account's cache is not taken.
-    assert_eq!(qs::parse_inventory_cache(&data, "999"), None);
+    assert_eq!(qs::parse_inventory_cache(&data, "999", "russian"), None);
     // An empty list — as if there were no cache.
-    let empty = serde_json::from_str::<Value>(&qs::inventory_cache_json("765", &[], 0)).unwrap();
-    assert_eq!(qs::parse_inventory_cache(&empty, "765"), None);
+    let empty =
+        serde_json::from_str::<Value>(&qs::inventory_cache_json("765", &[], 0, "russian")).unwrap();
+    assert_eq!(qs::parse_inventory_cache(&empty, "765", "russian"), None);
+}
+
+/// A list cached in another language (or in an unknown one — a cache of an
+/// earlier version without the mark) shows no translated text: the original
+/// names, the neutral default where Steam kept none, no game caption.
+#[test]
+fn inventory_cache_of_another_language_shows_original_names() {
+    let mut autumn = bg("1", "Last Autumn (Фон профиля)", "ATOM RPG", false, false);
+    autumn.original_name = "Last Autumn (Profile Background)".into();
+    let nameless = bg(
+        "2",
+        "Специальная доставка",
+        "Зимняя распродажа",
+        false,
+        false,
+    );
+    let items = vec![autumn, nameless];
+    let data: Value =
+        serde_json::from_str(&qs::inventory_cache_json("765", &items, 0, "russian")).unwrap();
+
+    let got = qs::parse_inventory_cache(&data, "765", "english").unwrap();
+    // No background disappears: only its texts change.
+    assert_eq!(got.len(), items.len());
+    assert_eq!(got[0].name, "Last Autumn (Profile Background)");
+    assert_eq!(got[1].name, steam_profile::default_name());
+    for it in &got {
+        assert_eq!(it.game, "", "{}", it.name);
+        assert!(
+            !it.name
+                .chars()
+                .any(|c| ('\u{400}'..='\u{4ff}').contains(&c)),
+            "{}",
+            it.name
+        );
+    }
+    // Pictures, ids and flags stay: the showcase works, only without the
+    // foreign texts.
+    assert_eq!(got[0].id, "1");
+    assert_eq!(got[0].url, items[0].url);
+
+    // A cache without the mark — the format of earlier versions.
+    let mut old = data.clone();
+    old.as_object_mut().unwrap().remove("lang");
+    let got = qs::parse_inventory_cache(&old, "765", "russian").unwrap();
+    assert_eq!(got.len(), items.len());
+    assert_eq!(got[0].name, "Last Autumn (Profile Background)");
+    assert_eq!(got[1].game, "");
+    // The same language — the cache as it is.
+    assert_eq!(
+        qs::parse_inventory_cache(&data, "765", "RUSSIAN"),
+        Some(items)
+    );
 }
 
 #[test]
@@ -1188,8 +1268,14 @@ fn phrase_texts() -> Vec<(&'static str, Value)> {
     let h = qs::hero(Some(&it), None, &[], &mm);
     let v = |x: String| Value::from(x);
     vec![
-        ("header_found", v(qs::header_found_text(Some("/p")).0)),
-        ("header_missing", v(qs::header_found_text(None).0)),
+        (
+            "header_found",
+            v(qs::header_found_text(Some("/p"), "/home/u").0),
+        ),
+        (
+            "header_missing",
+            v(qs::header_found_text(None, "/home/u").0),
+        ),
         (
             "refusal_on_access",
             json!(qs::autostart_refusal_text(true, "x (os error 13)")),
@@ -1533,4 +1619,111 @@ fn animated_gap_text_says_what_to_do() {
         );
         assert!(text.contains(&format!("«{retry}»")), "{text}");
     }
+}
+
+/// The original name each source keeps next to the translated one: it is
+/// what a cache of another language shows.
+#[test]
+fn background_sources_keep_the_original_name() {
+    use rexon_core::steam_profile_items as spi;
+    assert_eq!(
+        spi::inventory_original_name("1139940-Last Autumn (Profile Background)"),
+        "Last Autumn (Profile Background)"
+    );
+    // A name with a dash of its own keeps it; no appid — taken as it is.
+    assert_eq!(spi::inventory_original_name("753-Half-Life"), "Half-Life");
+    assert_eq!(spi::inventory_original_name("Half-Life"), "Half-Life");
+    assert_eq!(spi::inventory_original_name(""), "");
+
+    let inventory = json!({"descriptions": [{
+        "classid": "7",
+        "name": "Last Autumn (\u{424}\u{43e}\u{43d} \u{43f}\u{440}\u{43e}\u{444}\u{438}\u{43b}\u{44f})",
+        "market_hash_name": "1139940-Last Autumn (Profile Background)",
+        "icon_url": "abc",
+        "tags": [{"category": "item_class", "internal_name": "item_class_3"}],
+    }]});
+    let got = spi::parse_inventory_backgrounds(&inventory, None);
+    assert_eq!(got[0].original_name, "Last Autumn (Profile Background)");
+
+    let owned = json!({"response": {"profile_backgrounds": [{
+        "communityitemid": "9",
+        "name": "Special Delivery",
+        "item_title": "\u{421}\u{43f}\u{435}\u{446}",
+        "image_large": "items/1/a.jpg",
+    }]}});
+    let got = steam_profile::parse_owned_backgrounds(&owned, true);
+    assert_eq!(got[0].name, "\u{421}\u{43f}\u{435}\u{446}");
+    assert_eq!(got[0].original_name, "Special Delivery");
+
+    let equipped = json!({"profile_background": {
+        "communityitemid": "9",
+        "name": "Lady Z",
+        "item_title": "\u{41b}\u{435}\u{434}\u{438}",
+        "image_large": "items/1/a.jpg",
+    }});
+    let got = spi::parse_equipped_background(&equipped, true).unwrap();
+    assert_eq!(got.original_name, "Lady Z");
+}
+
+/// English interface over a startup movie tag cache written in Russian, no
+/// network: the cache gives no tags, yet every clip stays in the showcase —
+/// the tags only dress the clips up, they never list them — and none of
+/// the card texts is in Cyrillic.
+#[test]
+fn foreign_tag_cache_keeps_every_startup_movie() {
+    let cyr = |t: &str| t.chars().any(|c| ('\u{400}'..='\u{4ff}').contains(&c));
+    let mut movies: Vec<Value> = (0..7)
+        .map(|i| {
+            movie(
+                &format!("/m/b{i}.webm"),
+                &format!("Built-in {i}"),
+                "",
+                ss::ORIGIN_BUILTIN,
+                0,
+            )
+        })
+        .collect();
+    movies.push(movie(
+        "/m/dg.webm",
+        "Days Gone",
+        "Days Gone",
+        ss::ORIGIN_SHOP,
+        1259420,
+    ));
+    movies.push(movie(
+        "/m/sd.webm",
+        "Special Delivery",
+        "",
+        ss::ORIGIN_SHOP,
+        2861720,
+    ));
+    // The cache as Steam's Russian inventory left it (the owner's shape).
+    let ru = qs::meta_cache_json(
+        &meta_with_event(
+            2861720,
+            "\u{417}\u{438}\u{43c}\u{43d}\u{44f}\u{44f}",
+            "\u{412}\u{438}\u{434}\u{435}\u{43e}",
+        ),
+        "russian",
+    );
+    let data: Value = serde_json::from_str(&ru).unwrap();
+
+    let meta = qs::parse_meta_cache(&data, "english");
+    assert!(meta.is_empty());
+    let key = qs::normalize_group_key("", &movies, &[], &meta);
+    let shown = qs::sv_shown_indices(&movies, "", &key, &[], &meta);
+    assert_eq!(shown.len(), 9, "every clip stays");
+    for m in &movies {
+        let (badge, source) = (qs::badge_text(m, &meta), qs::source_text(m, &meta));
+        assert!(!cyr(&badge) && !cyr(&source), "{badge} / {source}");
+    }
+    // The same cache in the Russian interface: the tags are there, and the
+    // clip count is the same.
+    let meta_ru = qs::parse_meta_cache(&data, "russian");
+    assert_eq!(meta_ru.len(), 1);
+    let key = qs::normalize_group_key("", &movies, &[], &meta_ru);
+    assert_eq!(
+        qs::sv_shown_indices(&movies, "", &key, &[], &meta_ru).len(),
+        9
+    );
 }

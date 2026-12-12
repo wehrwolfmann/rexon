@@ -591,7 +591,7 @@ pub const APPLETS: &[AppletDef] = &[
         iid: "IndicatorAppletAppmenuFactory::IndicatorAppletAppmenu",
         title: n_("Program menu (indicators)"),
         description: n_("The menu of the active program on the panel, through the indicators."),
-        icon: "mate-indicator-applet",
+        icon: "application-menu",
         shelf: Shelf::Windows,
         role: Role::Plain,
         sources: INDICATORS,
@@ -654,6 +654,62 @@ pub const APPLETS: &[AppletDef] = &[
         wayland: false,
     },
 ];
+
+/// More icon names for the cards whose own icon is often missing, tried in
+/// order after it: the icon comes with the package (Internet radio, Workrave)
+/// and is not there until the package is, or the person's theme lacks it (the
+/// default MATE theme has no "desktop" and no "menu-editor"). A
+/// card with a name of its own never falls back to the shared placeholder
+/// while the theme has one of these.
+const ICON_FALLBACKS: &[(&str, &[&str])] = &[
+    (
+        "streamer",
+        &["radio", "multimedia-player", "audio-x-generic"],
+    ),
+    ("dock", &["plank", "preferences-desktop-display"]),
+    ("window-menu", &["window-new", "preferences-system-windows"]),
+    (
+        "workrave",
+        &[
+            "chronometer",
+            "alarm-clock",
+            "appointment-soon",
+            "preferences-system-time",
+            "time-admin",
+        ],
+    ),
+    (
+        "indicator-appmenu",
+        &["open-menu", "format-justify-left", "mate-indicator-applet"],
+    ),
+];
+
+/// Cards whose package names the icon of another card: mate-indicator-applet
+/// gives "Program menu (indicators)" the same "i" as "Indicators", so the card
+/// keeps its own icon and the package's comes last.
+const OWN_ICON_FIRST: &[&str] = &["indicator-appmenu"];
+
+/// The icon names of a card, best first: the installed package's `Icon=`, the
+/// table's name, then [`ICON_FALLBACKS`] (the package's last for
+/// [`OWN_ICON_FIRST`]).
+fn icon_names(a: &AppletDef, info: Option<&AppletInfo>) -> Vec<String> {
+    let package = info.map(|i| i.icon.clone()).filter(|i| !i.is_empty());
+    let mut ours = vec![a.icon.to_string()];
+    if let Some((_, more)) = ICON_FALLBACKS.iter().find(|(id, _)| *id == a.id) {
+        ours.extend(more.iter().map(|m| m.to_string()));
+    }
+    let mut out = Vec::new();
+    if OWN_ICON_FIRST.contains(&a.id) {
+        out.extend(ours);
+        out.extend(package);
+    } else {
+        out.extend(package);
+        out.extend(ours);
+    }
+    let mut seen = BTreeSet::new();
+    out.retain(|n| seen.insert(n.clone()));
+    out
+}
 
 /// The applet with our identifier `id`.
 pub fn find(id: &str) -> Option<&'static AppletDef> {
@@ -1318,13 +1374,7 @@ pub fn read_state(io: &dyn LookIo, ctx: &AppletsCtx, family: &str) -> AppletsSta
     };
     let wanted: BTreeSet<String> = APPLETS
         .iter()
-        .map(|a| {
-            installed
-                .get(a.iid)
-                .map(|i| i.icon.clone())
-                .filter(|i| !i.is_empty())
-                .unwrap_or_else(|| a.icon.to_string())
-        })
+        .flat_map(|a| icon_names(a, installed.get(a.iid)))
         .collect();
     let theme = gsettings_get(io, "org.mate.interface", "icon-theme")
         .map(|v| unquote(&v))
@@ -1372,15 +1422,15 @@ pub fn read_state(io: &dyn LookIo, ctx: &AppletsCtx, family: &str) -> AppletsSta
             } else {
                 ("install".to_string(), source.unwrap_or_default(), false)
             };
-            let icon_name = info
-                .map(|i| i.icon.clone())
-                .filter(|i| !i.is_empty())
-                .unwrap_or_else(|| a.icon.to_string());
+            let icon = icon_names(a, info)
+                .iter()
+                .find_map(|n| icons.get(n).cloned())
+                .unwrap_or_default();
             cards.push(AppletCard {
                 id: a.id.to_string(),
                 title: title_of(a, info, &ctx.lang),
                 description: tr(a.description),
-                icon: icons.get(&icon_name).cloned().unwrap_or_default(),
+                icon,
                 installed: info.is_some(),
                 on_panel,
                 action,
@@ -2070,6 +2120,80 @@ mod tests {
         let (_, text) = question(&io, &c, "global-menu", "install", "arch").unwrap();
         assert!(text.contains("vala-panel-appmenu-mate"));
         assert!(question(&io, &c, "global-menu", "install", "debian").is_none());
+    }
+
+    #[test]
+    fn a_card_without_its_package_icon_takes_a_named_one_not_the_placeholder() {
+        // Internet radio and Workrave bring their icons with the package: not
+        // installed, the theme's radio and timer stand in (owner's screenshot
+        // of 06.12.2026: both showed the shared placeholder).
+        let io = Fake::mate(Some("mate"));
+        io.put(
+            "/usr/share/icons/hicolor/48x48/apps/multimedia-player.png",
+            "",
+        );
+        io.put(
+            "/usr/share/icons/hicolor/48x48/apps/appointment-soon.png",
+            "",
+        );
+        let st = read_state(&io, &ctx(false), "arch");
+        let radio = card(&st, "streamer").unwrap();
+        assert_eq!(radio.action, "install");
+        assert_eq!(
+            radio.icon,
+            "/usr/share/icons/hicolor/48x48/apps/multimedia-player.png"
+        );
+        let workrave = card(&st, "workrave").unwrap();
+        assert_eq!(
+            workrave.icon,
+            "/usr/share/icons/hicolor/48x48/apps/appointment-soon.png"
+        );
+        // Their own icon still comes first once it is there.
+        io.put("/usr/share/icons/hicolor/48x48/apps/workrave.png", "");
+        let st = read_state(&io, &ctx(false), "arch");
+        assert_eq!(
+            card(&st, "workrave").unwrap().icon,
+            "/usr/share/icons/hicolor/48x48/apps/workrave.png"
+        );
+    }
+
+    #[test]
+    fn the_program_menu_keeps_an_icon_of_its_own() {
+        // mate-indicator-applet names the same "i" for "Indicators" and
+        // "Program menu (indicators)": the menu card puts its own names first.
+        let menu = find("indicator-appmenu").unwrap();
+        let info = AppletInfo {
+            iid: String::new(),
+            name: String::new(),
+            name_translated: false,
+            description: String::new(),
+            icon: "mate-indicator-applet".to_string(),
+            x11: true,
+            wayland: true,
+        };
+        let names = icon_names(menu, Some(&info));
+        assert_eq!(names.first().map(String::as_str), Some("application-menu"));
+        assert_eq!(
+            names.last().map(String::as_str),
+            Some("mate-indicator-applet")
+        );
+        assert!(!names.iter().any(|n| n == find("global-menu").unwrap().icon));
+        // Any other card: the package's icon first, then ours.
+        let weather = find("weather").unwrap();
+        let info = AppletInfo {
+            iid: String::new(),
+            name: String::new(),
+            name_translated: false,
+            description: String::new(),
+            icon: "mate-weather".to_string(),
+            x11: true,
+            wayland: true,
+        };
+        assert_eq!(
+            icon_names(weather, Some(&info)),
+            ["mate-weather", "weather-storm"]
+        );
+        assert_eq!(icon_names(weather, None), ["weather-storm"]);
     }
 
     #[test]

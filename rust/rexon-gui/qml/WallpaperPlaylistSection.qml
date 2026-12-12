@@ -22,6 +22,8 @@ Rectangle {
     property var sty: ({})
 
     signal message(string text)
+    /// Open the page's shared large view (`RexonImageViewer`) on these items.
+    signal openViewer(var items, int index)
 
     readonly property var t: JSON.parse(actions.texts())
     property var st: ({ enabled: false, items: [], orders: [], intervals: [], line: "" })
@@ -29,6 +31,33 @@ Rectangle {
 
     function reload() {
         section.st = JSON.parse(actions.state());
+        // Thumbnails not in the cache yet are made in the background; the
+        // rows show "⏳" meanwhile and are re-read on `thumbsReady`.
+        if (section.st.items.some(it => it.thumbState === "wait"))
+            actions.makeThumbs();
+    }
+
+    // The large view pages through the rows that have something to show.
+    function showLarge(index) {
+        const items = [];
+        let at = 0;
+        for (let i = 0; i < section.st.items.length; i++) {
+            const it = section.st.items[i];
+            if (!it.viewable)
+                continue;
+            if (i === index)
+                at = items.length;
+            items.push({
+                "key": it.key,
+                "title": it.title,
+                "subtitle": it.kind,
+                "thumb": it.thumb,
+                "source": it.full || it.thumb,
+                "video": it.video
+            });
+        }
+        if (items.length > 0)
+            section.openViewer(items, at);
     }
 
     function edit(op) {
@@ -46,6 +75,7 @@ Rectangle {
                 section.message(text);
             section.reload();
         }
+        onThumbsReady: section.reload()
     }
 
     Component.onCompleted: section.reload()
@@ -216,35 +246,151 @@ Rectangle {
             wrapMode: Text.WordWrap
         }
 
-        // List: title, kind, ▲ ▼ ✕.
+        // Widths of the columns every row shares: the kind (the widest kind
+        // of the list) and the "On screen now" mark (kept in every row while
+        // one row has it), so ▲ ▼ ✕ of all rows stand in one column.
+        // A hidden copy of the mark: its width is the mark's column.
+        RexonText {
+            id: onScreenProbe
+            visible: false
+            font.bold: true
+            text: "▶ " + (section.t.onScreen || "")
+        }
+        readonly property real kindColumn: {
+            let widest = 0;
+            for (let i = 0; i < rowsRepeater.count; ++i) {
+                const r = rowsRepeater.itemAt(i);
+                if (r)
+                    widest = Math.max(widest, r.kindNeed);
+            }
+            return widest;
+        }
+        readonly property real onScreenColumn: section.st.items.some(it => it.current === true)
+                                               ? onScreenProbe.implicitWidth : 0
+
+        // List: thumbnail, title, "on screen now", kind, ▲ ▼ ✕.
         Repeater {
+            id: rowsRepeater
             model: section.st.items
 
+            // Every row is as wide as the reading column (800 px, the width of
+            // `RexonText`; narrower in a narrow window): the title takes what
+            // the fixed columns leave and elides, the full name is in its
+            // tooltip. The layout mirrors itself for a right-to-left language
+            // (the thumbnail at the right, ✕ at the left edge).
             delegate: Rectangle {
                 id: row
                 required property var modelData
                 required property int index
+                readonly property real readingWidth: 800
+                readonly property real kindNeed: kindText.implicitWidth
                 Layout.fillWidth: true
-                implicitHeight: rowBox.implicitHeight + 8
+                Layout.maximumWidth: readingWidth
+                implicitWidth: readingWidth
+                implicitHeight: line.implicitHeight + 8
                 radius: 4
                 color: row.modelData.current ? section.pal.bg_card : "transparent"
-                border.color: section.pal.border
+                border.color: row.modelData.current ? (section.pal.accent || section.pal.border) : section.pal.border
                 border.width: 1
+                // A row is one list item named by its wallpaper: a screen
+                // reader reads it as such, and the robot judges the row as a
+                // card (`no_overlap`).
+                Accessible.role: Accessible.ListItem
+                Accessible.name: row.modelData.title
 
                 RowLayout {
-                    id: rowBox
-                    anchors.fill: parent
-                    anchors.margins: 4
+                    id: line
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 4
+                    anchors.rightMargin: 4
+                    anchors.verticalCenter: parent.verticalCenter
                     spacing: 6
 
-                    RexonText {
-                        Layout.fillWidth: true
-                        text: (row.modelData.current ? "▶ " : "") + row.modelData.title
-                        color: section.pal.text_primary
-                        elide: Text.ElideMiddle
+                    // Thumbnail: 16:9, the picture cut to cover it. While it is
+                    // being made — "⏳", without a picture — the kind's icon.
+                    Rectangle {
+                        id: thumbBox
+                        readonly property bool ready: row.modelData.thumbState === "ready"
+                                                      && thumbImage.status === Image.Ready
+                        Layout.preferredWidth: 96
+                        Layout.preferredHeight: 54
+                        Layout.alignment: Qt.AlignVCenter
+                        radius: 3
+                        color: section.pal.bg_card
+                        border.color: section.pal.border
+                        border.width: thumbBox.ready ? 0 : 1
+                        clip: true
+
+                        Image {
+                            id: thumbImage
+                            anchors.fill: parent
+                            visible: thumbBox.ready
+                            source: row.modelData.thumb || ""
+                            fillMode: Image.PreserveAspectCrop
+                            sourceSize: Qt.size(192, 108)
+                            asynchronous: true
+                            smooth: true
+                        }
+
+                        RexonText {
+                            anchors.centerIn: parent
+                            visible: !thumbBox.ready
+                            text: row.modelData.thumbState === "wait" ? "⏳" : row.modelData.icon
+                            font.pointSize: 18
+                            color: section.pal.text_secondary
+                            // Only "⏳" says something; the kind's icon repeats
+                            // the kind label of the row and stays silent.
+                            Accessible.name: section.t.loading || ""
+                            Accessible.ignored: row.modelData.thumbState !== "wait"
+                        }
+
+                        RexonZoomArea {
+                            anchors.fill: parent
+                            pal: section.pal
+                            radius: thumbBox.radius
+                            visible: row.modelData.viewable === true
+                            tooltip: row.modelData.openName
+                            // The robot finds the row's picture by this id
+                            // (`card_picture_sources`, rust/rexon-robot).
+                            Accessible.id: "playlist:" + row.modelData.key
+                            onActivated: section.showLarge(row.index)
+                        }
                     }
 
                     RexonText {
+                        id: titleText
+                        Layout.fillWidth: true
+                        text: row.modelData.title
+                        color: section.pal.text_primary
+                        elide: Text.ElideMiddle
+                        HoverHandler { id: titleHover }
+                        ToolTip.text: row.modelData.tooltip || ""
+                        ToolTip.visible: titleHover.hovered && ToolTip.text !== ""
+                        ToolTip.delay: 600
+                    }
+
+                    // The mark's place is kept in every row (empty but for
+                    // the current one) while some row has it.
+                    Item {
+                        Layout.preferredWidth: body.onScreenColumn
+                        Layout.preferredHeight: onScreenText.implicitHeight
+                        visible: body.onScreenColumn > 0
+
+                        RexonText {
+                            id: onScreenText
+                            objectName: "playlistOnScreen"
+                            anchors.fill: parent
+                            visible: row.modelData.current === true
+                            text: onScreenProbe.text
+                            color: section.pal.accent || section.pal.text_primary
+                            font.bold: true
+                        }
+                    }
+
+                    RexonText {
+                        id: kindText
+                        Layout.preferredWidth: Math.max(implicitWidth, body.kindColumn)
                         text: row.modelData.kind
                         color: section.pal.text_secondary
                     }

@@ -84,6 +84,11 @@ pub trait LookIo {
     fn own_environ(&self) -> Option<Vec<u8>> {
         self.read_bytes("/proc/self/environ")
     }
+    /// The target of a symbolic link (`/proc/<pid>/cwd`). By default — none:
+    /// a fake without it knows no links.
+    fn read_link(&self, _path: &str) -> Option<String> {
+        None
+    }
     /// Write a whole file (directories are created).
     fn write(&self, path: &str, text: &str) -> bool;
     /// Names in a directory (empty — no directory).
@@ -166,6 +171,12 @@ impl LookIo for SystemIo {
 
     fn read(&self, path: &str) -> Option<String> {
         std::fs::read_to_string(path).ok()
+    }
+
+    fn read_link(&self, path: &str) -> Option<String> {
+        std::fs::read_link(path)
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned())
     }
 
     fn remove_tree(&self, path: &str) -> bool {

@@ -152,6 +152,16 @@ pub const MATE_LAYOUT_SNAP_MAP: &[(&str, &str)] = &[
     ),
 ];
 
+/// Packages of polkit agents (the password window) the Hyprland check
+/// accepts; the first is the one Rexon installs (`system::DE_DATABASE`).
+const POLKIT_AGENT_PACKAGES: &[&str] = &[
+    "mate-polkit",
+    "polkit-gnome",
+    "hyprpolkitagent",
+    "polkit-kde-agent",
+    "lxqt-policykit",
+];
+
 /// `_check_hyprland` — component packages. Order as in the Python dict.
 const HYPRLAND_COMPONENTS: &[&str] = &[
     "hyprland",
@@ -2036,11 +2046,18 @@ impl<'a, IO: ComplianceIo> Compliance<'a, IO> {
             }
 
             log.push(l2(tr("🔐 Checking the polkit agent...")));
-            if self.is_pkg_installed("polkit-gnome") {
-                log.push(l4(trf("✅ %1 is installed", &[&"polkit-gnome"])));
+            // Any agent will do; mate-polkit is the one Rexon installs.
+            let agent = POLKIT_AGENT_PACKAGES
+                .iter()
+                .find(|p| self.is_pkg_installed(p));
+            if let Some(agent) = agent {
+                log.push(l4(trf("✅ %1 is installed", &[agent])));
                 put(&mut results, "hyprland_polkit", "ok");
             } else {
-                log.push(l4(trf("⚠️ %1 isn't installed", &[&"polkit-gnome"])));
+                log.push(l4(trf(
+                    "⚠️ %1 isn't installed",
+                    &[&POLKIT_AGENT_PACKAGES[0]],
+                )));
                 put(&mut results, "hyprland_polkit", "failed");
             }
         } else {

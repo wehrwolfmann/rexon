@@ -1413,7 +1413,7 @@ pub(crate) fn conky_processes(io: &dyn LookIo) -> Vec<(String, String)> {
         {
             continue;
         }
-        let Some(conf) = conky_conf_of_cmdline(&cmd) else {
+        let Some(conf) = crate::conky_procs::conf_of_proc(io, &pid, &cmd) else {
             continue;
         };
         // Another session's conky (the live desktop seen from a test stand).
@@ -1492,13 +1492,19 @@ fn conky_path_end(c: char) -> bool {
 
 /// The start of a `~/`, `$HOME/`, `${HOME}/` or `/home/<name>/` path at
 /// position `i` of string `text`: `(prefix length, absolute home prefix or
-/// None meaning "this person's home")`.
-fn conky_home_prefix(text: &str, i: usize) -> Option<(usize, Option<String>)> {
+/// None meaning "this person's home")`. Lua joins the home folder to a
+/// string: `os.getenv('HOME') .. '/…'` and `HOME .. '/…'`, where `HOME` is
+/// one of `lua_home` ([`conky_lua_home_vars`]); the prefix then runs up to
+/// and including the `/` inside the string.
+fn conky_home_prefix(text: &str, i: usize, lua_home: &[String]) -> Option<(usize, Option<String>)> {
     let rest = &text[i..];
     for p in ["~/", "$HOME/", "${HOME}/"] {
         if rest.starts_with(p) {
             return Some((p.len(), None));
         }
+    }
+    if let Some(n) = conky_lua_home_prefix(rest, lua_home) {
+        return Some((n, None));
     }
     let user = rest.strip_prefix("/home/")?;
     let n = user
@@ -1510,6 +1516,155 @@ fn conky_home_prefix(text: &str, i: usize) -> Option<(usize, Option<String>)> {
     Some((6 + n + 1, Some(format!("/home/{}", &user[..n]))))
 }
 
+/// `os.getenv('HOME')` / `os.getenv("HOME")` at the start of `s`: its length.
+fn conky_lua_getenv_home(s: &str) -> Option<usize> {
+    let r = s.strip_prefix("os.getenv(")?;
+    let r = r.trim_start();
+    let q = r.chars().next().filter(|c| *c == '\'' || *c == '"')?;
+    let r = r[1..].strip_prefix("HOME")?.strip_prefix(q)?;
+    let r2 = r.trim_start().strip_prefix(')')?;
+    Some(s.len() - r2.len())
+}
+
+/// A Lua home expression joined to a string at the start of `s`
+/// (`os.getenv('HOME') .. '/`, `HOME .. "/`): the length up to and
+/// including the `/` after the opening quote.
+fn conky_lua_home_prefix(s: &str, lua_home: &[String]) -> Option<usize> {
+    let head = conky_lua_getenv_home(s).or_else(|| {
+        lua_home
+            .iter()
+            .find(|v| {
+                s.starts_with(v.as_str())
+                    && !s[v.len()..]
+                        .chars()
+                        .next()
+                        .is_some_and(|c| c.is_alphanumeric() || c == '_')
+            })
+            .map(|v| v.len())
+    })?;
+    let r = s[head..].trim_start().strip_prefix("..")?.trim_start();
+    r.chars().next().filter(|c| *c == '\'' || *c == '"')?;
+    let r = r[1..].strip_prefix('/')?;
+    Some(s.len() - r.len())
+}
+
+/// Lua variables that hold the home folder: `local HOME = os.getenv('HOME')`
+/// (also without `local`, with `or ''` after it).
+pub fn conky_lua_home_vars(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let Some((left, right)) = line.split_once('=') else {
+            continue;
+        };
+        if right.starts_with('=') || left.ends_with(['=', '~', '<', '>']) {
+            continue;
+        }
+        if conky_lua_getenv_home(right.trim_start()).is_none() {
+            continue;
+        }
+        let left = left.trim();
+        let name = left.strip_prefix("local ").map(str::trim).unwrap_or(left);
+        let ident = !name.is_empty()
+            && !name.starts_with(|c: char| c.is_ascii_digit())
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if ident && !out.iter().any(|n| n == name) {
+            out.push(name.to_string());
+        }
+    }
+    out
+}
+
+/// Where a path into a foreign Conky folder (`~/.config/conky/<name>/<rest>`,
+/// given as its parts `[name, rest…]`) is in the widget folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConkyOwnFolder {
+    /// No folder `<name>` in the widget has it.
+    Missing,
+    /// The absolute path in the widget.
+    One(String),
+    /// Several folders `<name>` have it: which one the author meant cannot
+    /// be told, the path is left alone. Absolute folder paths.
+    Many(Vec<String>),
+}
+
+/// A widget installed from an archive keeps the archive's folders
+/// (`<widget>/skyrim/…`, `<widget>/Theme/Skyrim-conky-vanilla/…`), while its
+/// files name the folder the author's instructions copy them to
+/// (`~/.config/conky/skyrim/…`). `dirs_named(name)` gives the folders called
+/// `name` inside the widget, at any depth. A folder that holds `<rest>` is
+/// the answer; failing that (with `written`), one whose folder of `<rest>`
+/// exists (a file the widget writes itself, such as a cache).
+pub fn conky_own_folder(
+    parts: &[&str],
+    written: bool,
+    exists: &dyn Fn(&str) -> bool,
+    is_dir: &dyn Fn(&str) -> bool,
+    dirs_named: &dyn Fn(&str) -> Vec<String>,
+) -> ConkyOwnFolder {
+    let Some((name, rest)) = parts.split_first() else {
+        return ConkyOwnFolder::Missing;
+    };
+    let dirs = dirs_named(name);
+    let full = |d: &str| {
+        if rest.is_empty() {
+            d.to_string()
+        } else {
+            format!("{d}/{}", rest.join("/"))
+        }
+    };
+    let pick = |found: Vec<&String>| match found.len() {
+        0 => ConkyOwnFolder::Missing,
+        1 => ConkyOwnFolder::One(full(found[0])),
+        _ => ConkyOwnFolder::Many(found.into_iter().cloned().collect()),
+    };
+    let found: Vec<&String> = dirs.iter().filter(|d| exists(&full(d))).collect();
+    if !found.is_empty() || !written || rest.is_empty() {
+        return pick(found);
+    }
+    pick(
+        dirs.iter()
+            .filter(|d| {
+                let parent = rest[..rest.len() - 1].join("/");
+                parent.is_empty() || is_dir(&format!("{d}/{parent}"))
+            })
+            .collect(),
+    )
+}
+
+/// The folders of widget folder `widget` (absolute, links not followed, at
+/// most 8 levels and 4000 entries), for [`conky_own_folder`].
+pub fn conky_widget_dirs(widget: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![(widget.trim_end_matches('/').to_string(), 0usize)];
+    let mut seen = 0;
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            seen += 1;
+            if seen > 4000 {
+                return out;
+            }
+            if e.file_type().is_ok_and(|t| t.is_dir()) && depth < 8 {
+                let path = e.path().to_string_lossy().into_owned();
+                out.push(path.clone());
+                stack.push((path, depth + 1));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Of `dirs`, those called `name`.
+pub fn conky_dirs_named(dirs: &[String], name: &str) -> Vec<String> {
+    dirs.iter()
+        .filter(|d| d.rsplit('/').next() == Some(name))
+        .cloned()
+        .collect()
+}
+
 /// Repair the paths of one text. `home` is the home folder, `widget` the
 /// widget folder (absolute, without a trailing `/`), `exists`/`is_dir` are
 /// disk observations. `None` means nothing to change.
@@ -1519,7 +1674,23 @@ pub fn conky_repair_text(
     widget: &str,
     exists: &dyn Fn(&str) -> bool,
     is_dir: &dyn Fn(&str) -> bool,
+    dirs_named: &dyn Fn(&str) -> Vec<String>,
 ) -> Option<String> {
+    conky_repair_text_places(text, home, widget, exists, is_dir, dirs_named).map(|(t, _)| t)
+}
+
+/// [`conky_repair_text`] with the places it changed: `(as written, as now)`,
+/// one entry per place.
+pub fn conky_repair_text_places(
+    text: &str,
+    home: &str,
+    widget: &str,
+    exists: &dyn Fn(&str) -> bool,
+    is_dir: &dyn Fn(&str) -> bool,
+    dirs_named: &dyn Fn(&str) -> Vec<String>,
+) -> Option<(String, Vec<(String, String)>)> {
+    let mut places: Vec<(String, String)> = Vec::new();
+    let lua_home = conky_lua_home_vars(text);
     let mut out = String::with_capacity(text.len());
     let mut changed = false;
     let mut last = 0;
@@ -1533,7 +1704,9 @@ pub fn conky_repair_text(
             .chars()
             .next_back()
             .is_none_or(|c| !(c.is_alphanumeric() || "_./~$-".contains(c)));
-        let found = prev_ok.then(|| conky_home_prefix(text, i)).flatten();
+        let found = prev_ok
+            .then(|| conky_home_prefix(text, i, &lua_home))
+            .flatten();
         let Some((plen, author_home)) = found else {
             i += text[i..].chars().next().map_or(1, char::len_utf8);
             continue;
@@ -1546,10 +1719,13 @@ pub fn conky_repair_text(
         let tail_all = &after[root.len()..];
         // In quotes a path runs up to the closing quote (spaces in it are part
         // of the name); without quotes up to the first separator.
+        // A Lua prefix (`HOME .. '/`) holds its own quote: the path ends at
+        // the first separator, as without quotes.
+        let lua = conky_lua_home_prefix(&text[i..], &lua_home).is_some();
         let quote = text[..i]
             .chars()
             .next_back()
-            .filter(|c| *c == '"' || *c == '\'');
+            .filter(|c| !lua && (*c == '"' || *c == '\''));
         let tail_len = match quote {
             Some(q) => tail_all.find(|c: char| c == q || c == '\n'),
             None => tail_all.find(conky_path_end),
@@ -1561,14 +1737,28 @@ pub fn conky_repair_text(
         let original = format!("{original_home}/{root}{tail}");
         let parts: Vec<&str> = tail.split('/').filter(|p| !p.is_empty()).collect();
         let inside = |p: &str| p == widget || p.starts_with(&format!("{widget}/"));
+        let in_widget = |abs: String| abs.strip_prefix(&format!("{widget}/")).map(str::to_string);
+        let own = |written: bool| conky_own_folder(&parts, written, exists, is_dir, dirs_named);
         let pick = (!parts.is_empty() && !exists(&original) && !inside(&original))
             .then(|| {
-                // First a tail that exists in full, starting from the longest.
+                // First the named folder anywhere in the widget, holding the
+                // whole tail (`~/.config/conky/skyrim/x` → `<widget>/…/skyrim/x`);
+                // several such folders: no guessing, the path stays.
+                match own(false) {
+                    ConkyOwnFolder::One(abs) => return in_widget(abs),
+                    ConkyOwnFolder::Many(_) => return None,
+                    ConkyOwnFolder::Missing => {}
+                }
+                // Then a tail that exists in full, starting from the longest.
                 (0..parts.len())
                     .map(|k| parts[k..].join("/"))
                     .find(|s| exists(&format!("{widget}/{s}")))
                     // Then a file the widget writes itself (weather, cache):
                     // it does not exist yet, but its folder does.
+                    .or_else(|| match own(true) {
+                        ConkyOwnFolder::One(abs) => in_widget(abs),
+                        _ => None,
+                    })
                     .or_else(|| {
                         (0..parts.len().saturating_sub(1))
                             .find(|&k| {
@@ -1591,13 +1781,17 @@ pub fn conky_repair_text(
                 _ => target.clone(),
             };
             let breaks = |s: &str| s.contains(|c: char| c.is_whitespace() || "'\"".contains(c));
+            // Only the path is judged: a Lua prefix (`HOME .. '/`) has its
+            // own spaces and quote.
+            let path = written.strip_prefix(head).unwrap_or(&written);
             let fits = match quote {
-                Some(q) => !written.contains(q),
-                None => !breaks(&written),
+                Some(q) => !path.contains(q),
+                None => !breaks(path),
             };
             if fits {
                 out.push_str(&text[last..i]);
                 out.push_str(&written);
+                places.push((text[i..end].to_string(), written.clone()));
                 last = end;
                 changed = true;
             }
@@ -1608,7 +1802,7 @@ pub fn conky_repair_text(
         return None;
     }
     out.push_str(&text[last..]);
-    Some(out)
+    Some((out, places))
 }
 
 /// Repair the paths in all text files of widget folder `widget` (see
@@ -1625,6 +1819,9 @@ pub fn conky_repair_paths(home: &str, widget: &str) -> Vec<String> {
     let mut changed = Vec::new();
     let mut stack = vec![(widget.trim_end_matches('/').to_string(), 0usize)];
     let widget = widget.trim_end_matches('/');
+    let dirs = conky_widget_dirs(widget);
+    let dirs_named = |n: &str| conky_dirs_named(&dirs, n);
+    let mut repairs: Vec<(String, String, String)> = Vec::new();
     let mut seen = 0;
     while let Some((dir, depth)) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -1647,7 +1844,10 @@ pub fn conky_repair_paths(home: &str, widget: &str) -> Vec<String> {
             // The author's installer (`install.sh`) describes WHERE to put the
             // theme; rewritten, it would copy the widget into itself.
             let name = e.file_name().to_string_lossy().to_lowercase();
-            if name.starts_with("install") || name.starts_with("uninstall") {
+            if name.starts_with("install")
+                || name.starts_with("uninstall")
+                || e.file_name() == CONKY_REPAIRS_MARK
+            {
                 continue;
             }
             let Ok(bytes) = std::fs::read(&path) else {
@@ -1659,7 +1859,12 @@ pub fn conky_repair_paths(home: &str, widget: &str) -> Vec<String> {
             let Ok(text) = String::from_utf8(bytes) else {
                 continue;
             };
-            let paths = conky_repair_text(&text, home, widget, &exists, &is_dir);
+            let repaired =
+                conky_repair_text_places(&text, home, widget, &exists, &is_dir, &dirs_named);
+            let (paths, places) = match repaired {
+                Some((t, p)) => (Some(t), p),
+                None => (None, Vec::new()),
+            };
             // A Lua script for the old conky: X11 drawing as a separate module.
             let lua = name
                 .ends_with(".lua")
@@ -1667,12 +1872,93 @@ pub fn conky_repair_paths(home: &str, widget: &str) -> Vec<String> {
                 .flatten();
             if let Some(fixed) = lua.or(paths) {
                 if std::fs::write(&path, fixed).is_ok() {
+                    let rel = path
+                        .strip_prefix(&format!("{widget}/"))
+                        .unwrap_or(&path)
+                        .to_string();
+                    for (from, to) in places {
+                        repairs.push((rel.clone(), from, to));
+                    }
                     changed.push(path);
                 }
             }
         }
     }
+    conky_note_repairs(widget, &repairs);
     changed
+}
+
+/// The file in a widget folder where Rexon lists the paths it repaired in
+/// the widget's files: one line per place, `file<TAB>as written<TAB>as now`.
+/// It keeps the warning ([`conky_repairs_note`]) after the first start, when
+/// the files no longer show what was wrong. The repair skips it.
+pub const CONKY_REPAIRS_MARK: &str = ".rexon-path-repairs";
+
+/// Log the places repaired in widget folder `widget` and add them to its
+/// [`CONKY_REPAIRS_MARK`].
+fn conky_note_repairs(widget: &str, repairs: &[(String, String, String)]) {
+    if repairs.is_empty() {
+        return;
+    }
+    let list: Vec<String> = repairs
+        .iter()
+        .map(|(f, from, to)| format!("{f}: {from} -> {to}"))
+        .collect();
+    crate::log_info!(
+        "conky",
+        "widget {widget}: repaired {} path(s) pointing outside its folder: {}",
+        repairs.len(),
+        list.join("; ")
+    );
+    let mark = format!("{widget}/{CONKY_REPAIRS_MARK}");
+    let mut text = std::fs::read_to_string(&mark).unwrap_or_default();
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    for (f, from, to) in repairs {
+        let clean = |s: &str| s.replace(['\t', '\n'], " ");
+        text.push_str(&format!("{}\t{}\t{}\n", clean(f), clean(from), clean(to)));
+    }
+    if std::fs::write(&mark, text).is_err() {
+        crate::log_warn!("conky", "repair list not written: {mark}");
+    }
+}
+
+/// How many places Rexon has repaired in widget folder `widget` so far
+/// ([`CONKY_REPAIRS_MARK`]).
+pub fn conky_repaired_places(io: &dyn LookIo, widget: &str) -> usize {
+    io.read(&format!(
+        "{}/{CONKY_REPAIRS_MARK}",
+        widget.trim_end_matches('/')
+    ))
+    .map_or(0, |t| t.lines().filter(|l| !l.trim().is_empty()).count())
+}
+
+/// The warning about repaired paths: the widget works, but its author wrote
+/// paths to another folder and should hear about it. `None` — nothing was
+/// repaired.
+pub fn conky_repairs_note(places: usize) -> Option<String> {
+    (places > 0).then(|| {
+        crate::i18n::ntr(
+            "⚠️ The widget looked for its files in another folder; Rexon fixed the paths \
+             (%n place). Worth telling the widget's author.",
+            "⚠️ The widget looked for its files in another folder; Rexon fixed the paths \
+             (%n places). Worth telling the widget's author.",
+            places as u64,
+        )
+    })
+}
+
+/// [`conky_repairs_note`] of widget `id` (the Conky root's folder; a widget
+/// found elsewhere on disk is never repaired).
+pub fn conky_repairs_note_of(io: &dyn LookIo, ctx: &Ctx, id: &str) -> Option<String> {
+    if crate::conky_scan::is_found_name(id) {
+        return None;
+    }
+    conky_repairs_note(conky_repaired_places(
+        io,
+        &format!("{}/{id}", conky_root(ctx)),
+    ))
 }
 
 /// conky's working directory for settings file `conf`: its folder. Widgets
@@ -1944,13 +2230,38 @@ pub fn conky_install_package(have_conky: bool, package: Option<&str>) -> Option<
 /// PATH. `Err` is the reason for the person (the widget does not start
 /// after it).
 pub fn install_conky_live() -> Result<(), String> {
+    install_conky_live_with(&mut |message: &str| crate::log_info!("install", "{message}"))
+}
+
+/// [`install_conky_live`] that tells the person through `notify` when another
+/// program holds the package database and Rexon waits for it (the window
+/// passes its progress line here).
+pub fn install_conky_live_with(notify: &mut dyn FnMut(&str)) -> Result<(), String> {
+    // Conky may have appeared while this start waited (a neighbouring start
+    // installed it, the person did it in a terminal): nothing to install.
+    if have_conky() {
+        return Ok(());
+    }
     let Some(package) = live_conky_package() else {
         return Err(tr("Rexon can't install programs on this system by itself."));
     };
-    crate::appearance_installer::live_install_repo_packages(
+    let result = crate::appearance_installer::live_install_repo_packages_with(
         &[package.to_string()],
         crate::privilege::op::PkgSource::Conky,
-    )?;
+        notify,
+    );
+    if let Err(why) = &result {
+        crate::log_info!(
+            "conky",
+            "conky install failed ({why}); the program is {} now",
+            if have_conky() {
+                "there — starting the widget"
+            } else {
+                "still missing"
+            }
+        );
+    }
+    conky_install_settled(result, have_conky())?;
     if !have_conky() {
         return Err(trf(
             "the %1 package was installed, but the conky program didn't appear",
@@ -1958,6 +2269,19 @@ pub fn install_conky_live() -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// The outcome of a Conky installation judged by the goal, not by the package
+/// manager: the program is there now (`present`) — done, whatever the
+/// installation said. LMDE check 08.12.2026: two «▶️ Start» presses waited 300 s
+/// for the package lock, conky was installed meanwhile, and both came back
+/// with «Couldn't install Conky» AFTER the widget had started — the stale
+/// error stayed over the running widget and followed into other sections.
+pub fn conky_install_settled(result: Result<(), String>, present: bool) -> Result<(), String> {
+    match result {
+        Err(_) if present => Ok(()),
+        other => other,
+    }
 }
 
 /// Whether the `conky` program is in the process's PATH.
@@ -1989,11 +2313,16 @@ pub fn conky_install_failed(why: &str) -> String {
 
 /// The Conky program package for a package family
 /// (`system::PkgFamily::as_str`). `None` means Rexon does not install it
-/// here. The names were checked against the repositories: Arch (extra),
-/// Debian/Ubuntu, Fedora and openSUSE all use `conky`.
+/// here. Arch (extra), Fedora and openSUSE call it `conky`. On Debian and
+/// Ubuntu `conky` is only the source package name, and the binary name is a
+/// virtual package provided by three builds (`conky-std`, `conky-cli`,
+/// `conky-all`), so `apt-get install conky` stops with "no installation
+/// candidate". `conky-all` is the build with the Lua and Cairo bindings the
+/// widgets draw with (Debian 13, Ubuntu 24.04, Linux Mint 22).
 pub fn conky_package(family: &str) -> Option<&'static str> {
     match family {
-        "arch" | "debian" | "fedora" | "suse" => Some("conky"),
+        "debian" => Some("conky-all"),
+        "arch" | "fedora" | "suse" => Some("conky"),
         _ => None,
     }
 }
@@ -2025,7 +2354,7 @@ fn conky_stop(io: &dyn LookIo, ctx: &Ctx, id: &str) -> (bool, String) {
     if pids.is_empty() {
         return (true, trf("⏹️ Stopped: %1", &[&title]));
     }
-    let (ok, out) = crate::conky_theme::kill_targets(io, &pids);
+    let (ok, out) = crate::conky_theme::kill_and_wait(io, &pids);
     if !ok {
         return (
             false,
@@ -2072,6 +2401,24 @@ pub fn conky_autostart_path(ctx: &Ctx, id: &str) -> String {
 /// The autostart entry of widget `id` for file `conf` with settings `opts`
 /// (the compositor lines are set right here, [`crate::conky_autostart::build`]).
 fn conky_autostart_built(
+    io: &dyn LookIo,
+    ctx: &Ctx,
+    id: &str,
+    conf: &str,
+    opts: &crate::conky_autostart::Options,
+) -> crate::conky_autostart::Built {
+    let mut built = conky_autostart_built_plain(io, ctx, id, conf, opts);
+    // Programs of another desktop at login: the stand-ins first in `PATH`.
+    // A theme whose script stops every conky: the guard first in `PATH` too.
+    // In the launch script, so the record and the compositor line both get it.
+    let dirs = crate::conky_foreign::launch_dirs(io, ctx, id);
+    if !dirs.is_empty() {
+        built.script = crate::conky_autostart::with_path_dirs(&built.script, &dirs.join(":"));
+    }
+    built
+}
+
+fn conky_autostart_built_plain(
     io: &dyn LookIo,
     ctx: &Ctx,
     id: &str,
@@ -2129,26 +2476,39 @@ pub fn conky_autostart(io: &dyn LookIo, ctx: &Ctx, id: &str) -> bool {
     let Some(text) = io.read(&path) else {
         return false;
     };
+    // The launch logic is in the launch script (`ext_manager::ConkyEntry`);
+    // a record of the inline kind (`Exec=sh -c "…"`, before 09.12.2026) has
+    // it in `Exec=` itself.
+    let env = crate::conky_autostart::session_env(ctx);
+    let key = crate::conky_scan::autostart_key(id);
+    let script_file = crate::conky_autostart::script_path(&env, &key);
+    let launch = io.read(&script_file);
+    let inline = text.contains("\nExec=sh -c ") || text.contains("\nExec=env ");
+    let logic = format!("{text}{}", launch.as_deref().unwrap_or(""));
     // An entry without the switch to XWayland (before 15.11.2026) or without
     // the launch file through it (a window above the windows) is of the old
     // kind too.
     let script = crate::conky_theme::start_script(io, ctx, id).is_some();
-    let old_session = !text.contains(crate::conky_overlay::XWAYLAND_SESSION_TYPE)
-        || (!script && !text.contains(crate::conky_overlay::XWAYLAND_LAUNCH_VAR));
+    let old_session = !logic.contains(crate::conky_overlay::XWAYLAND_SESSION_TYPE)
+        || (!script && !logic.contains(crate::conky_overlay::XWAYLAND_LAUNCH_VAR));
     // The theme gained (or lost) its own `start.sh`: the entry goes under a
     // different launch path.
-    let wrong_path = script != text.contains(crate::conky_theme::MARKER_ENV);
+    let wrong_path = script != logic.contains(crate::conky_theme::MARKER_ENV);
+    // The record runs a launch script that is gone, or hides itself from
+    // compositors with names the specification does not register.
+    let no_script = !inline && launch.is_none();
     if text.contains("\nExec=conky -c ")
         || !text.contains("\nX-KDE-autostart-after=")
+        || inline
+        || no_script
+        || text.contains("\nNotShowIn=")
         || old_session
         || wrong_path
     {
         if let Some(conf) = conky_autostart_conf(io, ctx, id, Some(&text)) {
             let opts = crate::conky_autostart::options_of(&text);
-            io.write(
-                &path,
-                &conky_autostart_built(io, ctx, id, &conf, &opts).desktop,
-            );
+            let built = conky_autostart_built(io, ctx, id, &conf, &opts);
+            crate::conky_autostart::write(io, &path, &built);
         }
     }
     true
@@ -2167,8 +2527,11 @@ pub(crate) fn conky_autostart_conf(
     entry: Option<&str>,
 ) -> Option<String> {
     let named = entry.and_then(|text| {
-        let exec = text.lines().find_map(|l| l.strip_prefix("Exec="))?;
-        let argv = crate::compositor_autostart::exec_argv(exec)?;
+        let script = io.read(&crate::conky_autostart::script_path(
+            &crate::conky_autostart::session_env(ctx),
+            &crate::conky_scan::autostart_key(id),
+        ));
+        let argv = crate::conky_autostart::widget_args(text, script.as_deref());
         let confs = crate::conky_scan::widget_confs(io, ctx, id, conky_conf(io, ctx, id));
         argv.into_iter()
             .map(|a| crate::conky_overlay::original_of_launch(&a).unwrap_or(a))
@@ -2225,15 +2588,8 @@ pub fn set_conky_autostart_options(
     };
     // At login the widget will start without Rexon, so the paths are repaired in advance.
     conky_prepare(ctx, id);
-    let mut built = conky_autostart_built(io, ctx, id, &conf, opts);
-    // Programs of another desktop at login: the stand-ins first in `PATH`.
-    // A theme whose script stops every conky: the guard first in `PATH` too.
-    let dirs = crate::conky_foreign::launch_dirs(io, ctx, id);
-    if !dirs.is_empty() {
-        built.desktop =
-            crate::conky_foreign::autostart_with_path(&built.desktop, ctx, &dirs.join(":"));
-    }
-    if !io.write(&path, &built.desktop) {
+    let built = conky_autostart_built(io, ctx, id, &conf, opts);
+    if !crate::conky_autostart::write(io, &path, &built) {
         return (false, trf("Couldn't change autostart of “%1”", &[&id]));
     }
     let title = crate::conky_scan::widget_title(id);
@@ -2318,6 +2674,16 @@ fn system_mode_argv(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A stale "couldn't install" (the package lock waited 300 s) after conky
+    /// appeared is a success: the widget starts instead of an error over it.
+    #[test]
+    fn conky_install_is_judged_by_the_program() {
+        let failed = || Err::<(), String>("the package manager stayed busy for 300 s".to_string());
+        assert_eq!(conky_install_settled(failed(), true), Ok(()));
+        assert_eq!(conky_install_settled(failed(), false), failed());
+        assert_eq!(conky_install_settled(Ok(()), true), Ok(()));
+    }
 
     #[test]
     fn modes_follow_the_matrix() {
@@ -2506,21 +2872,39 @@ mod tests {
     #[test]
     fn conky_autostart_entry_runs_in_widget_folder() {
         let conf = "/h/.config/conky/It's \"my\" $w/conky.conf";
-        let entry = crate::ext_manager::conky_desktop_entry("w", conf);
+        let script_file = "/h/.local/share/autostart-helpers/rexon-conky-w.sh";
+        let entry = crate::ext_manager::conky_desktop_entry("w", conf, script_file);
         let value = |key: &str| {
             entry
+                .desktop
                 .lines()
                 .find_map(|l| l.strip_prefix(key))
-                .unwrap_or_else(|| panic!("нет {key} в\n{entry}"))
+                .unwrap_or_else(|| panic!("нет {key} в\n{}", entry.desktop))
                 .to_string()
         };
         let argv = crate::compositor_autostart::exec_argv(&value("Exec="))
             .expect("строка Exec разбирается");
+        // The path has `$` and `"`: it goes into the launch script, not `Exec=`.
+        assert_eq!(argv, ["sh", script_file]);
+        assert!(!value("Exec=").contains('$'), "{}", value("Exec="));
+        assert_eq!(
+            crate::conky_autostart::widget_args(&entry.desktop, Some(&entry.script)),
+            [conf]
+        );
         let script = format!(
             "{}{CONKY_AUTOSTART_SCRIPT}",
             crate::conky_overlay::xwayland_shell(false, None)
         );
-        assert_eq!(argv, ["sh", "-c", script.as_str(), conf]);
+        assert!(
+            entry.script.ends_with(&format!(
+                "exec sh -c {} {}\n",
+                crate::compositor_autostart::shell_quote(&script),
+                crate::compositor_autostart::shell_quote(conf)
+            )),
+            "{}",
+            entry.script
+        );
+        assert_eq!(entry.script_path, script_file);
         assert_eq!(value("Path="), "/h/.config/conky/It's \"my\" $w");
     }
 
@@ -2551,8 +2935,16 @@ mod tests {
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
         let conf = widget.join("conky.conf").to_string_lossy().into_owned();
         std::fs::write(&conf, "conky.text = [[x]]\n").unwrap();
-        let entry = crate::ext_manager::conky_desktop_entry("w", &conf);
-        let exec = entry.lines().find_map(|l| l.strip_prefix("Exec=")).unwrap();
+        let script_file = tmp.join("helpers/rexon-conky-w.sh");
+        let entry =
+            crate::ext_manager::conky_desktop_entry("w", &conf, &script_file.to_string_lossy());
+        std::fs::create_dir_all(script_file.parent().unwrap()).unwrap();
+        std::fs::write(&script_file, &entry.script).unwrap();
+        let exec = entry
+            .desktop
+            .lines()
+            .find_map(|l| l.strip_prefix("Exec="))
+            .unwrap();
         let argv = crate::compositor_autostart::exec_argv(exec).unwrap();
         let path = format!("{}:/usr/bin:/bin", bin.display());
         let st = std::process::Command::new(&argv[0])
@@ -2573,8 +2965,9 @@ mod tests {
     #[test]
     fn old_conky_autostart_entry_is_upgraded() {
         use std::cell::RefCell;
+        use std::collections::BTreeMap;
         struct Fake {
-            entry: RefCell<String>,
+            files: RefCell<BTreeMap<String, String>>,
             writes: RefCell<usize>,
         }
         impl LookIo for Fake {
@@ -2585,12 +2978,11 @@ mod tests {
                 true
             }
             fn read(&self, p: &str) -> Option<String> {
-                (p == "/h/.config/autostart/rexon-conky-w.desktop")
-                    .then(|| self.entry.borrow().clone())
+                self.files.borrow().get(p).cloned()
             }
-            fn write(&self, _p: &str, t: &str) -> bool {
+            fn write(&self, p: &str, t: &str) -> bool {
                 *self.writes.borrow_mut() += 1;
-                *self.entry.borrow_mut() = t.to_string();
+                self.files.borrow_mut().insert(p.to_string(), t.to_string());
                 true
             }
             fn list_dir(&self, p: &str) -> Vec<String> {
@@ -2607,18 +2999,27 @@ mod tests {
             wayland: false,
             de: String::new(),
         };
+        let record = "/h/.config/autostart/rexon-conky-w.desktop";
+        let script_file = "/h/.local/share/autostart-helpers/rexon-conky-w.sh";
         let old = "[Desktop Entry]\nType=Application\nName=Conky — w\nExec=conky -c '/h/.config/conky/w/conky.conf'\n";
         let io = Fake {
-            entry: RefCell::new(old.into()),
+            files: RefCell::new(BTreeMap::from([(record.to_string(), old.to_string())])),
             writes: RefCell::new(0),
         };
         assert!(conky_autostart(&io, &ctx, "w"));
-        assert_eq!(
-            *io.entry.borrow(),
-            crate::ext_manager::conky_desktop_entry("w", "/h/.config/conky/w/conky.conf")
+        let want = crate::ext_manager::conky_desktop_entry(
+            "w",
+            "/h/.config/conky/w/conky.conf",
+            script_file,
         );
+        assert_eq!(io.read(record), Some(want.desktop));
+        assert_eq!(io.read(script_file), Some(want.script));
         assert!(conky_autostart(&io, &ctx, "w"));
-        assert_eq!(*io.writes.borrow(), 1, "нынешняя запись не переписывается");
+        assert_eq!(*io.writes.borrow(), 2, "нынешняя запись не переписывается");
+        // The launch script is gone: the record is written again, with it.
+        io.files.borrow_mut().remove(script_file);
+        assert!(conky_autostart(&io, &ctx, "w"));
+        assert!(io.read(script_file).is_some());
     }
 
     /// Paths for installation into `~/.conky/<Name>/`: lines from real
@@ -2642,7 +3043,8 @@ mod tests {
         ];
         let exists = |p: &str| files.contains(&p) || dirs.contains(&p);
         let is_dir = |p: &str| dirs.contains(&p);
-        let fix = |t: &str| conky_repair_text(t, home, w, &exists, &is_dir);
+        let none = |_: &str| Vec::new();
+        let fix = |t: &str| conky_repair_text(t, home, w, &exists, &is_dir, &none);
 
         // An archive wrapper: the whole tail exists in the widget folder.
         assert_eq!(
@@ -2693,7 +3095,9 @@ mod tests {
         let exists = |p: &str| p == "/h/.config/conky/Rock and Roll/bg.png";
         let no = |_: &str| false;
         assert_eq!(
-            conky_repair_text("${image ~/.conky/bg.png}", "/h", w, &exists, &no),
+            conky_repair_text("${image ~/.conky/bg.png}", "/h", w, &exists, &no, &|_| {
+                Vec::new()
+            }),
             None
         );
         assert_eq!(
@@ -2702,11 +3106,252 @@ mod tests {
                 "/h",
                 w,
                 &exists,
-                &no
+                &no,
+                &|_| Vec::new()
             )
             .as_deref(),
             Some("${image \"~/.config/conky/Rock and Roll/bg.png\"}")
         );
+    }
+
+    /// Lua joins the home folder to a string: `os.getenv('HOME') .. '/…'`
+    /// and a variable that holds it; the path is found and repaired in the
+    /// folder of the same name anywhere in the widget, the author's form kept.
+    #[test]
+    fn conky_path_repair_lua_home_and_nested_own_folder() {
+        let w = "/h/.config/conky/Pkg-main";
+        let dirs = [
+            "/h/.config/conky/Pkg-main/theme",
+            "/h/.config/conky/Pkg-main/theme/skyrim",
+            "/h/.config/conky/Pkg-main/theme/skyrim/lua",
+        ];
+        let files = ["/h/.config/conky/Pkg-main/theme/skyrim/lua/a.lua"];
+        let exists = |p: &str| files.contains(&p) || dirs.contains(&p);
+        let is_dir = |p: &str| dirs.contains(&p);
+        let named = |n: &str| {
+            dirs.iter()
+                .filter(|d| d.rsplit('/').next() == Some(n))
+                .map(|d| d.to_string())
+                .collect::<Vec<_>>()
+        };
+        let fix = |t: &str| conky_repair_text(t, "/h", w, &exists, &is_dir, &named);
+        assert_eq!(
+            fix("lua_load = os.getenv('HOME') .. '/.config/conky/skyrim/lua/a.lua',").as_deref(),
+            Some(
+                "lua_load = os.getenv('HOME') .. '/.config/conky/Pkg-main/theme/skyrim/lua/a.lua',"
+            )
+        );
+        assert_eq!(
+            fix("x = os.getenv(\"HOME\")..\"/.config/conky/skyrim/lua/\"").as_deref(),
+            Some("x = os.getenv(\"HOME\")..\"/.config/conky/Pkg-main/theme/skyrim/lua/\"")
+        );
+        let lua =
+            "local H = os.getenv('HOME') or ''\nlocal d = H .. '/.config/conky/skyrim/lua/'\n\
+                   e = '${execi 2 bash ' .. H .. '/.config/conky/skyrim/lua/a.lua}'\n";
+        assert_eq!(
+            fix(lua).as_deref(),
+            Some(
+                "local H = os.getenv('HOME') or ''\nlocal d = H .. '/.config/conky/Pkg-main/theme/skyrim/lua/'\n\
+                 e = '${execi 2 bash ' .. H .. '/.config/conky/Pkg-main/theme/skyrim/lua/a.lua}'\n"
+            )
+        );
+        // A variable that does not hold the home folder is not a home path.
+        assert_eq!(fix("local d = ROOT .. '/.config/conky/skyrim/lua/'"), None);
+        // `~/` and a file the widget writes itself (its folder exists).
+        assert_eq!(
+            fix("cat ~/.config/conky/skyrim/lua/cache.txt").as_deref(),
+            Some("cat ~/.config/conky/Pkg-main/theme/skyrim/lua/cache.txt")
+        );
+        // Repeating changes nothing.
+        let once =
+            fix("lua_load = os.getenv('HOME') .. '/.config/conky/skyrim/lua/a.lua'").unwrap();
+        assert_eq!(fix(&once), None);
+    }
+
+    /// Two folders with the name the files refer to, both with the file: no
+    /// guessing; the health check says why the file is missing.
+    #[test]
+    fn conky_own_folder_ambiguous_is_left_alone() {
+        let tmp = std::env::temp_dir().join(format!("rexon-conky-own-many-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let home = tmp.to_string_lossy().into_owned();
+        let w = tmp.join(".config/conky/Twins");
+        for sub in ["a/skyrim/scripts", "b/skyrim/scripts"] {
+            std::fs::create_dir_all(w.join(sub)).unwrap();
+            std::fs::write(w.join(sub).join("gpu.sh"), "#!/bin/sh\necho 1\n").unwrap();
+        }
+        let conf = "conky.config = { update_interval = 2 }\n\
+                    conky.text = [[${execi 2 bash ~/.config/conky/skyrim/scripts/gpu.sh}]]\n";
+        std::fs::write(w.join("conky.conf"), conf).unwrap();
+        let changed = conky_repair_paths(&home, &w.to_string_lossy());
+        let after = std::fs::read_to_string(w.join("conky.conf")).unwrap();
+        let ctx = Ctx {
+            home: home.clone(),
+            xdg_config_home: None,
+            wayland: false,
+            de: String::new(),
+        };
+        let h = crate::conky_safety::health(&crate::animations::SystemIo, &ctx, "Twins", "arch");
+        let _ = std::fs::remove_dir_all(&tmp);
+        assert!(changed.is_empty(), "{changed:?}");
+        assert_eq!(after, conf);
+        assert_eq!(
+            h.ambiguous,
+            vec![(
+                "skyrim".to_string(),
+                vec!["a/skyrim".to_string(), "b/skyrim".to_string()]
+            )],
+            "{h:?}"
+        );
+        let note = crate::conky_safety::files_note(&h).unwrap();
+        assert!(
+            note.contains("“skyrim”") && note.contains("a/skyrim, b/skyrim"),
+            "{note}"
+        );
+    }
+
+    /// The two store widgets of 06.12.2026 (bobbycomet, copies of their
+    /// texts): installed from the archive as is, the theme lies one folder
+    /// down, while its files name `~/.config/conky/<theme folder>/`. After the
+    /// repair every file the widget names is found.
+    #[test]
+    fn conky_store_widgets_with_their_own_folder_written_in() {
+        let tmp = std::env::temp_dir().join(format!("rexon-conky-own-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let home = tmp.to_string_lossy().into_owned();
+        let put = |rel: &str, text: &str| {
+            let p = tmp.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        // Skyrim parchment: `~/.config/conky/skyrim/…`, lies in
+        // `Skyrim-conky-parchment--main/skyrim/…`.
+        let sk = ".config/conky/Skyrim-conky-parchment--main/skyrim";
+        put(
+            &format!("{sk}/conky.conf"),
+            "conky.config = {\n  lua_load = os.getenv('HOME') .. '/.config/conky/skyrim/lua/skyrim_anim.lua',\n  lua_draw_hook_pre = 'main',\n}\nconky.text = [[]]\n",
+        );
+        put(
+            &format!("{sk}/lua/skyrim_anim.lua"),
+            "local HOME = os.getenv('HOME')\n\
+             local ASSET_DIR = HOME .. '/.config/conky/skyrim/images/'\n\
+             \x20 local path = HOME .. '/.config/conky/skyrim/lua/locale/' .. LANG_CODE .. '.lua'\n\
+             \x20 { name = 'magicka',     label = T('Magicka (GPU)'), expr = '${execi 2 bash ' .. HOME .. '/.config/conky/skyrim/scripts/skyrim_gpu.sh}', color = { 0.20, 0.38, 0.62 } },\n\
+             \x20 local date_text = localize_date(conky_parse('${execi 60 bash ' .. HOME .. '/.config/conky/skyrim/scripts/skyrim_date.sh}'))\n\
+             function conky_main() end\n",
+        );
+        put(&format!("{sk}/lua/locale/ru.lua"), "return {}\n");
+        put(&format!("{sk}/images/skyrim-paper.png"), "png");
+        put(
+            &format!("{sk}/scripts/skyrim_gpu.sh"),
+            "#!/bin/bash\necho 1\n",
+        );
+        put(
+            &format!("{sk}/scripts/skyrim_date.sh"),
+            "#!/bin/bash\ndate\n",
+        );
+        // Dovahkiin Desktop Status: `~/.config/conky/Skyrim-conky-vanilla/…`,
+        // lies in `Dovahkiin-Desktop-Status-main/Skyrim-conky-vanilla/…`; the
+        // second theme of the package refers to the same folder.
+        let dv = ".config/conky/Dovahkiin-Desktop-Status-main";
+        for theme in ["Skyrim-Conky", "Skyrim-conky-vanilla"] {
+            put(
+                &format!("{dv}/{theme}/conky.conf"),
+                "conky.config = {\n  lua_load = os.getenv('HOME') .. '/.config/conky/Skyrim-conky-vanilla/lua/skyrim_anim.lua',\n}\nconky.text = [[]]\n",
+            );
+        }
+        put(
+            &format!("{dv}/Skyrim-conky-vanilla/lua/skyrim_anim.lua"),
+            "local HOME = os.getenv('HOME')\n\
+             local ASSET_DIR = HOME .. '/.config/conky/Skyrim-conky-vanilla/images/'\n\
+             local SCRIPTS_DIR = HOME .. '/.config/conky/Skyrim-conky-vanilla/scripts'\n\
+             \x20 local ok, all = pcall(dofile, HOME .. '/.config/conky/Skyrim-conky-vanilla/lua/skyrim_i18n.lua')\n\
+             \x20 { name = 'magicka',     label = T('Magicka (GPU)'), expr = '${execi 2 bash ' .. HOME .. '/.config/conky/Skyrim-conky-vanilla/scripts/skyrim_gpu.sh}', color = { 0.25, 0.5, 0.95 } },\n",
+        );
+        put(
+            &format!("{dv}/Skyrim-conky-vanilla/lua/skyrim_i18n.lua"),
+            "return {}\n",
+        );
+        put(&format!("{dv}/Skyrim-conky-vanilla/images/bg.png"), "png");
+        put(
+            &format!("{dv}/Skyrim-conky-vanilla/scripts/skyrim_gpu.sh"),
+            "#!/bin/bash\necho 1\n",
+        );
+        let ctx = Ctx {
+            home: home.clone(),
+            xdg_config_home: None,
+            wayland: false,
+            de: String::new(),
+        };
+        let io = crate::animations::SystemIo;
+        let health = |id: &str| crate::conky_safety::health(&io, &ctx, id, "arch").missing_files;
+        let ids = [
+            "Skyrim-conky-parchment--main",
+            "Dovahkiin-Desktop-Status-main",
+        ];
+        let before: Vec<Vec<String>> = ids.iter().map(|id| health(id)).collect();
+        for id in ids {
+            conky_repair_paths(&home, &format!("{home}/.config/conky/{id}"));
+        }
+        let after: Vec<Vec<String>> = ids.iter().map(|id| health(id)).collect();
+        let read = |rel: &str| std::fs::read_to_string(tmp.join(rel)).unwrap();
+        let sk_conf = read(&format!("{sk}/conky.conf"));
+        let sk_lua = read(&format!("{sk}/lua/skyrim_anim.lua"));
+        let dv_conf = read(&format!("{dv}/Skyrim-Conky/conky.conf"));
+        let dv_lua = read(&format!("{dv}/Skyrim-conky-vanilla/lua/skyrim_anim.lua"));
+        let again: Vec<String> = ids
+            .iter()
+            .flat_map(|id| conky_repair_paths(&home, &format!("{home}/.config/conky/{id}")))
+            .collect();
+        // Rexon remembers what it repaired: the warning stays after the files
+        // are fixed, and a repeated repair adds nothing.
+        let places: Vec<usize> = ids
+            .iter()
+            .map(|id| conky_repaired_places(&io, &format!("{home}/.config/conky/{id}")))
+            .collect();
+        let note = conky_repairs_note_of(&io, &ctx, ids[0]);
+        let mark = read(&format!(".config/conky/{}/{CONKY_REPAIRS_MARK}", ids[0]));
+        let _ = std::fs::remove_dir_all(&tmp);
+        assert!(before.iter().all(|m| !m.is_empty()), "{before:?}");
+        assert_eq!(after, vec![Vec::<String>::new(), Vec::new()]);
+        assert!(sk_conf.contains(
+            "os.getenv('HOME') .. '/.config/conky/Skyrim-conky-parchment--main/skyrim/lua/skyrim_anim.lua'"
+        ), "{sk_conf}");
+        for want in [
+            "HOME .. '/.config/conky/Skyrim-conky-parchment--main/skyrim/images/'",
+            "HOME .. '/.config/conky/Skyrim-conky-parchment--main/skyrim/lua/locale/' .. LANG_CODE",
+            "HOME .. '/.config/conky/Skyrim-conky-parchment--main/skyrim/scripts/skyrim_gpu.sh}'",
+            "HOME .. '/.config/conky/Skyrim-conky-parchment--main/skyrim/scripts/skyrim_date.sh}'",
+        ] {
+            assert!(sk_lua.contains(want), "{want}\n{sk_lua}");
+        }
+        assert!(dv_conf.contains(
+            "'/.config/conky/Dovahkiin-Desktop-Status-main/Skyrim-conky-vanilla/lua/skyrim_anim.lua'"
+        ), "{dv_conf}");
+        for want in [
+            "HOME .. '/.config/conky/Dovahkiin-Desktop-Status-main/Skyrim-conky-vanilla/images/'",
+            "HOME .. '/.config/conky/Dovahkiin-Desktop-Status-main/Skyrim-conky-vanilla/scripts'\n",
+            "HOME .. '/.config/conky/Dovahkiin-Desktop-Status-main/Skyrim-conky-vanilla/lua/skyrim_i18n.lua'",
+            "HOME .. '/.config/conky/Dovahkiin-Desktop-Status-main/Skyrim-conky-vanilla/scripts/skyrim_gpu.sh}'",
+        ] {
+            assert!(dv_lua.contains(want), "{want}\n{dv_lua}");
+        }
+        assert!(again.is_empty(), "{again:?}");
+        assert_eq!(places, vec![5, 6]);
+        assert!(
+            note.as_deref()
+                .is_some_and(|n| n.starts_with("⚠️") && n.contains("(5 places)")),
+            "{note:?}"
+        );
+        assert!(
+            mark.contains(
+                "skyrim/lua/skyrim_anim.lua\tHOME .. '/.config/conky/skyrim/images/\t\
+             HOME .. '/.config/conky/Skyrim-conky-parchment--main/skyrim/images/\n"
+            ),
+            "{mark}"
+        );
+        assert_eq!(conky_repairs_note(0), None);
+        assert!(conky_repairs_note(1).is_some_and(|n| n.contains("(1 place)")));
     }
 
     /// Repair on disk: only text files with such paths change, file

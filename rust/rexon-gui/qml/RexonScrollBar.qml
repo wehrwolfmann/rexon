@@ -27,6 +27,42 @@ ScrollBar {
         return Qt.rgba(Number(p[0]) / 255, Number(p[1]) / 255, Number(p[2]) / 255, alpha);
     }
 
+    // Its own place along the edge of a ScrollView. A scroll bar given to a
+    // ScrollView as `ScrollBar.vertical` takes the view as its parent, but
+    // nobody lays it out: the Basic style sets x, y and the length only on
+    // the bars it makes itself. Without these bindings every scroll bar of
+    // ours in a ScrollView sat as a 12 px blob in the top left corner of the
+    // view (the "Ō" over the first heading of "Panel Applets", the "▬" over
+    // the first row of "Panel Layout", 06.12.2026), and the right edge had
+    // none. In a Flickable or ListView Qt places the bar itself: the bindings
+    // stay off there (a Flickable has no `availableHeight`). Untyped: the
+    // parent is any Item, the members asked for are the ScrollView's.
+    readonly property var view: control.scrollView(control.parent)
+
+    function scrollView(item) {
+        return item && item.availableHeight !== undefined ? item : null;
+    }
+
+    Binding on x {
+        when: control.view !== null
+        value: !control.view ? 0
+               : control.vertical ? (control.view.mirrored ? 0 : control.view.width - control.implicitWidth)
+               : control.view.leftPadding
+    }
+    Binding on y {
+        when: control.view !== null
+        value: !control.view ? 0
+               : control.vertical ? control.view.topPadding : control.view.height - control.implicitHeight
+    }
+    Binding on height {
+        when: control.view !== null && control.vertical
+        value: control.view ? control.view.availableHeight : 0
+    }
+    Binding on width {
+        when: control.view !== null && control.horizontal
+        value: control.view ? control.view.availableWidth : 0
+    }
+
     minimumSize: 0.06
     padding: 2
     // Shown whenever the content does not fit, not only while it moves: the

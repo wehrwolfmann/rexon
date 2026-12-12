@@ -18,6 +18,8 @@ pub mod appearance_installer;
 pub mod appearance_page;
 /// The Rexon log: a rotated file + a copy to stderr, levels, `REXON_LOG`.
 pub mod applog;
+/// Pictures of an AUR wallpaper set from its source archive (on request).
+pub mod archive_pictures;
 pub mod audio_capture;
 pub mod aur;
 pub mod aur_install;
@@ -57,6 +59,8 @@ pub mod conky_safety;
 pub mod conky_scan;
 pub mod conky_sets;
 pub mod conky_theme;
+/// What each part of a Conky widget shows: labels by meaning ("Time and system").
+pub mod conky_topics;
 pub mod constants;
 /// Light and dark appearance on a schedule.
 pub mod day_night;
@@ -84,6 +88,8 @@ pub mod favorites;
 pub mod fs_watch;
 /// Game-mode guard (gamescope-session-plus): the display map before login, a refusal instead of a black screen.
 pub mod gamemode_guard;
+/// GitHub REST API answers kept between requests (ETag) and the shared request limit.
+pub mod github_api;
 /// "Save current appearance…" — a custom global theme from what is set right now.
 pub mod global_save;
 /// The GNOME extensions site (extensions.gnome.org): storefront, releases, compatibility.
@@ -129,7 +135,9 @@ pub mod notifications_slot;
 pub mod ocs;
 pub mod ocs_store;
 pub mod onboarding;
+pub mod packagekit;
 pub mod partial_install;
+pub mod pe_resources;
 pub mod pkg_recovery;
 pub mod plasma_login;
 pub mod plugin_journal;
@@ -162,6 +170,7 @@ pub mod screensaver_bridge;
 /// Each desktop keeps its own screen saver: foreign launchers hidden, the session checked.
 pub mod screensaver_guard;
 pub mod screenshots;
+pub mod secret_store;
 /// Where this Rexon lies (one rule from its own binary) and the AppImage runtime environment.
 pub mod self_locate;
 /// Guard before a Plasma session: logging in without AeroThemePlasma when it has drifted from Plasma.
@@ -201,6 +210,7 @@ pub mod translator_engine;
 pub mod translator_glossary;
 /// Translation models downloaded on request: embedded manifest, verified atomic download.
 pub mod translator_models;
+pub mod translator_terms;
 /// The Rexon icon in the system tray and autostart on login.
 pub mod tray;
 pub mod ui_base;
@@ -212,6 +222,7 @@ pub mod user_props;
 pub mod utils;
 pub mod visual_compare;
 pub mod wallhaven;
+pub mod wallhaven_comments;
 pub mod wallpaper;
 pub mod wallpaper_audio;
 pub mod wallpaper_backend;

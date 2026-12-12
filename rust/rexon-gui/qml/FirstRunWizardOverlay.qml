@@ -128,12 +128,14 @@ Item {
     }
 
     /// Focus on the selected mode: the first thing the user is asked about.
+    /// With the Tab reason: the frame shows from the start — a person with a
+    /// keyboard or a gamepad begins here and must see where the focus is.
     function settle() {
         const item = modes.itemAt(root.modeIndex(root.mode));
         if (item && item.enabled)
-            item.forceActiveFocus();
+            item.forceActiveFocus(Qt.TabFocusReason);
         else
-            installButton.forceActiveFocus();
+            installButton.forceActiveFocus(Qt.TabFocusReason);
     }
 
     /// Index of the mode in the core list; -1 means there is no such mode.
@@ -419,21 +421,36 @@ Item {
                             padding: 12
                             onClicked: root.selectMode(modeCard.modeId)
 
+                            // The card draws its texts itself (contentItem), so the button
+                            // has no text of its own: without these a screen reader said
+                            // only "button" — and the wizard puts the focus right here.
+                            // One of two options, like a radio button.
+                            Accessible.role: Accessible.RadioButton
+                            Accessible.name: String(modeCard.modelData.title)
+                            Accessible.description: modeCard.blocked !== ""
+                                                    ? String(modeCard.modelData.description)
+                                                      + " " + modeCard.blocked
+                                                    : String(modeCard.modelData.description)
+                            Accessible.checkable: true
+                            Accessible.checked: modeCard.chosen
+
+                            // A keyboard move: the reason makes the focus frame
+                            // (`visualFocus`) show on the control it lands on.
                             Keys.onUpPressed: (event) => {
                                 event.accepted = true;
                                 const prev = modes.itemAt(modeCard.index - 1);
                                 if (prev && prev.enabled)
-                                    prev.forceActiveFocus();
+                                    prev.forceActiveFocus(Qt.BacktabFocusReason);
                             }
                             Keys.onDownPressed: (event) => {
                                 event.accepted = true;
                                 const next = modes.itemAt(modeCard.index + 1);
                                 if (next && next.enabled)
-                                    next.forceActiveFocus();
+                                    next.forceActiveFocus(Qt.TabFocusReason);
                                 else if (pwCheck.visible)
-                                    pwCheck.forceActiveFocus();
+                                    pwCheck.forceActiveFocus(Qt.TabFocusReason);
                                 else
-                                    installButton.forceActiveFocus();
+                                    installButton.forceActiveFocus(Qt.TabFocusReason);
                             }
 
                             background: Rectangle {
@@ -443,8 +460,8 @@ Item {
                                                  root.colAccent.b, 0.18)
                                        : (modeCard.hovered ? root.pal.bg_card_hover
                                                            : root.pal.bg_primary)
-                                border.width: (modeCard.activeFocus || modeCard.chosen) ? 2 : 1
-                                border.color: modeCard.activeFocus
+                                border.width: (modeCard.visualFocus || modeCard.chosen) ? 2 : 1
+                                border.color: modeCard.visualFocus
                                               ? root.colAccent
                                               : (modeCard.chosen ? root.colAccent
                                                                  : root.pal.border)
@@ -601,9 +618,13 @@ Item {
                                 ToolTip.text: root.consent.hint !== undefined
                                               ? root.consent.hint : ""
                                 ToolTip.delay: 600
+                                // The tooltip is the technical detail (the permission
+                                // file, the administrators group): a screen reader
+                                // reads it without hovering.
+                                Accessible.description: ToolTip.text
                                 Keys.onDownPressed: (event) => {
                                     event.accepted = true;
-                                    dontAsk.forceActiveFocus();
+                                    dontAsk.forceActiveFocus(Qt.TabFocusReason);
                                 }
                             }
                         }

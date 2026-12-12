@@ -71,10 +71,15 @@ Item {
                 root.askRecover();
             }
         } else if (id === "uninstall") {
-            const prompt = root.menuModel.uninstallPrompt();
+            // The window opens at once; the list (package manager queries,
+            // seconds on Debian) comes from the background with
+            // `uninstallPromptReady`. Until then only "Cancel" can be pressed.
+            const prompt = root.menuModel.uninstallPromptStart
+                    ? root.menuModel.uninstallPromptStart()
+                    : root.menuModel.uninstallPrompt();
             uninstallDialog.title = prompt.title;
             uninstallHead.text = prompt.text;
-            uninstallBody.text = prompt.informative;
+            root.showUninstallList(prompt);
             keepButton.text = prompt.keepLabel;
             deleteButton.text = prompt.deleteLabel;
             cancelButton.text = prompt.cancelLabel;
@@ -220,23 +225,37 @@ Item {
     /// fit in height: the window together with its buttons must fit on a
     /// 1280×800 screen (Steam Deck), otherwise "Cancel" is not visible.
     ///
-    /// Warning: THE TEXT WIDTH IS SET EXPLICITLY. The content of a `ScrollView`
-    /// is the content of a `Flickable`; layouts do not apply to it, and
-    /// `Layout.fillWidth` means nothing there: without `width` the text took
-    /// the width of its longest line and did not wrap.
-    component ScrollBody: ScrollView {
+    /// Warning: THE TEXT WIDTH IS SET EXPLICITLY. Layouts do not apply to the
+    /// content of a `Flickable`, and `Layout.fillWidth` means nothing there:
+    /// without a width the text took the width of its longest line and did
+    /// not wrap.
+    ///
+    /// Warning: A PLAIN `Flickable`, NOT A `ScrollView`, AND ITS CONTENT HEIGHT
+    /// IS BOUND TO THE TEXT AS LAID OUT. A `ScrollView` measured its only child
+    /// once, while the text was still laid out wider (fewer lines), and its
+    /// inner `Flickable` kept that height after the text wrapped to the real
+    /// width: setting `ScrollView.contentHeight` did not reach it either. In
+    /// «About Rexon» the bar came to its end with the last credits (fxtranslate,
+    /// mpv) and the closing lines below the bottom edge, out of reach — 150 px
+    /// of 865 at 1920×1040 (owner's screenshot, 1920×1080, 12.12.2026).
+    component ScrollBody: Flickable {
         id: scrollBody
 
         property alias text: scrollText.text
         property alias textFormat: scrollText.textFormat
         /// Markup with links: `RexonLinkText` puts ↗ on external ones.
         property alias html: scrollText.html
+        /// Room under the last line, so it does not touch the bottom edge.
+        readonly property real bottomRoom: 8
 
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.min(scrollText.implicitHeight,
+        Layout.preferredHeight: Math.min(contentHeight,
                                          Math.max(120, root.Window.height - 320))
-        contentWidth: availableWidth
+        contentWidth: width
+        contentHeight: scrollText.contentHeight + bottomRoom
         clip: true
+        // A text window, not a page to fling: it stops at its ends.
+        boundsBehavior: Flickable.StopAtBounds
         // The bar is visible all the time while there is something to scroll:
         // otherwise the Basic style shows it only during scrolling, and the user
         // does not know there is more text below the last visible line.
@@ -248,15 +267,16 @@ Item {
 
         Body {
             id: scrollText
-            // Room under the scroll bar is always kept: the Basic style bar is drawn
-            // over the content and would cover the line ends, and a width depending
-            // on its visibility would close the loop "width → height → bar → width".
+            // Room under the scroll bar is always kept: the bar is drawn over the
+            // content and would cover the line ends, and a width depending on its
+            // visibility would close the loop "width → height → bar → width".
             // The width comes from anchors, the room for the bar from a margin on its
             // side: for right to left the bar moves to the left, and mirroring moves
             // the margin there too.
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.rightMargin: 14
+            height: contentHeight
         }
     }
 
@@ -271,6 +291,7 @@ Item {
         padding: 20
         topPadding: 12
         background: Item {}
+        // a11y-name: Qt gives each standard button its translated text
         delegate: RexonButton { pal: root.pal }
     }
 
@@ -412,6 +433,7 @@ Item {
         }
 
         footer: Buttons {
+            // a11y-name: set from `found.removeLabel` before the window opens
             RexonButton {
                 id: forksRemoveButton
                 pal: root.pal
@@ -419,6 +441,7 @@ Item {
                 onClicked: root.forksChoice("remove")
             }
 
+            // a11y-name: set from `found.themeLabel` before the window opens
             RexonButton {
                 id: forksThemeButton
                 pal: root.pal
@@ -426,6 +449,7 @@ Item {
                 onClicked: root.forksChoice("theme")
             }
 
+            // a11y-name: set from `found.cancelLabel` before the window opens
             RexonButton {
                 id: forksCancelButton
                 pal: root.pal
@@ -546,6 +570,7 @@ Item {
         footer: Buttons {
             id: uninstallButtons
 
+            // a11y-name: set from `prompt.keepLabel` before the window opens
             RexonButton {
                 id: keepButton
                 pal: root.pal
@@ -554,6 +579,7 @@ Item {
             }
 
             // Irreversible — in red, like "Delete" of the desktop operation window.
+            // a11y-name: set from `prompt.deleteLabel` before the window opens
             RexonButton {
                 id: deleteButton
                 pal: root.pal
@@ -562,6 +588,7 @@ Item {
                 onClicked: root.startUninstall(false)
             }
 
+            // a11y-name: set from `prompt.cancelLabel` before the window opens
             RexonButton {
                 id: cancelButton
                 pal: root.pal
@@ -571,6 +598,16 @@ Item {
                 onClicked: uninstallDialog.close()
             }
         }
+    }
+
+    /// The body of the uninstall window and its removing buttons: these are
+    /// usable only with the list in front of the person (`ready`; a prompt
+    /// without the key is a complete one).
+    function showUninstallList(prompt) {
+        const ready = prompt.ready === undefined || prompt.ready;
+        uninstallBody.text = prompt.informative;
+        keepButton.enabled = ready;
+        deleteButton.enabled = ready;
     }
 
     /// Start the uninstall and close the question. The result will arrive as a
@@ -585,6 +622,12 @@ Item {
 
     Connections {
         target: root.menuModel
+        ignoreUnknownSignals: true
+
+        function onUninstallPromptReady() {
+            if (uninstallDialog.visible)
+                root.showUninstallList(root.menuModel.uninstallPrompt());
+        }
 
         function onUninstallFinished(ok, title, message) {
             root.say(title, message);

@@ -1852,6 +1852,8 @@ fn english_boot_domain_source_fixes() {
             "A greeter theme for LightDM.",
             "A login screen theme for LightDM.",
         ),
+        // The messenger in lower case (Cinnamon Spices «Send to telegram»).
+        ("Send files to telegram", "Send files to Telegram"),
     ];
     for (text, want) in cases {
         assert_eq!(g::prepare_for_engine("en", text), want, "{text}");
@@ -1874,6 +1876,7 @@ fn english_boot_domain_source_fixes() {
         "Nice splash!",
         "The greeter at the door smiled.",
         "Change the boot order in the BIOS.",
+        "He received a telegram from home.",
     ] {
         assert_eq!(g::prepare_for_engine("en", text), text, "{text}");
     }
@@ -2116,4 +2119,133 @@ fn package_name_parts_are_ordinary_words() {
     // The name itself, written in the text, is still one guarded token.
     let masked = mask_names(&format!("Install {name} from the AUR"), &[name]);
     assert!(!masked.text.contains("wallpaper"), "{masked:?}");
+}
+
+/// OCS 2360555 «IRIX System Font» (deepspacewhine): font settings lines
+/// «Menu: Bold italic 12 pt», «the IRIX terminal font», a Dolphin path with
+/// «Custom font», «I'm not a fontsmith».
+const IRIX: &str = include_str!("data/store_descriptions/ocs_2360555_irix_system_font.html");
+
+/// A stand-in for the live model on the IRIX description: it answers the
+/// carrier phrases the way the real `en→ru` model did (06.12.2026), loses
+/// the carrier in one phrase, and logs what it saw.
+struct IrixModel {
+    seen: Mutex<Vec<String>>,
+}
+
+impl TranslateEngine for IrixModel {
+    fn available(&self, src: &str, tgt: &str) -> bool {
+        src == "en" && tgt == "ru"
+    }
+    fn translate_block(&self, _src: &str, _tgt: &str, block: &[&str]) -> Vec<String> {
+        block
+            .iter()
+            .map(|s| {
+                if let Ok(mut seen) = self.seen.lock() {
+                    seen.push(s.to_string());
+                }
+                let answers: &[(&str, &str)] = &[
+                    ("Together with the IRIX font", "Вместе со шрифтом IRIX"),
+                    ("the Indigo Reality set", "набор Indigo Reality"),
+                    // The carrier lost: the glue must ask the bare phrase again.
+                    ("the Indigo Reality theme", "Indigo Reality"),
+                    (
+                        "the Indigo Reality sound theme",
+                        "ундаментальная тема Indigo Reality",
+                    ),
+                ];
+                for (en, ru) in answers {
+                    if s.trim_end_matches(['(', ' ']) == *en {
+                        return format!("{ru} (");
+                    }
+                }
+                format!("«рус» {s}")
+            })
+            .collect()
+    }
+}
+
+/// The IRIX description: style values and font settings lines have ready
+/// forms, terms come back declined, the engine never sees the raw terms.
+#[test]
+fn irix_terms_come_back_as_russian_users_write_them() {
+    let engine = IrixModel {
+        seen: Mutex::new(Vec::new()),
+    };
+    let home = TempHome::new("irix");
+    let mut cache = LiveCache::open(&home.0);
+    let markup = store_description_html(IRIX);
+    let done = te::translate_live_guarded(
+        &markup,
+        "ru_RU.UTF-8",
+        &engine,
+        &mut cache,
+        &["IRIX System Font", "deepspacewhine"],
+    );
+    let out = done.text;
+    for line in [
+        "Обычный текст: обычный 12 pt",
+        "Маленький: обычный 10 pt",
+        "Панель инструментов: жирный 12 pt",
+        "Меню: жирный курсив 12 pt",
+        "Заголовок окна: жирный курсив 12 pt",
+        "Вместе с терминальным шрифтом IRIX (",
+        "набор значков Indigo Reality (",
+    ] {
+        assert!(
+            out.contains(line),
+            "no «{line}» in:\n{out}\nseen: {:#?}",
+            engine.seen.lock().unwrap()
+        );
+    }
+    // The lost carrier: the phrase was asked again as written, no half
+    // substitution.
+    assert!(
+        out.contains("ундаментальная тема Indigo Reality ("),
+        "{out}"
+    );
+    let seen = engine.seen.lock().unwrap().clone();
+    for raw in ["terminal font", "Bold italic", "Regular 12", "fontsmith"] {
+        assert!(
+            !seen.iter().any(|s| s.contains(raw)),
+            "the engine saw «{raw}»: {seen:#?}"
+        );
+    }
+    assert!(
+        seen.iter().any(|s| s.contains("not a font designer")),
+        "{seen:#?}"
+    );
+}
+
+/// The term fixes of font styles named in prose: «(regular, bold, italic,
+/// bold italic)» → «(обычный, смелый, курсивный, смелый курсив)».
+#[test]
+fn font_styles_named_in_prose_get_their_russian_words() {
+    let source =
+        "Four of the files make up a whole font family (regular, bold, italic, bold italic).";
+    let fixed = apply_term_fixes(
+        "en",
+        "ru",
+        source,
+        "Четыре из файлов составляют целое семейство шрифтов (обычный, смелый, курсивный, смелый курсив).",
+    );
+    assert!(
+        fixed.contains("(обычный, жирный, курсивный, жирный курсив)"),
+        "{fixed}"
+    );
+    let fixed = apply_term_fixes("en", "ru", "Menu: Bold italic", "Меню: Смелый курс");
+    assert_eq!(fixed, "Меню: Жирный курсив");
+    // Not a font: «regular updates», «a bold move».
+    let fixed = apply_term_fixes("en", "ru", "Regular updates.", "Регулярные обновления.");
+    assert_eq!(fixed, "Регулярные обновления.");
+    let fixed = apply_term_fixes("en", "ru", "A bold move.", "Смелый шаг.");
+    assert_eq!(fixed, "Смелый шаг.");
+    // Batman conky theme (OCS 2366693): «redacted» hides, it does not edit.
+    let fixed = apply_term_fixes(
+        "en",
+        "ru",
+        "screenshots redacted my location",
+        "скриншоты отредактировали мое местоположение",
+    );
+    assert_eq!(fixed, "скриншоты скрыли мое местоположение");
 }

@@ -294,6 +294,10 @@ pub const ALT_DE_PACKAGES: &[(&str, DePackages)] = &[
                 "grim",
                 "slurp",
                 "wl-clipboard",
+                // Password window and notifications: see the `hyprland` entry
+                // of `system::DE_DATABASE`.
+                "mate-polkit",
+                "mako",
             ],
             dm: "sddm",
         },

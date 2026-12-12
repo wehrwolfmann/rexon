@@ -74,9 +74,10 @@ ColumnLayout {
         onTriggered: box.set("bg_opacity", Math.round(opacitySlider.value))
     }
 
-    RowLayout {
-        Layout.fillWidth: true
+    // «Reset» right after the title, not at the far edge (`RexonListRow.qml`).
+    RexonListRow {
         Layout.topMargin: 4
+        spacing: 8
         RexonText {
             Layout.fillWidth: true
             text: box.t.title || ""
@@ -231,6 +232,8 @@ ColumnLayout {
             RexonText { text: box.t.bg_opacity || ""; color: box.colText }
             RexonSlider {
                 id: opacitySlider
+                // The label is the text before the slider, not its own.
+                Accessible.name: box.t.bg_opacity || ""
                 objectName: "conkyBgOpacity"
                 pal: box.pal
                 Layout.preferredWidth: 160

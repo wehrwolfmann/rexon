@@ -133,6 +133,51 @@ pub fn daemon_binary() -> Option<String> {
     rexon_core::we_client::find_daemon_binary(&mut FsProbe, &pkg_dir(), &home())
 }
 
+/// Why the wallpaper engine cannot take `path` as a library, if the engine
+/// Rexon runs is the Flathub app and its sandbox cannot open the folder
+/// (`we_client::flatpak_visible_roots`); `None` — send the request. When the
+/// permissions cannot be read, the daemon decides.
+pub fn flatpak_library_refusal(path: &str) -> Option<String> {
+    use rexon_core::we_client as wc;
+    if path.trim().is_empty() || !daemon_binary().is_some_and(|b| wc::is_flatpak_daemon(&b)) {
+        return None;
+    }
+    let argv = wc::flatpak_permissions_argv();
+    let out = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    let home = home();
+    let config = xdg_config_home().unwrap_or_else(|| format!("{home}/.config"));
+    let user_dirs = std::fs::read_to_string(format!("{config}/user-dirs.dirs")).ok();
+    let real = |p: &str| {
+        std::fs::canonicalize(p)
+            .map(|r| r.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| p.to_string())
+    };
+    let roots: Vec<String> = wc::flatpak_visible_roots(
+        &String::from_utf8_lossy(&out.stdout),
+        &home,
+        user_dirs.as_deref(),
+    )
+    .iter()
+    .flat_map(|r| [r.clone(), real(r)])
+    .collect();
+    let target = path.strip_prefix("file://").unwrap_or(path);
+    if wc::flatpak_sees_path(&roots, &real(target)) || wc::flatpak_sees_path(&roots, target) {
+        return None;
+    }
+    rexon_core::log_info!(
+        "we",
+        "flatpak engine: library {target} is outside its sandbox ({})",
+        roots.join(", ")
+    );
+    Some(wc::flatpak_library_out_of_reach_message(target))
+}
+
 /// Engine layouts from packages (`we_client::engine_layouts`) that are
 /// really installed on this machine: `plugins/` or the daemon itself is
 /// there.

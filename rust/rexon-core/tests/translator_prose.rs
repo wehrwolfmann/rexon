@@ -837,6 +837,76 @@ fn a_one_word_dictionary_name_does_not_eat_the_word_in_prose() {
     assert_eq!(masked.names, vec!["dark forest".to_string()]);
 }
 
+/// ⭐ A title that is a PHRASE («Send to telegram», a Cinnamon Spices Caja
+/// action, 06.12.2026): its words alone are ordinary words. The verb «Send»
+/// opening the description «Send files to telegram» was guarded, and the
+/// card read «Send файлы на telegram».
+#[test]
+fn a_phrase_title_does_not_guard_its_plain_words() {
+    let title = "Send to telegram";
+    for text in [
+        "Send files to telegram",
+        "Send files to telegram.",
+        "- Send files to telegram",
+        "Right click and choose it. Send files to telegram",
+    ] {
+        let masked = mask_names(text, &[title, "chmodmasx"]);
+        assert!(
+            masked.names.is_empty(),
+            "a plain word of the phrase title guarded in {text:?}: {masked:?}"
+        );
+    }
+    // The capitalized messenger is a known name all the same.
+    let masked = mask_names("Send files to Telegram", &[title]);
+    assert_eq!(masked.names, vec!["Telegram".to_string()]);
+}
+
+/// ⭐ The flip side: the title itself inside a description, or its word
+/// written as a name (a capital in the middle of a sentence, quotes), is
+/// still guarded and comes back verbatim.
+#[test]
+fn a_phrase_title_inside_a_description_is_still_guarded() {
+    let title = "Send to telegram";
+    for (text, want) in [
+        ("Use Send to telegram to share files.", "Send to telegram"),
+        (
+            "Send to telegram adds an action to the menu.",
+            "Send to telegram",
+        ),
+        ("Pick Send in the menu", "Send"),
+        ("Pick \"send\" in the menu", "send"),
+    ] {
+        let masked = mask_names(text, &[title]);
+        assert_eq!(masked.names, vec![want.to_string()], "{text:?}");
+        assert_eq!(
+            unmask_tech_names(&masked.text, &masked.names).as_deref(),
+            Some(text)
+        );
+    }
+    // Brand titles keep the old rule: a word of theirs opening a sentence
+    // is the item («Nordic is a dark theme», item «Nordic KDE»).
+    for (text, name, want) in [
+        (
+            "Nordic is a dark theme created using the awesome Nord color palette.",
+            "Nordic KDE",
+            "Nordic",
+        ),
+        (
+            "Mimosa is a conky theme",
+            "Mimosa Dark - Conky theme",
+            "Mimosa",
+        ),
+        ("Layan is a flat theme", "Layan-kde", "Layan"),
+    ] {
+        let masked = mask_names(text, &[name]);
+        assert_eq!(
+            masked.names.first().map(String::as_str),
+            Some(want),
+            "{text:?}"
+        );
+    }
+}
+
 /// ⛔ An empty or very short title is not hidden at all, and the path stays exactly
 /// as it was before the fix.
 #[test]

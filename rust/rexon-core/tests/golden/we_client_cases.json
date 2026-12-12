@@ -77,6 +77,14 @@
   ],
   [
    "isfile",
+   "/home/tester/.local/share/flatpak/exports/bin/org.waywallen.waywallen"
+  ],
+  [
+   "isfile",
+   "/var/lib/flatpak/exports/bin/org.waywallen.waywallen"
+  ],
+  [
+   "isfile",
    "/usr/lib/rexon/engine/waywallen.AppImage"
   ],
   [

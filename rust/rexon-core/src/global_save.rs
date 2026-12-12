@@ -1124,20 +1124,20 @@ fn portal_screenshot() -> Result<String, String> {
         &("", opts),
     )
     .map_err(|e| e.to_string())?;
-    for msg in responses {
-        let msg = msg.map_err(|e| e.to_string())?;
-        let (code, results): (u32, HashMap<String, OwnedValue>) =
-            msg.body().deserialize().map_err(|e| e.to_string())?;
-        if code != 0 {
-            return Err(String::new());
-        }
-        let uri = match results.get("uri").map(|v| &**v) {
-            Some(Value::Str(s)) => s.as_str().to_string(),
-            _ => String::new(),
-        };
-        return path_from_uri(&uri).ok_or_else(|| tr("The screenshot was not saved."));
+    let Some(msg) = responses.into_iter().next() else {
+        return Err(tr("The screenshot was not saved."));
+    };
+    let msg = msg.map_err(|e| e.to_string())?;
+    let (code, results): (u32, HashMap<String, OwnedValue>) =
+        msg.body().deserialize().map_err(|e| e.to_string())?;
+    if code != 0 {
+        return Err(String::new());
     }
-    Err(tr("The screenshot was not saved."))
+    let uri = match results.get("uri").map(|v| &**v) {
+        Some(Value::Str(s)) => s.as_str().to_string(),
+        _ => String::new(),
+    };
+    path_from_uri(&uri).ok_or_else(|| tr("The screenshot was not saved."))
 }
 
 /// Pause before a screenshot by a screenshot program (when there is no portal).

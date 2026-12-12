@@ -3369,7 +3369,9 @@ dependencies = [
  "hmac",
  "image",
  "libc",
+ "lzma-rs",
  "md-5",
+ "openssl",
  "pbkdf2",
  "png",
  "prost",
@@ -3410,6 +3412,7 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
+ "x11-dl",
  "zip",
 ]
 

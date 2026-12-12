@@ -133,6 +133,12 @@ pub mod qobject {
         #[cxx_name = "commentsReady"]
         fn comments_ready(self: Pin<&mut AppearanceActions>, payload: QString);
 
+        /// The Wallhaven sign-in changed (a JSON string: `signedIn`, `status` —
+        /// a line for the status bar, may be empty).
+        #[qsignal]
+        #[cxx_name = "wallhavenAccountChanged"]
+        fn wallhaven_account_changed(self: Pin<&mut AppearanceActions>, payload: QString);
+
         /// An AUR package card (a JSON string): the RPC `info` passport —
         /// `{itemId, info}` (or `{itemId, missing}` / `{itemId, error}`). The card's
         /// pictures arrive as frames (`galleryReady`), the comments as
@@ -152,6 +158,17 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "aurPkgbuildReady"]
         fn aur_pkgbuild_ready(self: Pin<&mut AppearanceActions>, payload: QString);
+
+        /// The pictures block of an AUR wallpaper set card (a JSON string):
+        /// `{itemId, note, button, tooltip, cancel, busy, progress}` — the
+        /// offer to download the source archive with its size ("Show
+        /// pictures"), the download progress, a refusal or GitHub's limit in
+        /// plain words. Empty texts — the part is hidden. `{itemId, tile}` is
+        /// not the block's: the tile of the set gets that picture (taken out
+        /// of the archive).
+        #[qsignal]
+        #[cxx_name = "aurPicturesState"]
+        fn aur_pictures_state(self: Pin<&mut AppearanceActions>, payload: QString);
 
         /// The SECOND pass of the comments page: translations (a JSON string —
         /// `itemId`, `page` and `rows` with "original → translation" pairs)
@@ -201,6 +218,29 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "galleryFinished"]
         fn gallery_finished(self: Pin<&mut AppearanceActions>, count: QString);
+
+        /// The wallpaper file for the large view is on its way: the caption with
+        /// the share downloaded (decided by the core).
+        #[qsignal]
+        #[cxx_name = "originalProgress"]
+        fn original_progress(self: Pin<&mut AppearanceActions>, item_id: QString, caption: QString);
+
+        /// The wallpaper file is on disk: its address for `Image.source` and the
+        /// caption naming its size.
+        #[qsignal]
+        #[cxx_name = "originalReady"]
+        fn original_ready(
+            self: Pin<&mut AppearanceActions>,
+            item_id: QString,
+            source: QString,
+            caption: QString,
+        );
+
+        /// There is no wallpaper file to show: the store preview stays, with the
+        /// caption saying so.
+        #[qsignal]
+        #[cxx_name = "originalFailed"]
+        fn original_failed(self: Pin<&mut AppearanceActions>, item_id: QString, caption: QString);
 
         /// The installation progress share, 0–100.
         #[qsignal]
@@ -356,10 +396,43 @@ pub mod qobject {
         #[cxx_name = "loadGalleryFrame"]
         fn load_gallery_frame(self: Pin<&mut AppearanceActions>, index: &QString, url: &QString);
 
+        /// The wallpaper file of store item `item_id` for the large view
+        /// (`ocs::fetch_original`); `preview` — the picture on screen meanwhile
+        /// (a `file://` address), named in the caption if the file does not come.
+        #[qinvokable]
+        #[cxx_name = "loadWallpaperOriginal"]
+        fn load_wallpaper_original(
+            self: Pin<&mut AppearanceActions>,
+            item_id: &QString,
+            preview: &QString,
+        );
+
         /// A page of item comments from the store website.
         #[qinvokable]
         #[cxx_name = "loadComments"]
         fn load_comments(self: Pin<&mut AppearanceActions>, item_id: &QString, page: &QString);
+
+        /// Comments of a Wallhaven picture: the picture page read under the
+        /// person's own sign-in (`rexon_core::wallhaven_comments`). Without a
+        /// sign-in — no request; the answer says so (`blocked`, `signIn`).
+        #[qinvokable]
+        #[cxx_name = "loadWallhavenComments"]
+        fn load_wallhaven_comments(
+            self: Pin<&mut AppearanceActions>,
+            item_id: &QString,
+            page: &QString,
+        );
+
+        /// Open the Wallhaven sign-in window (the site's own page); the outcome
+        /// is `wallhavenAccountChanged`.
+        #[qinvokable]
+        #[cxx_name = "wallhavenSignIn"]
+        fn wallhaven_sign_in(self: Pin<&mut AppearanceActions>);
+
+        /// Sign out of Wallhaven: the cookies leave memory and the keyring.
+        #[qinvokable]
+        #[cxx_name = "wallhavenSignOut"]
+        fn wallhaven_sign_out(self: Pin<&mut AppearanceActions>);
 
         /// An AUR package card: the passport, pictures, description translation.
         #[qinvokable]
@@ -382,6 +455,18 @@ pub mod qobject {
             pkg_name: &QString,
             pkg_base: &QString,
         );
+
+        /// "Show pictures" of an AUR wallpaper set without a repository: download
+        /// its source archive (the size was shown on the button), take the
+        /// wallpapers out into the cache, show them in the gallery.
+        #[qinvokable]
+        #[cxx_name = "showAurArchivePictures"]
+        fn show_aur_archive_pictures(self: Pin<&mut AppearanceActions>, pkg_name: &QString);
+
+        /// Stop the archive download of "Show pictures".
+        #[qinvokable]
+        #[cxx_name = "cancelAurArchivePictures"]
+        fn cancel_aur_archive_pictures(self: &AppearanceActions);
 
         /// Suggestions for the search line: the same store search, but brief.
         #[qinvokable]
@@ -620,7 +705,9 @@ pub mod qobject {
         ) -> QString;
 
         /// Parts of the Conky widget of tile `itemId` — JSON
-        /// `[{conf, label, running}]` (`conky_procs::parts`).
+        /// `[{conf, label, title, running, needs, install}]`
+        /// (`conky_procs::parts`; `needs`/`install` — the line of missing
+        /// programs and its button, `conky_safety::parts_needs`).
         #[qinvokable]
         #[cxx_name = "conkyParts"]
         fn conky_parts(self: &AppearanceActions, item_id: &QString) -> QString;
@@ -634,6 +721,17 @@ pub mod qobject {
             item_id: &QString,
             conf: &QString,
         ) -> QString;
+
+        /// "📦 Install" under a widget part: the packages of the programs it
+        /// lacks (`conky_safety::live_install_part`), in the background. The
+        /// outcome comes with the `actionDone` signal.
+        #[qinvokable]
+        #[cxx_name = "installConkyPartPrograms"]
+        fn install_conky_part_programs(
+            self: Pin<&mut AppearanceActions>,
+            item_id: &QString,
+            conf: &QString,
+        );
 
         /// The last lines of the widget's log; empty means Rexon did not start it.
         #[qinvokable]
@@ -767,8 +865,9 @@ pub mod qobject {
         fn remove_conky_set(self: Pin<&mut AppearanceActions>, name: &QString) -> bool;
 
         /// "Stop all": a question with a list, then stopping by process numbers.
-        /// The outcome comes with the `actionDone` signal; `false` means they
-        /// declined or there is nothing to stop.
+        /// The outcome comes with the `actionDone` signal; `true` means the
+        /// tiles must be read again (something was stopped, or nothing runs
+        /// any more while a tile may still say «Active»), `false` — declined.
         #[qinvokable]
         #[cxx_name = "stopAllConky"]
         fn stop_all_conky(self: Pin<&mut AppearanceActions>) -> bool;
@@ -1037,7 +1136,7 @@ use rexon_core::gnome_ext_section as gext;
 use rexon_core::i18n;
 use rexon_core::installed_scan::{self as scan, LiveScan};
 use rexon_core::models::ThemeItem;
-use rexon_core::net::{CancelToken, UreqNet};
+use rexon_core::net::{CancelToken, NetIo as _, UreqNet};
 use rexon_core::ocs::{LiveOcsIo, OcsClient};
 use rexon_core::repo_pictures as rp;
 use rexon_core::session_splash::{self as ss, Splash};
@@ -1051,6 +1150,7 @@ use rexon_core::translator_engine as te;
 use rexon_core::ui_base;
 use rexon_core::utils;
 use rexon_core::wallhaven as wh;
+use rexon_core::wallhaven_comments as whc;
 
 /// The object's answer to the page.
 type Handle = CxxQtThread<qobject::AppearanceActions>;
@@ -1128,6 +1228,12 @@ struct State {
     /// Found card pictures: a marker (`github-readme:`/`og-image:`) → an address
     /// (`None` — there is no picture).
     aur_images: Mutex<HashMap<String, Option<String>>>,
+    /// Wallpaper sets whose pictures are only in the source archive: the
+    /// package name → the archive, its cache folder and size (offered on the
+    /// card, downloaded only by "Show pictures").
+    aur_archives: Mutex<HashMap<String, ArchiveOffer>>,
+    /// The archive download in progress ("Cancel" and closing the card cut it).
+    aur_archive_cancel: Mutex<Option<CancelToken>>,
     /// Themes from disk marked for removal while the "Undo" line is open
     /// (`theme_removal`): their tiles do not get into the scan answers.
     removals: Mutex<RemovalQueue>,
@@ -1404,12 +1510,37 @@ impl qobject::AppearanceActions {
 
     fn conky_parts(&self, item_id: &QString) -> QString {
         let name = ap::local_theme_name(&item_id.to_string(), "");
-        let parts = rexon_core::conky_procs::parts(
-            &rexon_core::animations::SystemIo,
-            &rexon_core::de_apply::Ctx::live(),
-            &name,
-        );
-        QString::from(&serde_json::to_string(&parts).unwrap_or_else(|_| "[]".into()))
+        let io = rexon_core::animations::SystemIo;
+        let ctx = rexon_core::de_apply::Ctx::live();
+        let parts = rexon_core::conky_procs::parts(&io, &ctx, &name);
+        let confs: Vec<String> = parts.iter().map(|p| p.conf.clone()).collect();
+        let (family, installable) = rexon_core::conky_safety::live_family();
+        let needs =
+            rexon_core::conky_safety::parts_needs(&io, &ctx, &name, &confs, &family, installable);
+        let rows: Vec<Value> = parts
+            .iter()
+            .zip(needs)
+            .map(|(part, need)| {
+                let mut row = serde_json::to_value(part).unwrap_or(Value::Null);
+                if let Some(m) = row.as_object_mut() {
+                    m.insert("needs".into(), Value::from(need.text));
+                    m.insert("install".into(), Value::from(need.install));
+                }
+                row
+            })
+            .collect();
+        QString::from(&serde_json::to_string(&rows).unwrap_or_else(|_| "[]".into()))
+    }
+
+    fn install_conky_part_programs(mut self: Pin<&mut Self>, item_id: &QString, conf: &QString) {
+        let name = ap::local_theme_name(&item_id.to_string(), "");
+        let conf = conf.to_string();
+        let state = self.as_ref().get_ref().rust().state.clone();
+        let handle = self.as_mut().qt_thread();
+        std::thread::spawn(move || {
+            let (ok, msg) = rexon_core::conky_safety::live_install_part(&name, &conf);
+            finish_action(&state, &handle, msg, ok);
+        });
     }
 
     fn press_conky_part(mut self: Pin<&mut Self>, item_id: &QString, conf: &QString) -> QString {
@@ -1715,7 +1846,11 @@ impl qobject::AppearanceActions {
             let (ok, msg) = conky_procs::stop_all(&io, &[]);
             self.as_mut()
                 .action_done(QString::from(&ap::action_result_status(ok, &msg)), ok);
-            return false;
+            // Nothing runs, but a tile may still say «Active» (its widget's
+            // windows closed by themselves): the page reads them again
+            // (LMDE 7, 08.12.2026 — «No Conky widgets are running» under a
+            // tile with «⏹️ Stop»).
+            return true;
         };
         if !crate::extensions_actions::ask_confirm(&QString::from(&title), &QString::from(&text)) {
             return false;
@@ -2077,9 +2212,14 @@ impl qobject::AppearanceActions {
             let io = LiveOcsIo::with_net(net, &home());
             let preview_dir = io.preview_dir();
             let mut client = OcsClient::new(io, &preview_dir);
-            let outcome = real
-                .and_then(|real| client.get_preview_image(&real))
-                .filter(|p| usable_preview(p, &preview_dir));
+            let outcome = match real {
+                Some(real) => client
+                    .get_preview_image(&real)
+                    .filter(|p| usable_preview(p, &preview_dir)),
+                // A wallpaper set whose pictures were taken out of its source
+                // archive ("Show pictures"): the first of them, from the disk.
+                None => kept_archive_pictures(&url).and_then(|p| p.into_iter().next()),
+            };
             if let Ok(mut jobs) = state.preview_cancels.lock() {
                 jobs.remove(&job);
             }
@@ -2139,6 +2279,17 @@ impl qobject::AppearanceActions {
             let preview_dir = io.preview_dir();
             let mut client = OcsClient::new(io, &preview_dir);
             emit_frame(&handle, &mut client, &index, &url);
+        });
+    }
+
+    fn load_wallpaper_original(mut self: Pin<&mut Self>, item_id: &QString, preview: &QString) {
+        let id = item_id.to_string();
+        let preview = preview.to_string();
+        let state = self.as_ref().get_ref().rust().state.clone();
+        let item = state.items.lock().ok().and_then(|m| m.get(&id).cloned());
+        let handle = self.as_mut().qt_thread();
+        std::thread::spawn(move || {
+            fetch_wallpaper_original(&handle, &id, item, &preview);
         });
     }
 
@@ -2203,6 +2354,134 @@ impl qobject::AppearanceActions {
 
             let texts: Vec<String> = comments.iter().map(|c| c.text.clone()).collect();
             translate_comment_page(&state, &handle, &id, page, view, &texts);
+        });
+    }
+
+    fn load_wallhaven_comments(mut self: Pin<&mut Self>, item_id: &QString, page: &QString) {
+        let id = item_id.to_string();
+        let page: i64 = page.to_string().parse().unwrap_or(0);
+        let state = self.as_ref().get_ref().rust().state.clone();
+        let view = mark_comments_view(&state, &id, page);
+        let handle = self.as_mut().qt_thread();
+        std::thread::spawn(move || {
+            // The site has one page of comments per picture.
+            let answer = match rexon_core::wallhaven::parse_item_id(&id) {
+                Some(wid) if page == 0 => whc::live_comments(wid, &CancelToken::new()),
+                Some(_) => whc::Answer::SignedIn(Vec::new()),
+                None => return,
+            };
+            if !comments_shown(&state, &id, view) {
+                return;
+            }
+            let comments = match answer {
+                whc::Answer::SignedOut => {
+                    let payload = json!({
+                        "itemId": id,
+                        "page": page,
+                        "comments": [],
+                        "blocked": true,
+                        "blockedText": whc::comments_for_members_text(),
+                        "signIn": true,
+                    })
+                    .to_string();
+                    post(&handle, move |mut object| {
+                        object.as_mut().comments_ready(QString::from(&payload));
+                    });
+                    return;
+                }
+                whc::Answer::SignedIn(list) => list,
+            };
+            let rows = |avatars: &HashMap<String, String>| -> Vec<Value> {
+                comments
+                    .iter()
+                    .map(|c| {
+                        json!({
+                            "author": c.author,
+                            "date": c.date,
+                            "text": c.text,
+                            "depth": c.depth,
+                            "avatar": avatars.get(&c.avatar).cloned().unwrap_or_default(),
+                            "translated": "",
+                        })
+                    })
+                    .collect()
+            };
+            let send = |rows: Vec<Value>| {
+                let payload = json!({
+                    "itemId": id,
+                    "page": page,
+                    "comments": rows,
+                    "hasMore": false,
+                    "signedIn": true,
+                })
+                .to_string();
+                post(&handle, move |mut object| {
+                    object.as_mut().comments_ready(QString::from(&payload));
+                });
+            };
+            send(rows(&HashMap::new()));
+            // Avatars come after the list: the text is not held back by pictures.
+            // They go through the shared picture cache, without the cookie.
+            let wanted: Vec<String> = {
+                let mut v: Vec<String> = comments
+                    .iter()
+                    .map(|c| c.avatar.clone())
+                    .filter(|a| !a.is_empty())
+                    .collect();
+                v.sort();
+                v.dedup();
+                v
+            };
+            if !wanted.is_empty() {
+                let io = LiveOcsIo::new(&home());
+                let preview_dir = io.preview_dir();
+                let mut client = OcsClient::new(io, &preview_dir);
+                let mut avatars = HashMap::new();
+                for url in wanted {
+                    if let Some(local) = client.get_preview_image(&url) {
+                        avatars.insert(url, local);
+                    }
+                }
+                if !avatars.is_empty() && comments_shown(&state, &id, view) {
+                    send(rows(&avatars));
+                }
+            }
+            let texts: Vec<String> = comments.iter().map(|c| c.text.clone()).collect();
+            translate_comment_page(&state, &handle, &id, page, view, &texts);
+        });
+    }
+
+    fn wallhaven_sign_in(mut self: Pin<&mut Self>) {
+        let handle = self.as_mut().qt_thread();
+        std::thread::spawn(move || {
+            let outcome = wallhaven_sign_in_blocking();
+            let payload = json!({
+                "signedIn": whc::signed_in_now(),
+                "status": outcome,
+            })
+            .to_string();
+            post(&handle, move |mut object| {
+                object
+                    .as_mut()
+                    .wallhaven_account_changed(QString::from(&payload));
+            });
+        });
+    }
+
+    fn wallhaven_sign_out(mut self: Pin<&mut Self>) {
+        let handle = self.as_mut().qt_thread();
+        std::thread::spawn(move || {
+            whc::live_forget("the person signed out");
+            let payload = json!({
+                "signedIn": false,
+                "status": whc::signed_out_status(),
+            })
+            .to_string();
+            post(&handle, move |mut object| {
+                object
+                    .as_mut()
+                    .wallhaven_account_changed(QString::from(&payload));
+            });
         });
     }
 
@@ -2311,7 +2590,7 @@ impl qobject::AppearanceActions {
             let mut apply_after = apply_after;
             let mut conky_note = None;
             if conky {
-                if let Err(why) = de_apply::install_conky_live() {
+                if let Err(why) = de_apply::install_conky_live_with(&mut *log_sink(&handle)) {
                     apply_after = false;
                     conky_note = Some(de_apply::conky_install_failed(&why));
                 }
@@ -2843,7 +3122,7 @@ impl qobject::AppearanceActions {
         let handle = self.as_mut().qt_thread();
         std::thread::spawn(move || {
             if conky {
-                if let Err(why) = de_apply::install_conky_live() {
+                if let Err(why) = de_apply::install_conky_live_with(&mut *log_sink(&handle)) {
                     finish_action(&state, &handle, de_apply::conky_install_failed(&why), false);
                     return;
                 }
@@ -3651,6 +3930,8 @@ fn fetch_combined(state: &Arc<State>, req: &Value, token: &CancelToken) -> Strin
 }
 
 /// A store page (plus the AUR tail in "All" mode) — a port of `_fetch_ocs`.
+/// In a section with Wallhaven "All" is KDE Store and Wallhaven on one page
+/// ([`fetch_mixed`]).
 fn fetch_ocs(state: &Arc<State>, req: &Value, token: &CancelToken) -> String {
     let mut answer = Map::new();
     answer.insert("key".to_string(), Value::from(s(req, "key")));
@@ -3659,21 +3940,34 @@ fn fetch_ocs(state: &Arc<State>, req: &Value, token: &CancelToken) -> String {
     let io = LiveOcsIo::with_net(net, &home());
     let preview_dir = io.preview_dir();
     let mut client = OcsClient::new(io, &preview_dir);
-    let (page, failure) = store_page_checked(&mut client, req);
-    let ap::StreamPage {
-        items: found,
-        total,
-        has_more,
-    } = page;
-    let mut items: Vec<ThemeItem> = found.iter().map(|c| c.item.clone()).collect();
-    // The store always answers "not installed": "✓ Installed"/"✓ Applied" are
-    // restored by the installation journal (the core's decision).
-    ap::stamp_installed_live(&home(), &mut items);
-    remember_items(state, &items);
-    let rows: Vec<Value> = items
-        .iter()
-        .map(|it| serde_json::to_value(it).unwrap_or(Value::Null))
-        .collect();
+    // By the store kind, not the request kind: a section with installed tiles
+    // above the store asks "combined" with the same store under it.
+    let mixed = s(req, "storeKind") == "both"
+        && req
+            .get("mixWallhaven")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+    let (rows, total, has_more, error) = if mixed {
+        fetch_mixed(state, &mut client, req, token)
+    } else {
+        let (page, failure) = store_page_checked(&mut client, req);
+        let ap::StreamPage {
+            items: found,
+            total,
+            has_more,
+        } = page;
+        let mut items: Vec<ThemeItem> = found.iter().map(|c| c.item.clone()).collect();
+        // The store always answers "not installed": "✓ Installed"/"✓ Applied" are
+        // restored by the installation journal (the core's decision).
+        ap::stamp_installed_live(&home(), &mut items);
+        remember_items(state, &items);
+        let rows: Vec<Value> = items
+            .iter()
+            .map(|it| serde_json::to_value(it).unwrap_or(Value::Null))
+            .collect();
+        let error = failure.as_ref().map(ap::store_failure_text);
+        (rows, total, has_more, error)
+    };
 
     let first_page = num(req, "page") == 0;
     // The installed items are no longer glued here: for the splash, full lock
@@ -3684,8 +3978,8 @@ fn fetch_ocs(state: &Arc<State>, req: &Value, token: &CancelToken) -> String {
     // is not "nothing found": the status line says the store does not respond.
     // The section shows the installed items as before (`fetch_combined`).
     if rows.is_empty() {
-        if let Some(f) = &failure {
-            answer.insert("error".to_string(), Value::from(ap::store_failure_text(f)));
+        if let Some(e) = error {
+            answer.insert("error".to_string(), Value::from(e));
         }
     }
     answer.insert("items".to_string(), Value::Array(rows));
@@ -3693,9 +3987,11 @@ fn fetch_ocs(state: &Arc<State>, req: &Value, token: &CancelToken) -> String {
     answer.insert("hasMore".to_string(), Value::from(has_more));
 
     // "All": the AUR cards are appended BELOW the store ones and only on the
-    // first page — further on only the store is paged.
-    if s(req, "kind") == "both" && first_page {
-        match aur_packages(state, req) {
+    // first page — further on only the store is paged. Outside Arch "All"
+    // has no AUR (`CatalogView::aur_tail`).
+    let aur_tail = req.get("aurTail").and_then(Value::as_bool).unwrap_or(false);
+    if s(req, "kind") == "both" && aur_tail && first_page {
+        match aur_packages(state, req, token) {
             Ok(pkgs) => {
                 let top: Vec<AurPackage> = pkgs.into_iter().take(page_size(req) as usize).collect();
                 remember_packages(state, &top);
@@ -3710,6 +4006,78 @@ fn fetch_ocs(state: &Arc<State>, req: &Value, token: &CancelToken) -> String {
         }
     }
     Value::Object(answer).to_string()
+}
+
+/// A page of "All" in a section with Wallhaven: the KDE Store rows first,
+/// the Wallhaven rows after them, shared by the core (`ap::mixed_page`): a
+/// store that found nothing or did not answer leaves its places to the
+/// other. The error text is there only when both stores failed; the page is
+/// then empty, and "nothing found" would be untrue.
+fn fetch_mixed<IO: rexon_core::ocs::OcsIo>(
+    state: &Arc<State>,
+    client: &mut OcsClient<IO>,
+    req: &Value,
+    token: &CancelToken,
+) -> (Vec<Value>, i64, bool, Option<String>) {
+    let cols = req
+        .get("cols")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        .min(u64::from(u32::MAX)) as u32;
+    // "Refresh" bypasses the Wallhaven memory once: the second look at a
+    // moved window reads the pages the first one has just fetched.
+    let mut force = req.get("force").and_then(Value::as_bool).unwrap_or(false);
+    let page = ap::mixed_page(
+        num(req, "page"),
+        store_layout(req),
+        cols,
+        |range| {
+            let (page, failure) = store_range_checked(client, req, range);
+            match failure {
+                Some(f) if page.items.is_empty() && page.total <= 0 => Err(f),
+                _ => Ok(page),
+            }
+        },
+        |range| {
+            wh::live_page(
+                s(req, "query"),
+                s(req, "wallhavenSort"),
+                None,
+                range,
+                std::mem::take(&mut force),
+                token,
+            )
+            .map(|p| ap::StreamPage {
+                items: p.items,
+                total: p.total,
+                has_more: p.has_more,
+            })
+        },
+    );
+    if let Some(e) = &page.second_error {
+        rexon_core::log_warn!("wallhaven", "\"All\" page: {e:?}");
+    }
+    let mut ocs_items: Vec<ThemeItem> = page.first.iter().map(|c| c.item.clone()).collect();
+    let mut wh_items: Vec<ThemeItem> = page.second.iter().map(wh::theme_item).collect();
+    ap::stamp_installed_live(&home(), &mut ocs_items);
+    ap::stamp_installed_live(&home(), &mut wh_items);
+    remember_items(state, &ocs_items);
+    remember_items(state, &wh_items);
+    let mut rows: Vec<Value> = ocs_items
+        .iter()
+        .map(|it| serde_json::to_value(it).unwrap_or(Value::Null))
+        .collect();
+    rows.extend(
+        wh_items
+            .iter()
+            .zip(&page.second)
+            .map(|(it, w)| wh::catalog_row(it, w)),
+    );
+    let error = match (&page.first_error, &page.second_error) {
+        (Some(a), Some(b)) => Some(format!("{} {}", ap::store_failure_text(a), b.message())),
+        _ => None,
+    };
+    (rows, page.total, page.has_more, error)
 }
 
 /// A store page topped up to full (`ap::stream_page`): the KDE Store hides
@@ -3731,10 +4099,23 @@ fn store_page_checked<IO: rexon_core::ocs::OcsIo>(
     ap::StreamPage<rexon_core::ocs::OcsContent>,
     Option<rexon_core::ocs::StoreFailure>,
 ) {
+    store_range_checked(client, req, store_layout(req).range(num(req, "page")))
+}
+
+/// [`store_page_checked`] for a window of the store's stream: a whole Rexon
+/// page or the KDE Store share of an "All" page (`ap::mixed_page`).
+fn store_range_checked<IO: rexon_core::ocs::OcsIo>(
+    client: &mut OcsClient<IO>,
+    req: &Value,
+    range: std::ops::Range<usize>,
+) -> (
+    ap::StreamPage<rexon_core::ocs::OcsContent>,
+    Option<rexon_core::ocs::StoreFailure>,
+) {
     let mut failure = None;
     // A server page is always `PAGE_SIZE`: the store cache key does not know
     // the size, and the Rexon page (whole grid rows) is cut from the stream.
-    let page = ap::stream_page(num(req, "page"), store_layout(req), ap::PAGE_SIZE, |k| {
+    let page = ap::stream_range(range, ap::PAGE_SIZE, |k| {
         let (mut chunk, total) = match client.search_checked(
             s(req, "categoryId"),
             k,
@@ -3759,7 +4140,7 @@ fn store_page_checked<IO: rexon_core::ocs::OcsIo>(
 
 /// A section from AUR: a selection by section or a search over all of AUR —
 /// a port of `_fetch_aur`.
-fn fetch_aur(state: &Arc<State>, req: &Value, _token: &CancelToken) -> String {
+fn fetch_aur(state: &Arc<State>, req: &Value, token: &CancelToken) -> String {
     let mut answer = Map::new();
     answer.insert("key".to_string(), Value::from(s(req, "key")));
     answer.insert("items".to_string(), Value::Array(Vec::new()));
@@ -3773,7 +4154,7 @@ fn fetch_aur(state: &Arc<State>, req: &Value, _token: &CancelToken) -> String {
         );
         return Value::Object(answer).to_string();
     }
-    let pkgs = match aur_packages(state, req) {
+    let pkgs = match aur_packages(state, req, token) {
         Ok(p) => p,
         Err(e) => {
             answer.insert(
@@ -4203,7 +4584,17 @@ fn mark_spice_danger(items: &mut [Value]) {
 }
 
 /// The list of AUR packages for the query, cached for the tab session.
-fn aur_packages(state: &Arc<State>, req: &Value) -> Result<Vec<AurPackage>, String> {
+///
+/// `token` cuts the request the moment the person moved on (the next typed
+/// word, another section): a search for a word already replaced used to
+/// live on and even retry after the AUR dropped the connection (11.12.2026:
+/// "beachau", "beachaust"… each with "attempt 1 of 3 failed"). A cut
+/// request is not retried (`net::is_temporary`) and is not cached.
+fn aur_packages(
+    state: &Arc<State>,
+    req: &Value,
+    token: &CancelToken,
+) -> Result<Vec<AurPackage>, String> {
     let key = s(req, "aurKey").to_string();
     if let Some(cached) = state
         .aur_cache
@@ -4213,7 +4604,7 @@ fn aur_packages(state: &Arc<State>, req: &Value) -> Result<Vec<AurPackage>, Stri
     {
         return Ok(cached);
     }
-    let mut net = UreqNet::new();
+    let mut net = UreqNet::new().with_cancel(token.clone());
     let query = s(req, "query");
     // Without a query — the whole section, with its curated packages on top
     // (`aur::CURATED`): AeroThemePlasma in "Global themes", its icons in
@@ -4410,6 +4801,24 @@ fn local_rows(items: &[ThemeItem], which: &str, de: &str) -> Vec<Value> {
                 }
                 partial_updates.push((it.id.clone(), parts));
             }
+            // A Conky widget whose paths Rexon repaired: it works, and the
+            // warning under its name says so (`de_apply::conky_repairs_note`).
+            if let Some(name) = it.id.strip_prefix("local:conky:") {
+                if let Some(text) = de_apply::conky_repairs_note_of(
+                    &rexon_core::animations::SystemIo,
+                    &de_apply::Ctx::live(),
+                    name,
+                ) {
+                    stamp_note(
+                        &mut row,
+                        &rexon_core::native_global::CardNote {
+                            line: text.clone(),
+                            tooltip: text,
+                            warn: true,
+                        },
+                    );
+                }
+            }
             // «Global Themes» outside Plasma: what a native theme sets, and what of a
             // Plasma package carries over here (`native_global`).
             if which == "global" {
@@ -4531,10 +4940,16 @@ fn fetch_detail(state: &Arc<State>, handle: &Handle, item: ThemeItem) {
         spawn_description_translation(state, handle, &item);
     }
 
+    // Pictures first — unless a frame is a big file and the details a small
+    // answer (Wallhaven, `ap::details_before_frames`): the details answer also
+    // asks for the comments, so both waited for the whole download. The frames
+    // then all go in the second round below.
+    let frames_first = !ap::details_before_frames(&id);
     let mut seen: HashMap<usize, String> = HashMap::new();
     for (i, url) in ap::gallery_urls(&item.preview_urls, &item.preview_url)
         .into_iter()
         .enumerate()
+        .filter(|_| frames_first)
     {
         if !still_open(state, &id) {
             return; // the item was closed — no reason to download
@@ -4963,11 +5378,132 @@ fn translate_comment_page(
 /// One carousel frame: from the cache or from the network, and straight to
 /// the panel.
 fn emit_frame(handle: &Handle, client: &mut OcsClient<LiveOcsIo>, index: &str, url: &str) -> bool {
+    match fetch_frame(client, url) {
+        Some(local) => {
+            post_frame(handle, index, &local);
+            true
+        }
+        None => {
+            post_frame_failed(handle, index);
+            false
+        }
+    }
+}
+
+/// The wallpaper file of a store item for the large view: refresh the file
+/// list when the tile came without it, ask the core whether the file is one
+/// picture of a sane size, fetch it with progress. Every outcome reaches the
+/// page: the file, or the preview with an honest caption.
+fn fetch_wallpaper_original(handle: &Handle, id: &str, item: Option<ThemeItem>, preview: &str) {
+    use rexon_core::ocs;
+    let preview_size =
+        crate::appearance_page::path_of_file_url(preview).and_then(|p| ocs::picture_size(&p));
+    let refuse = |handle: &Handle| {
+        let (id, caption) = (id.to_string(), ap::viewer_preview_only(preview_size));
+        post(handle, move |mut object| {
+            object
+                .as_mut()
+                .original_failed(QString::from(&id), QString::from(&caption));
+        });
+    };
+    let mut item = match item {
+        Some(it) if ocs::original_wanted(&it) => it,
+        _ => return refuse(handle),
+    };
+    let io = LiveOcsIo::new(&home());
+    let preview_dir = io.preview_dir();
+    if item.download_links.is_empty() {
+        let mut client = OcsClient::new(io, &preview_dir);
+        if let Some(fresh) = client.get_item(&item.id) {
+            item = fresh.item;
+        }
+    }
+    let file = match ocs::wallpaper_original(&item) {
+        Ok(file) => file,
+        Err(why) => {
+            rexon_core::log_info!(
+                "appearance",
+                "large view of {id}: the store preview stays ({why:?})"
+            );
+            return refuse(handle);
+        }
+    };
+    let dest = ocs::original_cache_path(&preview_dir, &item.id, &file.name);
+    let progress_handle = handle.clone();
+    let (pid, size_kib) = (id.to_string(), file.size_kib);
+    let mut last = -1i64;
+    let mut net = UreqNet::new().with_progress(move |done, total| {
+        let total = if total > 0 { total } else { size_kib * 1024 };
+        if total <= 0 {
+            return;
+        }
+        let pct = (done * 100 / total).clamp(0, 100);
+        if pct == last {
+            return;
+        }
+        last = pct;
+        let (id, caption) = (
+            pid.clone(),
+            ap::viewer_original_loading(size_kib, Some(pct)),
+        );
+        post(&progress_handle, move |mut object| {
+            object
+                .as_mut()
+                .original_progress(QString::from(&id), QString::from(&caption));
+        });
+    });
+    match ocs::fetch_original(&mut net, &file, &dest) {
+        Some(size) => {
+            let (id, source, caption) = (
+                id.to_string(),
+                crate::appearance_page::file_url(&dest),
+                ap::viewer_original_shown(size),
+            );
+            post(handle, move |mut object| {
+                object.as_mut().original_ready(
+                    QString::from(&id),
+                    QString::from(&source),
+                    QString::from(&caption),
+                );
+            });
+        }
+        None => {
+            rexon_core::log_warn!(
+                "appearance",
+                "large view of {id}: the wallpaper file did not come: {}",
+                file.url
+            );
+            refuse(handle);
+        }
+    }
+}
+
+/// A carousel frame refused: without it the panel would show "Loading
+/// screenshot…" forever — it sees the successes, not the refusals.
+fn post_frame_failed(handle: &Handle, index: &str) {
+    let index = index.to_string();
+    post(handle, move |mut object| {
+        object.as_mut().gallery_failed(QString::from(&index));
+    });
+}
+
+/// A carousel frame already on disk, to the panel.
+fn post_frame(handle: &Handle, index: &str, local: &str) {
+    let (index, local) = (index.to_string(), local.to_string());
+    post(handle, move |mut object| {
+        object
+            .as_mut()
+            .gallery_ready(QString::from(&index), QString::from(&local));
+    });
+}
+
+/// A carousel frame's picture on disk: from the cache or from the network.
+fn fetch_frame(client: &mut OcsClient<LiveOcsIo>, url: &str) -> Option<String> {
     let preview_dir = rexon_core::appearance_cache::preview_dir(&home());
     // The full-size original first, pling's scaled copy if there is none (the core's list).
     // A cached file found cut short is removed by `usable_preview`; the second
     // look downloads it again instead of giving the frame up.
-    let found = rexon_core::ocs::gallery_frame_candidates(url)
+    rexon_core::ocs::gallery_frame_candidates(url)
         .into_iter()
         .find_map(|u| {
             (0..2).find_map(|_| {
@@ -4975,27 +5511,7 @@ fn emit_frame(handle: &Handle, client: &mut OcsClient<LiveOcsIo>, index: &str, u
                     .get_preview_image(&u)
                     .filter(|p| usable_preview(p, &preview_dir))
             })
-        });
-    match found {
-        Some(local) => {
-            let (index, local) = (index.to_string(), local);
-            post(handle, move |mut object| {
-                object
-                    .as_mut()
-                    .gallery_ready(QString::from(&index), QString::from(&local));
-            });
-            true
-        }
-        None => {
-            // Silence is not allowed: without a refusal the panel would show "Loading
-            // screenshot…" forever — it saw the successes but not the refusals.
-            let index = index.to_string();
-            post(handle, move |mut object| {
-                object.as_mut().gallery_failed(QString::from(&index));
-            });
-            false
-        }
-    }
+        })
 }
 
 /// Whether bsdtar has to be installed before installing an item whose file
@@ -5468,7 +5984,8 @@ fn run_aur_job(job: &aur_install::AurJob) -> (bool, String, String) {
     // hard-coded path.
     let paths = system_plan::lock_paths_live(family);
     let mut waiter = system_plan::LiveLockWait::new(|_stage: &str, _message: &str| {});
-    let (free, why) = system_plan::wait_for_pkg_lock(&mut waiter, &paths, PKG_LOCK_TIMEOUT_SECS);
+    let (free, why) =
+        system_plan::wait_for_pkg_lock(&mut waiter, family, &paths, PKG_LOCK_TIMEOUT_SECS);
     if !free {
         return (false, why.clone(), why);
     }
@@ -6324,6 +6841,9 @@ impl qobject::AppearanceActions {
             post(&handle, move |mut object| {
                 object.as_mut().aur_detail_ready(QString::from(&payload));
             });
+            // The pictures block of the previous showing of this card is gone
+            // (an offer, a refusal) — it is decided anew below.
+            post_aur_pictures(&handle, json!({ "itemId": name }).to_string());
 
             // The source check — in its own thread: it makes requests to the AUR site
             // (with pauses) and to GitHub, and the pictures and the translation do not
@@ -6370,30 +6890,146 @@ impl qobject::AppearanceActions {
                 card.package_base = i.package_base.clone();
             }
             let sources = aur::detail_picture_sources(&card, &upstream);
+            let mut got = 0usize;
             if !sources.is_empty() {
                 let io = LiveOcsIo::new(&home());
                 let preview_dir = io.preview_dir();
                 let mut client = OcsClient::new(io, &preview_dir);
-                let mut got = 0usize;
+                // A wallpaper set: the second frame is a collage of the set.
+                let mut gallery = CardGallery::new(&handle, card.category == "wallpapers");
                 'sources: for src in &sources {
                     for url in aur_image_urls(&state, src, rp::Purpose::Details) {
                         if !still_open(&state, &name) {
                             return;
                         }
-                        if got >= rp::MAX_GALLERY {
+                        if gallery.full() {
                             break 'sources;
                         }
-                        if emit_frame(&handle, &mut client, &got.to_string(), &url) {
-                            got += 1;
+                        match fetch_frame(&mut client, &url) {
+                            Some(local) => gallery.push(local),
+                            None => post_frame_failed(&handle, &gallery.next_index()),
                         }
                     }
                 }
+                got = gallery.finish();
+            }
+            // A wallpaper set without pictures online: its source archive
+            // (already taken out — shown; otherwise offered with its size),
+            // or the reason in plain words (GitHub's limit).
+            if got == 0 && card.category == "wallpapers" && still_open(&state, &name) {
+                got = aur_archive_on_open(&state, &handle, &name, card.base());
+            }
+            if !sources.is_empty() || got > 0 {
                 let count = got.to_string();
                 post(&handle, move |mut object| {
                     object.as_mut().gallery_finished(QString::from(&count));
                 });
             }
         });
+    }
+
+    fn show_aur_archive_pictures(mut self: Pin<&mut Self>, pkg_name: &QString) {
+        let name = pkg_name.to_string();
+        let state = self.as_ref().get_ref().rust().state.clone();
+        let Some(offer) = state
+            .aur_archives
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&name).cloned())
+        else {
+            return;
+        };
+        let token = CancelToken::new();
+        if let Ok(mut slot) = state.aur_archive_cancel.lock() {
+            if let Some(old) = slot.replace(token.clone()) {
+                old.cancel();
+            }
+        }
+        let handle = self.as_mut().qt_thread();
+        std::thread::spawn(move || {
+            use rexon_core::archive_pictures as ar;
+            let busy = |text: String| {
+                json!({
+                    "itemId": name,
+                    "busy": true,
+                    "progress": text,
+                    "cancel": ar::cancel_button(),
+                })
+                .to_string()
+            };
+            post_aur_pictures(
+                &handle,
+                busy(ar::stage_text(ar::Stage::Download {
+                    done: 0,
+                    total: offer.size.unwrap_or(0),
+                })),
+            );
+            let mut net = UreqNet::new().with_cancel(token.clone());
+            // At most a few lines a second: a fast line gives thousands of chunks.
+            let mut last = (std::time::Instant::now(), u64::MAX);
+            let mut progress = |stage: ar::Stage| {
+                let step = match stage {
+                    ar::Stage::Download { done, total } if total > 0 => done * 100 / total,
+                    ar::Stage::Download { done, .. } => done >> 20,
+                    ar::Stage::Extract => u64::MAX - 1,
+                };
+                if step == last.1 || (last.0.elapsed().as_millis() < 250 && step != u64::MAX - 1) {
+                    return;
+                }
+                last = (std::time::Instant::now(), step);
+                post_aur_pictures(&handle, busy(ar::stage_text(stage)));
+            };
+            let cancelled = || token.is_cancelled() || !still_open(&state, &name);
+            let result = ar::fetch_pictures(
+                &mut net,
+                &offer.url,
+                &offer.dir,
+                offer.size,
+                rp::now_secs(),
+                &mut progress,
+                &cancelled,
+            );
+            if let Ok(mut slot) = state.aur_archive_cancel.lock() {
+                *slot = None;
+            }
+            match result {
+                Ok(paths) => {
+                    rexon_core::log_info!(
+                        "aur",
+                        "{name}: {} pictures taken from {}",
+                        paths.len(),
+                        offer.url
+                    );
+                    post_aur_pictures(&handle, json!({ "itemId": name }).to_string());
+                    post_archive_tile(&handle, &name, &paths);
+                    if still_open(&state, &name) {
+                        let n = emit_local_frames(&handle, &paths);
+                        let count = n.to_string();
+                        post(&handle, move |mut object| {
+                            object.as_mut().gallery_finished(QString::from(&count));
+                        });
+                    }
+                }
+                Err(e) => {
+                    if !matches!(e, ar::ArchiveError::Cancelled) {
+                        rexon_core::log_warn!("aur", "{name}: archive pictures: {e:?}");
+                    }
+                    post_aur_pictures(&handle, archive_offer_payload(&name, &offer, Some(&e)));
+                }
+            }
+        });
+    }
+
+    fn cancel_aur_archive_pictures(&self) {
+        let state = self.rust().state.clone();
+        let token = state
+            .aur_archive_cancel
+            .lock()
+            .ok()
+            .and_then(|slot| slot.clone());
+        if let Some(token) = token {
+            token.cancel();
+        }
     }
 
     fn load_aur_pkgbuild(mut self: Pin<&mut Self>, pkg_name: &QString, pkg_base: &QString) {
@@ -6493,6 +7129,48 @@ impl qobject::AppearanceActions {
     }
 }
 
+/// The Wallhaven sign-in window: the host's web mode with `--login`, its
+/// profile in the runtime directory. Waits for the window; the answer is the
+/// status line. The profile is removed in every case.
+fn wallhaven_sign_in_blocking() -> String {
+    let Some(host) = crate::we_socket::display_host_binary() else {
+        rexon_core::log_warn!("wallhaven", "sign-in: wallpaper host binary not found");
+        return whc::sign_in_failed_status();
+    };
+    let dir = whc::login_profile_dir();
+    whc::remove_login_profile(&dir);
+    let status = std::process::Command::new(host)
+        .args([
+            rexon_core::wallpaper_engine::HOST_MODE_FLAG,
+            rexon_core::wallpaper_engine::HostMode::Web.as_arg(),
+            &format!("--login={}", whc::LOGIN_SITE),
+        ])
+        .arg(&dir)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .status();
+    let cancelled = rexon_core::wallpaper_engine::host_exit::LOGIN_CANCELLED;
+    let outcome = match status.map(|s| s.code()) {
+        Ok(Some(0)) => match whc::read_profile_cookies(&dir) {
+            Ok(session) => match whc::live_keep(session) {
+                whc::Kept::Keyring => whc::signed_in_status(),
+                whc::Kept::MemoryOnly => whc::signed_in_memory_only_status(),
+            },
+            Err(e) => {
+                rexon_core::log_warn!("wallhaven", "sign-in: no session cookies taken ({e:?})");
+                whc::sign_in_failed_status()
+            }
+        },
+        Ok(Some(code)) if code == cancelled => String::new(),
+        other => {
+            rexon_core::log_warn!("wallhaven", "sign-in window ended: {other:?}");
+            whc::sign_in_failed_status()
+        }
+    };
+    whc::remove_login_profile(&dir);
+    outcome
+}
+
 /// Checking the package source (`aur_trust`) in its own thread: the disk
 /// cache for a day, otherwise the AUR site (through the shared page queue)
 /// and the GitHub API without logging in. Without the RPC passport there is
@@ -6505,8 +7183,8 @@ fn spawn_aur_trust(state: &Arc<State>, handle: &Handle, name: &str, info: Option
     std::thread::spawn(move || {
         let entry = info.map(|info| {
             let mut aur_net = UreqNet::new();
-            let mut gh_net =
-                UreqNet::new().with_headers(rexon_core::aur_trust::github_api_headers());
+            // GitHub through the shared answers cache and limit (`github_api`).
+            let mut gh_net = rexon_core::github_api::GithubApi::live();
             let mut pause = aur_site_turn;
             let mut f = rexon_core::aur_trust::Fetchers {
                 aur: &mut aur_net,
@@ -6650,6 +7328,235 @@ fn aur_image_url(state: &Arc<State>, src: &str) -> Option<String> {
     found
 }
 
+/// A wallpaper set whose pictures are only in its source archive.
+#[derive(Debug, Clone, Default)]
+struct ArchiveOffer {
+    url: String,
+    /// The set's folder in the archive pictures cache.
+    dir: String,
+    /// The download size from a `HEAD` request.
+    size: Option<u64>,
+}
+
+/// The pictures block payload of an offer: the note, the button with the
+/// size; `error` — why the last try failed (the button stays for another).
+fn archive_offer_payload(
+    name: &str,
+    offer: &ArchiveOffer,
+    error: Option<&rexon_core::archive_pictures::ArchiveError>,
+) -> String {
+    use rexon_core::archive_pictures as ar;
+    let too_large = offer.size.is_some_and(|s| s > ar::MAX_ARCHIVE_BYTES);
+    let note = match error {
+        Some(e) => e.human(),
+        None if too_large => ar::ArchiveError::TooLarge {
+            bytes: offer.size.unwrap_or(0),
+        }
+        .human(),
+        None => ar::offer_note(),
+    };
+    let (button, tooltip) = if too_large {
+        (String::new(), String::new())
+    } else {
+        (ar::offer_button(offer.size), ar::offer_tooltip())
+    };
+    json!({ "itemId": name, "note": note, "button": button, "tooltip": tooltip }).to_string()
+}
+
+fn post_aur_pictures(handle: &Handle, payload: String) {
+    post(handle, move |mut object| {
+        object.as_mut().aur_pictures_state(QString::from(&payload));
+    });
+}
+
+/// Pictures of a wallpaper set already on disk as gallery frames (the
+/// first, the collage, the rest); how many frames went.
+fn emit_local_frames(handle: &Handle, paths: &[String]) -> usize {
+    let mut gallery = CardGallery::new(handle, true);
+    for path in paths {
+        if gallery.full() {
+            break;
+        }
+        gallery.push(path.clone());
+    }
+    gallery.finish()
+}
+
+/// The card gallery. A wallpaper set: the FIRST frame
+/// is its first picture (the one on the tile), the SECOND a 2×2 collage of
+/// the next ones (the set at a glance), then those one by one — at most
+/// `MAX_GALLERY` frames. Any other card: the pictures as they come.
+///
+/// The first picture goes to the panel at once; the next ones wait until
+/// the collage's four are there (or the pictures end), so the frames keep
+/// their order.
+struct CardGallery<'a> {
+    handle: &'a Handle,
+    set: bool,
+    pictures: Vec<String>,
+    /// Frames posted.
+    sent: usize,
+    /// The collage is decided (made or not needed): pictures go straight on.
+    decided: bool,
+}
+
+impl<'a> CardGallery<'a> {
+    fn new(handle: &'a Handle, set: bool) -> Self {
+        CardGallery {
+            handle,
+            set,
+            pictures: Vec::new(),
+            sent: 0,
+            decided: !set,
+        }
+    }
+
+    /// No more pictures are wanted.
+    fn full(&self) -> bool {
+        let cap = if self.set {
+            // The collage takes one frame of the gallery.
+            rp::MAX_GALLERY - 1
+        } else {
+            rp::MAX_GALLERY
+        };
+        self.pictures.len() >= cap
+    }
+
+    /// The index the next posted frame gets (a refused picture is reported
+    /// there too: the panel stops waiting for it).
+    fn next_index(&self) -> String {
+        self.sent.to_string()
+    }
+
+    fn post(&mut self, path: &str) {
+        post_frame(self.handle, &self.sent.to_string(), path);
+        self.sent += 1;
+    }
+
+    fn push(&mut self, path: String) {
+        self.pictures.push(path.clone());
+        if self.decided || self.pictures.len() == 1 {
+            self.post(&path);
+        } else if self.pictures.len() > rp::COLLAGE_CELLS {
+            self.decide();
+        }
+    }
+
+    /// The collage (when there are enough pictures), then the pictures that
+    /// waited for it.
+    fn decide(&mut self) {
+        if self.decided {
+            return;
+        }
+        self.decided = true;
+        if self.pictures.len() > rp::COLLAGE_MIN {
+            let members = rp::collage_members(&self.pictures).to_vec();
+            let dir = rexon_core::appearance_cache::preview_dir(&home());
+            match rp::collage_for(&members, &dir, rp::now_secs()) {
+                Ok(out) => self.post(&out),
+                Err(e) => rexon_core::log_warn!("appearance", "collage in {dir}: {e}"),
+            }
+        }
+        let waiting: Vec<String> = self.pictures.iter().skip(1).cloned().collect();
+        for p in waiting {
+            self.post(&p);
+        }
+    }
+
+    /// The pictures ended: what waited goes; how many frames there are.
+    fn finish(mut self) -> usize {
+        self.decide();
+        self.sent
+    }
+}
+
+/// The pictures of a wallpaper set taken out of its source archive before,
+/// for its `aur-source:pictures:` marker (`repo_pictures::kept_archive_pictures`).
+fn kept_archive_pictures(marker: &str) -> Option<Vec<String>> {
+    if !marker.starts_with(rp::AUR_SOURCE_SCHEME) {
+        return None;
+    }
+    let mut aur_net = UreqNet::new();
+    let mut github = rexon_core::github_api::GithubApi::live();
+    let mut forge = UreqNet::new();
+    let mut pause = aur_site_turn;
+    let mut f = rp::Fetchers {
+        aur: &mut aur_net,
+        github: &mut github,
+        forge: &mut forge,
+        pause: &mut pause,
+    };
+    rp::kept_archive_pictures(
+        &mut f,
+        &rp::cache_path(&home()),
+        &rexon_core::archive_pictures::cache_root(&home()),
+        marker,
+        rp::now_secs(),
+    )
+}
+
+/// The tile of a wallpaper set gets the first picture taken out of its
+/// archive (the tile was left with its section's sign: the set has no
+/// pictures online).
+fn post_archive_tile(handle: &Handle, name: &str, paths: &[String]) {
+    if let Some(first) = paths.first() {
+        post_aur_pictures(handle, json!({ "itemId": name, "tile": first }).to_string());
+    }
+}
+
+/// A wallpaper set card with no pictures online: the pictures taken from its
+/// source archive before (shown at once, no network), otherwise the offer
+/// with the archive size (a `HEAD` request — nothing is downloaded). A set
+/// with a repository and no pictures because of GitHub's limit gets the
+/// reason. Returns how many frames went.
+fn aur_archive_on_open(state: &Arc<State>, handle: &Handle, name: &str, base: &str) -> usize {
+    use rexon_core::archive_pictures as ar;
+    let now = rp::now_secs();
+    let mut aur_net = UreqNet::new();
+    let mut github = rexon_core::github_api::GithubApi::live();
+    let mut forge = UreqNet::new();
+    let mut pause = aur_site_turn;
+    let mut f = rp::Fetchers {
+        aur: &mut aur_net,
+        github: &mut github,
+        forge: &mut forge,
+        pause: &mut pause,
+    };
+    let Some(url) = rp::archive_source(&mut f, &rp::cache_path(&home()), base, now) else {
+        let limit = rexon_core::github_api::exhausted_until(
+            &rexon_core::github_api::live_cache_path(),
+            now,
+        );
+        if let Some(until) = limit {
+            let note = rexon_core::github_api::limit_note(until);
+            post_aur_pictures(handle, json!({ "itemId": name, "note": note }).to_string());
+        }
+        return 0;
+    };
+    let dir = ar::set_dir(&ar::cache_root(&home()), base, &url);
+    if let Some(paths) = ar::cached_pictures(&dir, now) {
+        post_archive_tile(handle, name, &paths);
+        return emit_local_frames(handle, &paths);
+    }
+    if ar::archive_kind(&url).is_none() {
+        let note = ar::ArchiveError::Unsupported.human();
+        post_aur_pictures(handle, json!({ "itemId": name, "note": note }).to_string());
+        return 0;
+    }
+    let size = UreqNet::new()
+        .content_length(&url, aur::USER_AGENT, 20)
+        .ok()
+        .flatten();
+    let offer = ArchiveOffer { url, dir, size };
+    if let Ok(mut m) = state.aur_archives.lock() {
+        m.insert(name.to_string(), offer.clone());
+    }
+    if still_open(state, name) {
+        post_aur_pictures(handle, archive_offer_payload(name, &offer, None));
+    }
+    0
+}
+
 /// All pictures of a card picture source, in display order.
 ///
 /// * `repo-pictures:` / `aur-source:` — the core (`repo_pictures::resolve`):
@@ -6676,7 +7583,7 @@ fn aur_image_urls(state: &Arc<State>, src: &str, purpose: rp::Purpose) -> Vec<St
     }
     if rp::is_marker(src) {
         let mut aur_net = UreqNet::new();
-        let mut github = UreqNet::new().with_headers(rexon_core::aur_trust::github_api_headers());
+        let mut github = rexon_core::github_api::GithubApi::live();
         let mut forge = UreqNet::new();
         let mut pause = aur_site_turn;
         let mut f = rp::Fetchers {

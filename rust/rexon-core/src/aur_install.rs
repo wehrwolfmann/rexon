@@ -46,6 +46,30 @@ use crate::i18n::{ntr, tr, trc, trf};
 /// verified their flags and do not substitute them at random.
 pub const FLAG_AWARE_HELPERS: &[&str] = &["yay", "paru"];
 
+/// The neutral lines shown before something that installs its missing parts
+/// by itself, without a second question (the owner's rule: missing programs
+/// are installed right away, the protection is the password window): what
+/// comes from the repositories and what is built from AUR. Shared by MATE
+/// panel layouts (`mate_panel::install_lines`) and distro looks
+/// (`qt_desktops::look_confirm`), so both say it in the same words. Empty —
+/// nothing to install.
+pub fn install_lines(repo: &[String], aur: &[String]) -> Vec<String> {
+    let mut lines = Vec::new();
+    if !repo.is_empty() {
+        lines.push(trf(
+            "Will be installed from your distribution's repositories: %1.",
+            &[&repo.join(", ")],
+        ));
+    }
+    if !aur.is_empty() {
+        lines.push(trf(
+            "Will be built from AUR: %1 — this takes a few minutes.",
+            &[&aur.join(", ")],
+        ));
+    }
+    lines
+}
+
 /// argv for installing packages from the AUR.
 ///
 /// * `--needed`: what is already installed is not rebuilt;

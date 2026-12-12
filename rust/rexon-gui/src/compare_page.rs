@@ -28,8 +28,8 @@
 //
 // Warning: the model computes the "installed" state ITSELF rather than
 // taking it from outside: the core knows which executables a desktop has
-// (`de_installed_binaries`), and the PATH lookup is
-// `system::binary_in_path`. Exactly the same answer is given by
+// (`de_installed_binaries`), and the lookup is `system::de_installed_live`
+// (`PATH`; the host's packages inside a snap). The same answer is given by
 // `DesktopEnvironment.recheck_installed()` in Python (`shutil.which`), so
 // both tabs, the old and the new, show the same marks.
 
@@ -312,7 +312,7 @@ use cxx_qt_lib::{
 };
 
 use rexon_core::qt_compare as qc;
-use rexon_core::system::{binary_in_path, de_installed_binaries, DE_META};
+use rexon_core::system::DE_META;
 use rexon_core::ui_base;
 
 // ============================================================================
@@ -333,12 +333,10 @@ pub struct DeRow {
 }
 
 /// Whether the desktop is installed: it has a non-empty list of executables
-/// and all of them are in PATH.
-///
-/// The same answer as `DesktopEnvironment.recheck_installed()` in Python.
+/// and all of them are there (`PATH`; inside a snap, the host's packages —
+/// `system::de_installed_live`).
 pub fn de_installed(de_id: &str) -> bool {
-    let binaries = de_installed_binaries(de_id);
-    !binaries.is_empty() && binaries.iter().all(|b| binary_in_path(b))
+    rexon_core::system::de_installed_live(de_id)
 }
 
 /// The list of desktops in the order of the core database — the same order
@@ -621,6 +619,9 @@ impl qobject::CompareModel {
             QString::from("modal_dim"),
             qstr(&ui_base::modal_dim_argb_hex()),
         );
+        // The irreversible-action button (`RexonDangerButton`) reads these keys:
+        // every page palette carries them, one helper (rule #12).
+        crate::extensions_page::insert_danger_tones(&mut out);
         out
     }
 

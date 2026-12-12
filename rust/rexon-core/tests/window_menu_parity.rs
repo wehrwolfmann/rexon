@@ -182,8 +182,8 @@ fn about_text_matches_the_product() {
         format!(
             "<h2>Rexon {}</h2><p>Менеджер рабочих столов для Linux</p>\
              <p>Установка, удаление и настройка рабочих столов, тем, значков, курсоров, \
-             шрифтов, обоев (включая Wallpaper&nbsp;Engine), экрана входа и загрузочной \
-             заставки (SDDM/Plymouth), виджетов и расширений — всё в одном окне.</p>\
+             шрифтов, обоев (включая Wallpaper&nbsp;Engine), экрана входа и заставки \
+             загрузки (SDDM/Plymouth), виджетов и расширений — всё в одном окне.</p>\
              <p><b>Поддержка:</b> KDE, GNOME, Cinnamon, XFCE, MATE, Budgie, Pantheon, Deepin, LXQt, \
              COSMIC, Wayfire, Hyprland, sway, niri, River</p>\
              <p>© 2026 Wehrwolfmann · лицензия Apache 2.0</p>\
@@ -229,8 +229,8 @@ fn about_features_reworded_on_purpose() {
     let _lang = i18n_pin::ru();
     let html = wm::about_html();
     let want = "<p>Установка, удаление и настройка рабочих столов, тем, значков, курсоров, \
-                шрифтов, обоев (включая Wallpaper&nbsp;Engine), экрана входа и загрузочной \
-                заставки (SDDM/Plymouth), виджетов и расширений — всё в одном окне.</p>";
+                шрифтов, обоев (включая Wallpaper&nbsp;Engine), экрана входа и заставки \
+                загрузки (SDDM/Plymouth), виджетов и расширений — всё в одном окне.</p>";
     assert!(html.contains(want), "{html}");
     let mut at = 0;
     for item in [
@@ -369,6 +369,19 @@ fn about_credits_match_notice() {
                 c.name
             );
         }
+        // MIT asks to keep the copyright notice: every credit names its
+        // author, and the name stands in its NOTICE section — the Copyright
+        // line, or an «Authors:» line where the license text has none.
+        let author = c
+            .author
+            .unwrap_or_else(|| panic!("«{}»: в благодарностях нет автора", c.name));
+        assert!(
+            body.lines().any(
+                |l| (l.starts_with("Copyright") || l.starts_with("Authors:")) && l.contains(author)
+            ),
+            "«{}»: в разделе NOTICE «{heading}» нет строки Copyright/Authors с автором {author}",
+            c.name
+        );
     }
 
     for (heading, _) in &sections {
@@ -383,6 +396,116 @@ fn about_credits_match_notice() {
             "раздел NOTICE «{heading}» не попал в благодарности «О программе» \
                  (window_menu::THIRD_PARTY) и не объяснён в NOTICE_NOT_IN_ABOUT"
         );
+    }
+}
+
+/// The Wallpaper Engine tab has no «About» of its own (12.12.2026): the tab is
+/// waywallen by hypengw, MIT, and Rexon's «About» is where it says so — with
+/// the project link, which `RexonLinkText` marks ↗ and asks about before the
+/// browser (`WindowMenuDialogs.qml`, `ScrollBody`).
+#[test]
+fn about_credits_name_waywallen_and_its_author() {
+    let waywallen = wm::THIRD_PARTY
+        .iter()
+        .find(|c| c.name == "waywallen")
+        .expect("waywallen is in the credits");
+    assert_eq!(waywallen.author, Some("hypengw"));
+    assert_eq!(waywallen.license, "MIT");
+    assert_eq!(waywallen.url, "https://github.com/hypengw/waywallen");
+    {
+        let _lang = i18n_pin::en();
+        let line = wm::credit_html(waywallen);
+        assert!(
+            line.contains("<a href='https://github.com/hypengw/waywallen'>waywallen</a>"),
+            "{line}"
+        );
+        assert!(line.contains("Author: hypengw · License: MIT"), "{line}");
+        assert!(wm::about_dialog_html().contains(&line));
+    }
+    let _lang = i18n_pin::ru();
+    let line = wm::credit_html(waywallen);
+    assert!(line.contains("Автор: hypengw · Лицензия: MIT"), "{line}");
+    const DIALOGS: &str = include_str!("../../rexon-gui/qml/WindowMenuDialogs.qml");
+    let about = &DIALOGS[DIALOGS.find("id: aboutDialog").expect("the About dialog")..];
+    assert!(
+        about.contains("html: root.menuModel.aboutHtml()"),
+        "the About body is no longer the link-guarded ScrollBody html"
+    );
+    // The about body is a `ScrollBody`, its text a `Body`, and `Body` is a
+    // `RexonLinkText`: the links get ↗ and the question before the browser.
+    assert!(DIALOGS.contains("component Body: RexonLinkText"));
+    let scroll = &DIALOGS[DIALOGS.find("component ScrollBody").expect("ScrollBody")..];
+    assert!(
+        scroll.contains("Body {\n            id: scrollText"),
+        "ScrollBody no longer shows its text through Body (RexonLinkText)"
+    );
+}
+
+/// The scrolling body of the menu windows reaches the end of its text. A
+/// `ScrollView` kept the height its rich text had while laid out wider, and
+/// in «About Rexon» the last credits (fxtranslate, mpv) and the NOTICE line
+/// stayed below the bottom edge with the bar at its end (owner's screenshot,
+/// 1920×1080, 12.12.2026). The body is a plain `Flickable` whose content height
+/// is bound to the text as laid out, plus room under the last line; the live
+/// check is `tools/robot-scenarios/brighella/about-credits-reachable*.toml`.
+#[test]
+fn scroll_body_reaches_the_end_of_its_text() {
+    const DIALOGS: &str = include_str!("../../rexon-gui/qml/WindowMenuDialogs.qml");
+    let start = DIALOGS.find("component ScrollBody:").expect("ScrollBody");
+    let end = start
+        + DIALOGS[start..]
+            .find("component Buttons:")
+            .expect("Buttons");
+    let body = &DIALOGS[start..end];
+    let code: String = body
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        code.contains("component ScrollBody: Flickable {"),
+        "ScrollBody is no longer a plain Flickable"
+    );
+    assert!(
+        code.contains("contentHeight: scrollText.contentHeight + bottomRoom"),
+        "the content height of ScrollBody is no longer the laid-out text"
+    );
+    assert!(
+        code.contains("Layout.preferredHeight: Math.min(contentHeight,"),
+        "ScrollBody no longer sizes itself from the laid-out text"
+    );
+    assert!(
+        !code.contains("implicitHeight"),
+        "ScrollBody measures the text by its implicit height again"
+    );
+}
+
+/// The credits name the tab as the window does: «Wallpaper Engine», not a
+/// «Live wallpapers page» that the tab bar does not have (owner's screenshot
+/// of «About Rexon», 12.12.2026) — in English and in every catalog language
+/// the tab label stays the same proper name.
+#[test]
+fn credits_name_the_wallpaper_engine_tab() {
+    for pin in [
+        i18n_pin::en as fn() -> std::sync::MutexGuard<'static, ()>,
+        i18n_pin::ru,
+    ] {
+        let _lang = pin();
+        let html = wm::about_credits_html();
+        for gone in ["Live wallpapers page", "«Живые обои»"] {
+            assert!(!html.contains(gone), "{gone}: {html}");
+        }
+        for c in wm::THIRD_PARTY
+            .iter()
+            .filter(|c| ["waywallen", "QmlMaterial", "QExtra"].contains(&c.name))
+        {
+            assert!(
+                wm::credit_html(c).contains("Wallpaper Engine"),
+                "{}: {}",
+                c.name,
+                wm::credit_html(c)
+            );
+        }
     }
 }
 
@@ -424,6 +547,17 @@ fn about_credits_show_links_and_licenses() {
         assert!(
             html.contains(c.purpose),
             "{}: нет строки «что делает»",
+            c.name
+        );
+    }
+    for c in wm::THIRD_PARTY.iter().filter(|c| c.author.is_some()) {
+        assert!(
+            html.contains(&format!(
+                "Author: {} · License: {}",
+                c.author.unwrap(),
+                c.license
+            )),
+            "{}: {html}",
             c.name
         );
     }

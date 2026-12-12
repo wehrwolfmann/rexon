@@ -165,7 +165,11 @@ fn plymouth_shot() {
         match bench.shoot(&setup, dir, &png) {
             Ok(ps::Shot::Screen(p)) => println!("{name}: {p} ({} ms)", t.elapsed().as_millis()),
             Ok(ps::Shot::Text(s)) => {
-                println!("{name}: text screen ({} ms)", t.elapsed().as_millis());
+                println!(
+                    "{name}: text screen, {} cells filled ({} ms)",
+                    s.filled(),
+                    t.elapsed().as_millis()
+                );
                 for r in 0..s.rows {
                     let line: String = (0..s.cols).map(|c| s.at(r, c).ch).collect();
                     if !line.trim().is_empty() {

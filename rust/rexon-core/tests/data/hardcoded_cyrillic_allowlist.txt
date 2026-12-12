@@ -84,7 +84,7 @@ rust/rexon-core/src/local_install.rs 37
 rust/rexon-core/src/local_preview.rs 56
 rust/rexon-core/src/local_preview/metacity.rs 25
 rust/rexon-core/src/manifest_v4.rs 1
-rust/rexon-core/src/mate_panel.rs 16
+rust/rexon-core/src/mate_panel.rs 14
 rust/rexon-core/src/models.rs 3
 rust/rexon-core/src/net.rs 32
 rust/rexon-core/src/notifications_slot.rs 6

@@ -290,6 +290,20 @@ fn scripts_match_python_verbatim() {
     // (mate-applets, mate-media, mate-sensors-applet, the dock, the global menu…)
     // added to the four install allowlists (names already there are not
     // repeated), nothing else.
+    // Updated 2026-12-07 (pkg helper and DE table, by hand): the bare
+    // compositors (Hyprland, niri, sway, River, Wayfire) get mate-polkit
+    // instead of polkit-gnome in every family, Hyprland also mako; the DE
+    // table lines and the install allowlists follow, nothing else.
+    // Updated 2026-12-08 (pkg helper and de helper table, by hand): Debian
+    // names checked against the trixie/noble binary package lists — Conky is
+    // `conky-all` (`conky` is virtual there), swww/awww is not packaged
+    // (dropped), Budgie's set lost `budgie-extras` (a source name only).
+    // Updated 2026-12-11 (DE table, pkg and de helpers, by hand): Fedora names
+    // checked against the 44/45 repositories — lightdm-gtk, Thunar,
+    // fontawesome-fonts-all, @cosmic-desktop-environment; Hyprland dropped
+    // there (COPR only). openSUSE Tumbleweed: COSMIC has no pattern, its
+    // packages are named one by one; the Nerd symbols font is
+    // nerdfonts-symbolsonly-fonts.
     assert_eq!(
         json!(de_helper_pkg_table()),
         s["de_helper_pkg_table"],
@@ -305,6 +319,10 @@ fn scripts_match_python_verbatim() {
         s["de_policy_xml"],
         "de policy"
     );
+    // Updated 2026-12-07 (pkg helper, by hand): music players a part of a Conky
+    // widget is about (exaile, rhythmbox, audacious…) joined the tool table
+    // (`utils::TOOL_PACKAGES`) — words added after playerctl to the four install
+    // allowlists (names already there are not repeated), nothing else.
     assert_eq!(
         json!(i18n_pin::ru_only(&pkg_helper_script())),
         s["pkg_helper_script"],
@@ -380,17 +398,16 @@ fn cmd_tables_match_python() {
         "имя с AUR-хелпером"
     );
 
-    // LOCK_PATHS.
-    for (key, want) in fx["lock_paths"].as_object().unwrap() {
-        let f = PkgFamily::from_value(key).unwrap();
-        assert_eq!(json!(lock_paths(f)), *want, "{key}: lock_paths");
-    }
-    for f in [
-        PkgFamily::Nix,
-        PkgFamily::Clear,
-        PkgFamily::Alt,
-        PkgFamily::Unknown,
-    ] {
+    // LOCK_PATHS. Python had pacman and dpkg right; the rest were checked
+    // against the package managers' sources on 08.12.2026 (apk, xbps,
+    // portage, eopkg had wrong paths, rpm an old one), so pacman's stays
+    // with the original and the full table is checked in the core's tests.
+    assert_eq!(
+        json!(lock_paths(PkgFamily::Arch)),
+        fx["lock_paths"]["arch"],
+        "arch: lock_paths"
+    );
+    for f in [PkgFamily::Nix, PkgFamily::Unknown] {
         assert!(lock_paths(f).is_empty(), "{}: лока нет", f.as_str());
     }
 
@@ -1549,11 +1566,13 @@ fn repo_target_exists_matches_live_pacman() {
 fn package_counts_are_declined_not_bracketed() {
     // The golden values are the original's Russian texts: the check goes through po/ru.po.
     let _lang = i18n_pin::ru();
+    // «Установка 4 пакетов» read as a wrong number to the owner (06.12.2026):
+    // the verb keeps the counted noun in the nominative form.
     for (n, install, timeout) in [
-        (1usize, "📦 Установка 1 пакета…", "(1 пакет)"),
-        (2, "📦 Установка 2 пакетов…", "(2 пакета)"),
-        (5, "📦 Установка 5 пакетов…", "(5 пакетов)"),
-        (21, "📦 Установка 21 пакета…", "(21 пакет)"),
+        (1usize, "📦 Ставлю 1 пакет…", "(1 пакет)"),
+        (2, "📦 Ставлю 2 пакета…", "(2 пакета)"),
+        (5, "📦 Ставлю 5 пакетов…", "(5 пакетов)"),
+        (21, "📦 Ставлю 21 пакет…", "(21 пакет)"),
     ] {
         assert_eq!(pkg_install_start_message(n, false), install);
         assert!(
@@ -1565,8 +1584,56 @@ fn package_counts_are_declined_not_bracketed() {
     }
     assert_eq!(
         pkg_install_start_message(1, true),
-        "📦 SteamOS: установка 1 пакета…"
+        "📦 SteamOS: ставлю 1 пакет…"
     );
+}
+
+/// Every number of the install journal agrees with its noun in Russian, for
+/// the numbers that pick each form (1, 2, 5, 21, 29): through the catalog's
+/// plural forms, checked by the journal rules of the robot
+/// (`journal_lint::plural_mismatches`) and spelled out.
+#[test]
+#[cfg_attr(
+    feature = "isolated-checks",
+    ignore = "needs a live machine: builds po/ru.po with the real msgfmt"
+)]
+fn install_journal_numbers_agree_in_russian() {
+    use rexon_core::journal_lint::plural_mismatches;
+    use rexon_core::system_plan::{
+        pkg_hooks_message, pkg_install_missing_message, pkg_total_message, HookPhase,
+    };
+    let _lang = i18n_pin::ru();
+    for (n, noun, step) in [
+        (1u64, "пакет", "шаг"),
+        (2, "пакета", "шага"),
+        (5, "пакетов", "шагов"),
+        (21, "пакет", "шаг"),
+        (29, "пакетов", "шагов"),
+    ] {
+        let lines = [
+            pkg_install_start_message(n as usize, false),
+            pkg_install_start_message(n as usize, true),
+            pkg_total_message(n),
+            pkg_hooks_message(HookPhase::Before, n),
+            pkg_hooks_message(HookPhase::AfterInstall, n),
+            pkg_hooks_message(HookPhase::AfterUpgrade, n),
+            pkg_hooks_message(HookPhase::AfterRemoval, n),
+            pkg_install_missing_message(n as usize, 52, false),
+            pkg_install_missing_message(0, n as usize, false),
+            aur_timeout_message(n as usize),
+        ];
+        for l in &lines {
+            assert!(plural_mismatches(l, "ru").is_empty(), "{l}");
+        }
+        assert_eq!(lines[0], format!("📦 Ставлю {n} {noun}…"));
+        assert_eq!(lines[2], format!("📋 В операции: {n} {noun}"));
+        assert_eq!(
+            lines[4],
+            format!("🔧 Настраиваю систему после установки ({n} {step})")
+        );
+        assert_eq!(lines[7], format!("📦 Не хватает {n} из 52 — ставлю"));
+        assert_eq!(lines[8], format!("✅ Все {n} на месте"));
+    }
 }
 
 // ── Plymouth ──────────────────────────────────────────────────────────────
@@ -2826,6 +2893,7 @@ fn lock_wait_step_matches_golden() {
     for c in aeroshell_fx()["lock_wait"].as_array().unwrap() {
         let note = c["note"].as_str().unwrap();
         let got = lock_wait_step(
+            PkgFamily::Arch,
             c["locked"].as_bool().unwrap(),
             c["elapsed_secs"].as_f64().unwrap(),
             c["timeout_secs"].as_u64().unwrap(),
@@ -2883,7 +2951,7 @@ fn wait_for_pkg_lock_turns_the_loop_in_the_core() {
         said: vec![],
     };
     assert_eq!(
-        wait_for_pkg_lock(&mut io, &paths, 300),
+        wait_for_pkg_lock(&mut io, PkgFamily::Arch, &paths, 300),
         (true, rexon_core::system_plan::PKG_LOCK_OK.to_string())
     );
     assert!(io.slept.is_empty() && io.said.is_empty());
@@ -2898,7 +2966,7 @@ fn wait_for_pkg_lock_turns_the_loop_in_the_core() {
         slept: vec![],
         said: vec![],
     };
-    let (ok, msg) = wait_for_pkg_lock(&mut io, &paths, 300);
+    let (ok, msg) = wait_for_pkg_lock(&mut io, PkgFamily::Arch, &paths, 300);
     assert!(ok && msg == rexon_core::system_plan::PKG_LOCK_OK);
     assert_eq!(io.slept, vec![2, 2, 2]);
     assert_eq!(io.said.len(), 1, "{:?}", io.said);
@@ -2913,7 +2981,7 @@ fn wait_for_pkg_lock_turns_the_loop_in_the_core() {
         slept: vec![],
         said: vec![],
     };
-    let (ok, msg) = wait_for_pkg_lock(&mut io, &paths, 300);
+    let (ok, msg) = wait_for_pkg_lock(&mut io, PkgFamily::Arch, &paths, 300);
     assert!(!ok && msg != rexon_core::system_plan::PKG_LOCK_OK, "{msg}");
 
     // A family without a lock (`paths` empty): the FS is not asked at all.
@@ -2932,7 +3000,10 @@ fn wait_for_pkg_lock_turns_the_loop_in_the_core() {
             panic!("говорить нечего")
         }
     }
-    assert_eq!(wait_for_pkg_lock(&mut NoFs, &[], 300).0, true);
+    assert_eq!(
+        wait_for_pkg_lock(&mut NoFs, PkgFamily::Arch, &[], 300).0,
+        true
+    );
 }
 
 /// A line of a growing log: what to show the person and what to swallow.
@@ -3290,11 +3361,16 @@ fn english_system_plan_has_no_russian() {
     }
     all.extend(sp::switch_de_guard("unknown", "kde", "KDE Plasma"));
     all.extend(sp::switch_de_guard("kde", "kde", "KDE Plasma"));
-    match sp::lock_wait_step(true, 0.0, 300, false) {
+    match sp::lock_wait_step(PkgFamily::Arch, true, 0.0, 300, false) {
         sp::LockWaitStep::Notify { message, .. } => all.push(message),
         other => panic!("{other:?}"),
     }
-    all.push(sp::pkg_lock_timeout_message(300));
+    all.push(sp::pkg_lock_timeout_message(PkgFamily::Arch, 300));
+    match sp::lock_wait_step(PkgFamily::Debian, true, 0.0, 300, false) {
+        sp::LockWaitStep::Notify { message, .. } => all.push(message),
+        other => panic!("{other:?}"),
+    }
+    all.push(sp::pkg_lock_timeout_message(PkgFamily::Debian, 300));
     all.push(sp::plasma_fork_unresolved_message(&[
         sp::UnresolvedFork {
             fork: "aeroshell-kwin".into(),
@@ -3485,7 +3561,7 @@ fn english_system_plan_reads_naturally() {
         sp::parse_pacman_line(":: There are 24 members in group plasma:")
             .unwrap()
             .message,
-        "🧩 Group plasma (24 packages) — installing all of it, nothing to answer"
+        "🧩 Group plasma (24 packages) — checking all of it, installing what's missing"
     );
     assert_eq!(
         sp::sddm_reset_success_message(&["10-x.conf".to_string()], Some("breeze")),

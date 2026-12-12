@@ -166,23 +166,28 @@ pub mod skin {
 
 /// One door to the pop-up status banner for all tabs.
 ///
-/// Fallback fonts for the whole application: right-to-left scripts and, in a
-/// self-contained copy, the bundled colour emoji font. Which families and
-/// when is decided by the core (`qt_app::RTL_FALLBACK_FONTS`,
-/// `qt_app::bundled_emoji_font`); here there are only the Qt calls through
+/// Fallback fonts for the whole application: right-to-left scripts, in a
+/// self-contained copy the bundled colour emoji font, and on Qt before 6.9
+/// the system's colour emoji font. Which families and when is decided by the
+/// core (`qt_app::RTL_FALLBACK_FONTS`, `qt_app::bundled_emoji_font`,
+/// `qt_app::emoji_family_to_prefer`); here there are only the Qt calls through
 /// `cpp/rexon_gui_factory.cpp` (why not a cxx bridge is explained there) and
 /// the fontconfig probe.
 pub mod fonts {
-    use std::ffi::{c_char, c_int, c_void};
+    use std::ffi::{c_char, c_int, c_void, CStr};
     use std::path::Path;
 
-    use rexon_core::qt_app::{bundled_emoji_font, RTL_FALLBACK_FONTS};
+    use rexon_core::qt_app::{bundled_emoji_font, emoji_family_to_prefer, RTL_FALLBACK_FONTS};
 
     unsafe extern "C" {
         /// `cpp/rexon_gui_factory.cpp`.
         fn rexon_add_script_fallback_font(script: u8, family: *const u8, len: usize);
         /// `cpp/rexon_gui_factory.cpp`.
         fn rexon_add_emoji_fallback_font(path: *const u8, len: usize) -> bool;
+        /// `cpp/rexon_gui_factory.cpp`: true on Qt before 6.9.
+        fn rexon_emoji_family_needs_preferring() -> bool;
+        /// `cpp/rexon_gui_factory.cpp`.
+        fn rexon_prefer_emoji_family(family: *const u8, len: usize) -> bool;
     }
 
     /// Install the fallback fonts. Call from the main thread AFTER the Qt
@@ -193,22 +198,53 @@ pub mod fonts {
         for (script, family) in RTL_FALLBACK_FONTS {
             unsafe { rexon_add_script_fallback_font(script as u8, family.as_ptr(), family.len()) }
         }
+        // fontconfig is asked at most once, and BEFORE our font is registered:
+        // fontconfig lists application fonts too.
+        let probe = std::cell::OnceCell::new();
+        let system = || probe.get_or_init(system_colour_emoji).clone();
         let lib_dir = rexon_core::self_locate::own_layout().map(|l| l.lib_dir.as_str());
-        if let Some(path) = bundled_emoji_font(
-            lib_dir,
-            &|p| Path::new(p).is_file(),
-            &system_has_colour_emoji,
-        ) {
+        let bundled = bundled_emoji_font(lib_dir, &|p| Path::new(p).is_file(), &|| {
+            system().map(|s| !s.colour_families.is_empty())
+        });
+        if let Some(path) = &bundled {
             let ok = unsafe { rexon_add_emoji_fallback_font(path.as_ptr(), path.len()) };
             if ok {
                 rexon_core::log_info!("fonts", "no colour emoji font in the system, using {path}");
             } else {
-                rexon_core::log_warn!("fonts", "the bundled emoji font did not load: {path}");
+                rexon_core::log_warn!(
+                    "fonts",
+                    "the bundled emoji font did not load (Qt before 6.9 has no application emoji fonts): {path}"
+                );
+            }
+            return;
+        }
+        // Qt before 6.9 (Debian 13): the system's colour emoji font has to be
+        // named, or monochrome symbol fonts draw the emoji.
+        if !unsafe { rexon_emoji_family_needs_preferring() } {
+            return;
+        }
+        let Some(found) = system() else {
+            return;
+        };
+        if let Some(family) =
+            emoji_family_to_prefer(&found.colour_families, found.fontconfig_emoji.as_deref())
+        {
+            if unsafe { rexon_prefer_emoji_family(family.as_ptr(), family.len()) } {
+                rexon_core::log_info!("fonts", "Qt before 6.9: emoji from {family}");
             }
         }
     }
 
-    /// `FcFontSet` of fontconfig's public header (only `nfont` is read).
+    /// What fontconfig says about colour emoji fonts.
+    #[derive(Clone, Debug, Default)]
+    struct SystemEmoji {
+        /// Families of colour fonts that have U+1F600, by name.
+        colour_families: Vec<String>,
+        /// The family fontconfig's `emoji` alias resolves to.
+        fontconfig_emoji: Option<String>,
+    }
+
+    /// `FcFontSet` of fontconfig's public header.
     #[repr(C)]
     #[allow(dead_code)]
     struct FcFontSet {
@@ -217,13 +253,12 @@ pub mod fonts {
         fonts: *mut *mut c_void,
     }
 
-    /// Whether the system's fontconfig knows a colour font that has U+1F600
-    /// (the same request Qt makes for emoji: `color=true`), or `None` when
-    /// fontconfig cannot be asked. Asked BEFORE our font is registered —
-    /// fontconfig lists application fonts too. fontconfig is already in the
-    /// process (Qt's GUI library links it), so its functions are looked up,
-    /// not loaded.
-    fn system_has_colour_emoji() -> Option<bool> {
+    /// The system's colour emoji fonts: colour fonts that have U+1F600 (the
+    /// same request Qt makes for emoji: `color=true`), and the family of
+    /// fontconfig's `emoji` alias; `None` when fontconfig cannot be asked.
+    /// fontconfig is already in the process (Qt's GUI library links it), so
+    /// its functions are looked up, not loaded.
+    fn system_colour_emoji() -> Option<SystemEmoji> {
         macro_rules! sym {
             ($name:literal, $ty:ty) => {{
                 // SAFETY: a NUL-terminated name; the address found is a function
@@ -249,6 +284,10 @@ pub mod fonts {
             "FcPatternAddCharSet",
             unsafe extern "C" fn(*mut c_void, *const c_char, *mut c_void) -> c_int
         );
+        let pattern_get_string = sym!(
+            "FcPatternGetString",
+            unsafe extern "C" fn(*mut c_void, *const c_char, c_int, *mut *const c_char) -> c_int
+        );
         let charset_create = sym!("FcCharSetCreate", New);
         let charset_destroy = sym!("FcCharSetDestroy", Free);
         let charset_add = sym!(
@@ -266,8 +305,32 @@ pub mod fonts {
             unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> *mut FcFontSet
         );
         let fontset_destroy = sym!("FcFontSetDestroy", unsafe extern "C" fn(*mut FcFontSet));
+        let name_parse = sym!(
+            "FcNameParse",
+            unsafe extern "C" fn(*const c_char) -> *mut c_void
+        );
+        let config_substitute = sym!(
+            "FcConfigSubstitute",
+            unsafe extern "C" fn(*mut c_void, *mut c_void, c_int) -> c_int
+        );
+        let default_substitute = sym!("FcDefaultSubstitute", Free);
+        let font_match = sym!(
+            "FcFontMatch",
+            unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_int) -> *mut c_void
+        );
+        // The first family of a pattern, copied out.
+        let family_of = |p: *mut c_void| -> Option<String> {
+            let mut s: *const c_char = std::ptr::null();
+            // SAFETY: a live pattern; the string belongs to it and is copied
+            // before the pattern goes away. 0 is FcResultMatch.
+            unsafe {
+                (pattern_get_string(p, c"family".as_ptr(), 0, &mut s) == 0 && !s.is_null())
+                    .then(|| CStr::from_ptr(s).to_string_lossy().into_owned())
+            }
+        };
         // SAFETY: plain fontconfig calls on objects created here; every object
         // is destroyed once (the pattern copies the charset, so ours is freed).
+        let mut out = SystemEmoji::default();
         unsafe {
             let pattern = pattern_create();
             let charset = charset_create();
@@ -295,10 +358,32 @@ pub mod fonts {
             if set.is_null() {
                 return None;
             }
-            let found = (*set).nfont > 0;
+            for i in 0..(*set).nfont.max(0) as usize {
+                if let Some(f) = family_of(*(*set).fonts.add(i)) {
+                    if !out.colour_families.contains(&f) {
+                        out.colour_families.push(f);
+                    }
+                }
+            }
             fontset_destroy(set);
-            Some(found)
+            out.colour_families.sort();
+
+            // The `emoji` alias as fontconfig resolves it (the person's own
+            // rules included). 0 is FcMatchPattern.
+            let wanted = name_parse(c"emoji".as_ptr());
+            if !wanted.is_null() {
+                config_substitute(std::ptr::null_mut(), wanted, 0);
+                default_substitute(wanted);
+                let mut result: c_int = 0;
+                let matched = font_match(std::ptr::null_mut(), wanted, &mut result);
+                pattern_destroy(wanted);
+                if !matched.is_null() {
+                    out.fontconfig_emoji = family_of(matched);
+                    pattern_destroy(matched);
+                }
+            }
         }
+        Some(out)
     }
 }
 
@@ -537,6 +622,8 @@ pub mod first_run_wizard;
 pub mod global_pause_queries;
 /// "Save current look…" above "Global themes".
 pub mod global_save_actions;
+/// Home paths from `~` for the shared status banner (the `HomePaths` singleton).
+pub mod home_paths;
 /// "Launch feedback": the cursor and the task bar while a program is
 /// starting.
 pub mod launch_feedback_actions;
@@ -831,6 +918,34 @@ mod build_manifest {
                 }
                 if c.contains("ScrollBar.vertical.policy") {
                     bad.push(format!("{name}:{}: ScrollBar.vertical.policy", i + 1));
+                }
+                // A list or Flickable that scrolls by itself needs a bar too: without
+                // one, someone with a touchpad and no wheel cannot reach its lower
+                // rows (the "Appearance" section panel on a 1366×768 screen,
+                // 11.12.2026). Not counted: `interactive: false` (the page around
+                // it scrolls), a horizontal list and the windowless test probe
+                // (`LiveModelsProbe.qml`, nobody looks at it).
+                let t = c.trim();
+                let list = t == "ListView {" || t == "GridView {" || t == "Flickable {";
+                if list && name != "LiveModelsProbe.qml" {
+                    let mut depth = 1i32;
+                    let (mut has, mut exempt) = (false, false);
+                    for m in &lines[i + 1..] {
+                        let c = code(m);
+                        let s = c.trim_start();
+                        if depth == 1 {
+                            has |= s.starts_with("ScrollBar.vertical");
+                            exempt |= s.starts_with("interactive: false")
+                                || s.starts_with("orientation: ListView.Horizontal");
+                        }
+                        depth += c.matches('{').count() as i32 - c.matches('}').count() as i32;
+                        if depth <= 0 {
+                            break;
+                        }
+                    }
+                    if !has && !exempt {
+                        bad.push(format!("{name}:{}: {t} without RexonScrollBar", i + 1));
+                    }
                 }
                 if c.trim() == "ScrollView {" {
                     // The ScrollView's own lines (depth 1) name its vertical bar.

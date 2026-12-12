@@ -107,6 +107,8 @@ Rectangle {
 
             RexonSlider {
                 id: speed
+                // The label is the text before the slider, not its own.
+                Accessible.name: qsTranslate("rexon", "Animation speed:")
                 objectName: "animationsSpeed"
                 Layout.fillWidth: true
                 pal: section.pal
@@ -168,6 +170,8 @@ Rectangle {
                     visible: row.modelData.kind === "toggle"
                     pal: section.pal
                     checked: row.modelData.value === "true"
+                    // The label is the text at the start of the row, not the box's own.
+                    Accessible.name: row.modelData.label
                     onToggled: section.did(actions.setRow(row.modelData.id,
                                                           check.checked ? "true" : "false"))
                 }

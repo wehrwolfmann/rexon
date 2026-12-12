@@ -146,7 +146,7 @@ Button {
         // frame. Under the cursor, some of the original's buttons change ONLY the
         // border while the fill stays put (`#RefreshBtn:hover`, `#DetailsBtn:hover`
         // in the "Appearance" style sheet).
-        border.color: control.activeFocus
+        border.color: control.visualFocus
                       ? control.colAccent
                       : (!control.enabled && control.activeTone
                          && control.activeTone.disabledBorder !== undefined
@@ -163,7 +163,7 @@ Button {
         // how the Qt style draws it in the original. For a button with colours the
         // core gives (or does not give) the border — there the tab's style sheet
         // overrides the style entirely.
-        border.width: control.activeFocus
+        border.width: control.visualFocus
                       ? 2
                       : (!control.activeTone
                          || control.activeTone.border !== undefined ? 1 : 0)

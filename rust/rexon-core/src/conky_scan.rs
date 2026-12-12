@@ -739,7 +739,7 @@ pub fn found_removal_questions(r: &FoundRemoval) -> Vec<(String, String)> {
             trf(
                 // TRANSLATORS: %1 is a Conky widget name, %2 a folder path.
                 "“%1” is in a folder you added to Rexon yourself:\n%2\n\nMove it to the trash anyway?",
-                &[&r.title, dir],
+                &[&r.title, &crate::utils::shown_path(dir)],
             ),
         ));
     }

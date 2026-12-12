@@ -160,6 +160,23 @@ fn window_title_and_minimum_size() {
         w <= 1280 && h <= 800,
         "окно не влезет на Steam Deck: {w}×{h}"
     );
+    // A maximized window on 1366×768 / 1280×800 with a 40-pixel panel and a
+    // title bar has about 690 pixels of height (LMDE check 08.12.2026: with 750
+    // the window could not be maximized there).
+    assert!(h <= 690, "окно выше рабочей области 1366×768: {h}");
+}
+
+/// The start size: the usual one where there is room, the work area minus the
+/// frame on a small screen, never below the minimum.
+#[test]
+fn start_size_fits_the_work_area() {
+    use rexon_core::qt_main::{start_size, WINDOW_MIN_SIZE, WINDOW_START_SIZE};
+    assert_eq!(start_size(1920, 1040), WINDOW_START_SIZE);
+    assert_eq!(start_size(0, 0), WINDOW_START_SIZE);
+    let (w, h) = start_size(1366, 728);
+    assert_eq!(w, 1100);
+    assert!(h < 728 - 30 && h >= WINDOW_MIN_SIZE.1, "{h}");
+    assert_eq!(start_size(1024, 560), WINDOW_MIN_SIZE);
 }
 
 /// The frame's menu items are the same as captured by the golden, and «Quit» is labelled the

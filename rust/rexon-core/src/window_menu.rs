@@ -40,6 +40,12 @@ use crate::tray;
 /// Source: `bar.addMenu("☰")` in `_build_menubar`.
 pub const MENU_BUTTON: &str = "☰";
 
+/// What a screen reader says for [`MENU_BUTTON`]: the sign alone is read as
+/// the symbol's name ("trigram for heaven"), not as what the button opens.
+pub fn menu_button_name() -> String {
+    trc("main window", "Menu")
+}
+
 /// Restore the KDE theme from a backup.
 pub const ID_RECOVER_KDE: &str = "recover_kde";
 /// About the program.
@@ -185,7 +191,7 @@ pub fn log_location_text(path: &str) -> String {
     trf(
         // TRANSLATORS: %1 is the path of the log file; REXON_LOG=debug is an environment variable, keep it as is.
         "Log: %1 (detailed: start Rexon with REXON_LOG=debug)",
-        &[&path],
+        &[&crate::utils::shown_path(path)],
     )
 }
 
@@ -279,6 +285,17 @@ pub struct ThirdPartyComponent {
     pub purpose: &'static str,
     /// License as an SPDX identifier. A legal record — not translated.
     pub license: &'static str,
+    /// Who made it, as its NOTICE section names the holder (the Copyright
+    /// line, or an «Authors:» line where the license text carries none).
+    /// The MIT and BSD-style licenses ask to keep the copyright notice, and a
+    /// person looks for it here. Not translated. `None` is allowed only for a
+    /// program whose NOTICE section names no one (none today).
+    ///
+    /// ⭐ The Wallpaper Engine tab has no «About» of its own since 12.12.2026
+    /// (Wehrwolfmann): the waywallen logo and the «About waywallen» item left
+    /// its rail, and this line is where a person learns that the tab is
+    /// waywallen by hypengw.
+    pub author: Option<&'static str>,
     /// Project page; in the about box — a link that opens in the browser.
     pub url: &'static str,
     /// Beginning of the section header of this program in the NOTICE file. By it
@@ -296,9 +313,10 @@ pub const THIRD_PARTY: &[ThirdPartyComponent] = &[
         purpose: n_(
             // TRANSLATORS: what this third-party program does in Rexon ("About Rexon" → credits).
             "The live wallpaper engine: it plays wallpapers on your desktop. \
-                     The Live wallpapers page is built on its interface.",
+                     The Wallpaper Engine tab is built on its interface.",
         ),
         license: "MIT",
+        author: Some("hypengw"),
         url: "https://github.com/hypengw/waywallen",
         notice_heading: "waywallen\n",
     },
@@ -307,6 +325,7 @@ pub const THIRD_PARTY: &[ThirdPartyComponent] = &[
         // TRANSLATORS: what this third-party program does in Rexon ("About Rexon" → credits).
         purpose: n_("Plays Wallpaper Engine scene and web wallpapers."),
         license: "GPL-2.0-only",
+        author: Some("hypengw, catsout"),
         url: "https://github.com/waywallen/open-wallpaper-engine",
         notice_heading: "open-wallpaper-engine ",
     },
@@ -317,6 +336,7 @@ pub const THIRD_PARTY: &[ThirdPartyComponent] = &[
         // Upstream records the license in two ways (waywallen-display#70), the package
         // ships both texts — and the about box names both.
         license: "MIT / GPL-2.0-or-later",
+        author: Some("hypengw"),
         url: "https://github.com/waywallen/waywallen-display",
         notice_heading: "waywallen-display ",
     },
@@ -325,22 +345,25 @@ pub const THIRD_PARTY: &[ThirdPartyComponent] = &[
         // TRANSLATORS: what this third-party program does in Rexon ("About Rexon" → credits).
         purpose: n_("Plays Flash wallpapers."),
         license: "MIT OR Apache-2.0",
+        author: Some("Ruffle LLC"),
         url: "https://github.com/ruffle-rs/ruffle",
         notice_heading: "Ruffle\n",
     },
     ThirdPartyComponent {
         name: "QmlMaterial",
         // TRANSLATORS: what this third-party program does in Rexon ("About Rexon" → credits).
-        purpose: n_("Gives the Live wallpapers page its look: buttons, lists and icons."),
+        purpose: n_("Gives the Wallpaper Engine tab its look: buttons, lists and icons."),
         license: "MIT",
+        author: Some("hypengw"),
         url: "https://github.com/hypengw/QmlMaterial",
         notice_heading: "QmlMaterial ",
     },
     ThirdPartyComponent {
         name: "QExtra",
         // TRANSLATORS: what this third-party program does in Rexon ("About Rexon" → credits).
-        purpose: n_("Shows wallpaper previews and animated pictures on the Live wallpapers page."),
+        purpose: n_("Shows wallpaper previews and animated pictures in the Wallpaper Engine tab."),
         license: "MIT OR Apache-2.0",
+        author: Some("hypengw"),
         url: "https://github.com/hypengw/QExtra",
         notice_heading: "QExtra ",
     },
@@ -351,6 +374,7 @@ pub const THIRD_PARTY: &[ThirdPartyComponent] = &[
             "The language model that translates descriptions — the same kind Firefox uses.",
         ),
         license: "MPL-2.0",
+        author: Some("Mozilla"),
         url: "https://github.com/mozilla/translations",
         notice_heading: "Firefox en→ru translation model ",
     },
@@ -362,6 +386,7 @@ pub const THIRD_PARTY: &[ThirdPartyComponent] = &[
                      your computer, without sending them anywhere.",
         ),
         license: "MPL-2.0",
+        author: Some("Greg Tatum"),
         url: "https://crates.io/crates/fxtranslate",
         notice_heading: "fxtranslate ",
     },
@@ -370,6 +395,7 @@ pub const THIRD_PARTY: &[ThirdPartyComponent] = &[
         // TRANSLATORS: what this third-party program does in Rexon ("About Rexon" → credits).
         purpose: n_("Plays the startup movie at login."),
         license: "GPL-2.0-or-later",
+        author: Some("mpv-player"),
         url: "https://mpv.io",
         notice_heading: "mpv ",
     },
@@ -410,16 +436,22 @@ pub fn not_affiliated_text() -> String {
     )
 }
 
-/// One credits line, rich text: the name as a link, what it does, the license.
+/// One credits line, rich text: the name as a link, what it does, the
+/// author (where known) and the license.
 pub fn credit_html(c: &ThirdPartyComponent) -> String {
+    // TRANSLATORS: "About Rexon" → credits; %1 is a license identifier such as MIT or GPL-2.0-only, keep it as is.
+    let license = trf("License: %1", &[&c.license]);
+    let details = match c.author {
+        // TRANSLATORS: "About Rexon" → credits; %1 is the author's name or nickname (hypengw), keep it as is.
+        Some(author) => format!("{} · {license}", trf("Author: %1", &[&author])),
+        None => license,
+    };
     format!(
         "<p><b><a href='{url}'>{name}</a></b> — {purpose}<br>\
-         <span style='color:#888'>{license}</span></p>",
+         <span style='color:#888'>{details}</span></p>",
         url = c.url,
         name = c.name,
         purpose = tr(c.purpose),
-        // TRANSLATORS: "About Rexon" → credits; %1 is a license identifier such as MIT or GPL-2.0-only, keep it as is.
-        license = trf("License: %1", &[&c.license]),
     )
 }
 
@@ -836,6 +868,13 @@ pub fn uninstall_text() -> String {
     tr("Rexon's files and folders will be removed")
 }
 
+/// The body of the uninstall window while the list is being gathered in the
+/// background (the package manager is asked who owns Rexon's files; on
+/// Debian that takes seconds).
+pub fn uninstall_checking_text() -> String {
+    tr("Checking what Rexon has installed on this computer…")
+}
+
 /// How many paths are shown as a list before the rest collapses into a count.
 ///
 /// Fifteen is not a round number: the full list of a system install is more than
@@ -1153,7 +1192,7 @@ mod tests {
         // the binary does not know.
         assert_eq!(
             crate::app::route(&[flag.to_string()]),
-            crate::app::Route::RecoverKde
+            crate::app::Route::Recover
         );
     }
 

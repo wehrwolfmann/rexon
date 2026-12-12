@@ -828,3 +828,273 @@ fn py_int(s: &str) -> Option<i64> {
     }
     t.parse::<i64>().ok()
 }
+
+// ── Clicks on a live wallpaper under the desktop icons window (X11) ─────────
+
+pub mod click_through {
+    //! Clicks on a live wallpaper under the desktop icons window (X11).
+    //!
+    //! Why (robot, 06.12.2026, `desktop-wallpaper-clicks-packaged`): on MATE,
+    //! Xfce or Cinnamon on X11 with a compositor the file manager draws the icons
+    //! in a see-through window over the whole monitor, and the wallpaper window
+    //! lies under it (`wallpaper_mmap::x11_restack_goal`). Every click lands in
+    //! the icons window, even where it is transparent, so an interactive web
+    //! wallpaper of Wallpaper Engine never got one: the output element of the
+    //! wallpaper host forwards to the daemon only the events of its own window.
+    //! The daemon's own X11 client (`waywallen-x11` of waywallen-display) learned
+    //! to do this in PR #109; the packages of the distributions do not ship that
+    //! client, and on X11 outside KDE the output is Rexon's host.
+    //!
+    //! The rule is the same as in waywallen-x11, so a wallpaper behaves the same
+    //! whichever client shows it: the buttons are watched as XInput2 raw events
+    //! on the root window (they need no grab, and XI 2.1 delivers the release
+    //! even while the icons window holds the implicit grab of the press); a
+    //! press is forwarded only when the icons window is fully transparent in a
+    //! small square around the pointer — empty desktop, not an icon or its
+    //! label. The icons window gets the click as well (a click on empty desktop
+    //! deselects the icons, as before); opaque icons windows keep their clicks.
+    //!
+    //! Here are the decisions only; the X11 calls are in the host
+    //! (`rexon-gui::wallpaper_host`, the `x11_clicks` module).
+
+    /// Half the side of the square sampled around the pointer before a click
+    /// counts as landing on empty desktop: covers the gaps between the glyphs of
+    /// an icon label and between an icon and its label (the same 4 px as
+    /// waywallen-x11).
+    pub const PROBE_RADIUS: i32 = 4;
+
+    /// Hover over the icons window is followed at most this often, ms: raw
+    /// motion arrives at the mouse's report rate (up to 1000 per second).
+    pub const POINTER_INTERVAL_MS: u64 = 8;
+
+    /// The square of [`PROBE_RADIUS`] around `(x, y)` (window coordinates),
+    /// clipped to a window of `width` × `height`, as `(x, y, width, height)`.
+    /// `None` — the point is outside the window.
+    pub fn probe_rect(x: i32, y: i32, width: u32, height: u32) -> Option<(i32, i32, u32, u32)> {
+        let clip = |center: i32, size: u32| {
+            let start = (center - PROBE_RADIUS).max(0);
+            let end = (center + PROBE_RADIUS + 1).min(i32::try_from(size).unwrap_or(i32::MAX));
+            (start < end).then(|| (start, (end - start) as u32))
+        };
+        let (x, width) = clip(x, width)?;
+        let (y, height) = clip(y, height)?;
+        Some((x, y, width, height))
+    }
+
+    /// The bits of a pixel outside the visual's colour masks — the alpha channel
+    /// of a 32-bit ARGB visual (`0xff000000`); 0 for a visual without alpha.
+    pub fn alpha_mask(red: u32, green: u32, blue: u32) -> u32 {
+        !(red | green | blue)
+    }
+
+    /// Whether every pixel has zero alpha. Pixels are the values `XGetPixel`
+    /// gives (byte order already resolved). No alpha channel — no transparency;
+    /// no pixels — nothing proven.
+    pub fn fully_transparent(pixels: &[u32], alpha_mask: u32) -> bool {
+        alpha_mask != 0 && !pixels.is_empty() && pixels.iter().all(|p| p & alpha_mask == 0)
+    }
+
+    /// The core button a physical button is mapped to (`XGetPointerMapping`;
+    /// raw events carry physical buttons, a left-handed mouse swaps 1 and 3).
+    /// `None` — the button is disabled (mapped to 0) or out of range.
+    pub fn logical_button(map: &[u8], physical: u32) -> Option<u8> {
+        let physical = u8::try_from(physical).ok().filter(|b| *b > 0)?;
+        let logical = map
+            .get(usize::from(physical) - 1)
+            .copied()
+            .unwrap_or(physical);
+        (logical > 0).then_some(logical)
+    }
+
+    /// Qt mouse button codes (`Qt::MouseButton`), as the host passes them to
+    /// the window.
+    pub const QT_LEFT: i32 = 0x01;
+    pub const QT_RIGHT: i32 = 0x02;
+    pub const QT_MIDDLE: i32 = 0x04;
+    pub const QT_BACK: i32 = 0x08;
+    pub const QT_FORWARD: i32 = 0x10;
+
+    /// One wheel notch in Qt's angle units (eighths of a degree).
+    pub const WHEEL_NOTCH: i32 = 120;
+
+    /// What a core X11 button means for the wallpaper window.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum PointerAction {
+        /// A button: its Qt code.
+        Button(i32),
+        /// A wheel step, Qt angle delta: X11 reports each step as a press and a
+        /// release of buttons 4–7.
+        Wheel { dx: i32, dy: i32 },
+    }
+
+    /// A core X11 button number → what the wallpaper window gets. `None` — a
+    /// button the wallpaper has no use for.
+    pub fn pointer_action(button: u8) -> Option<PointerAction> {
+        Some(match button {
+            1 => PointerAction::Button(QT_LEFT),
+            2 => PointerAction::Button(QT_MIDDLE),
+            3 => PointerAction::Button(QT_RIGHT),
+            4 => PointerAction::Wheel {
+                dx: 0,
+                dy: WHEEL_NOTCH,
+            },
+            5 => PointerAction::Wheel {
+                dx: 0,
+                dy: -WHEEL_NOTCH,
+            },
+            6 => PointerAction::Wheel {
+                dx: WHEEL_NOTCH,
+                dy: 0,
+            },
+            7 => PointerAction::Wheel {
+                dx: -WHEEL_NOTCH,
+                dy: 0,
+            },
+            8 => PointerAction::Button(QT_BACK),
+            9 => PointerAction::Button(QT_FORWARD),
+            _ => return None,
+        })
+    }
+
+    /// What to do with a raw button event (the decision of the host's watcher).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ButtonVerdict {
+        /// Forward the press (and remember it: its release follows it).
+        Press,
+        /// Forward the release of a forwarded press — wherever the pointer is now.
+        Release,
+        /// A wheel step on empty desktop.
+        Wheel,
+        /// Not ours: the icons window or another window keeps it.
+        Ignore,
+    }
+
+    /// The decision for one raw button event.
+    ///
+    /// `pressed` — press or release; `held` — this button's press was forwarded;
+    /// `over_icons` — the pointer is over a see-through icons window (the root
+    /// child under the pointer is that window); `transparent` — the icons window
+    /// is fully transparent around the pointer. The release of a forwarded press
+    /// is always forwarded, otherwise the page would keep a button held down.
+    pub fn button_verdict(
+        action: PointerAction,
+        pressed: bool,
+        held: bool,
+        over_icons: bool,
+        transparent: bool,
+    ) -> ButtonVerdict {
+        if !pressed {
+            return if held && matches!(action, PointerAction::Button(_)) {
+                ButtonVerdict::Release
+            } else {
+                ButtonVerdict::Ignore
+            };
+        }
+        if !(over_icons && transparent) {
+            return ButtonVerdict::Ignore;
+        }
+        match action {
+            PointerAction::Button(_) => ButtonVerdict::Press,
+            PointerAction::Wheel { .. } => ButtonVerdict::Wheel,
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn probe_is_clipped_to_the_window() {
+            assert_eq!(probe_rect(100, 100, 1920, 1080), Some((96, 96, 9, 9)));
+            assert_eq!(probe_rect(0, 1079, 1920, 1080), Some((0, 1075, 5, 5)));
+            assert_eq!(probe_rect(-10, 5, 1920, 1080), None);
+            assert_eq!(probe_rect(5, 1090, 1920, 1080), None);
+        }
+
+        #[test]
+        fn only_zero_alpha_counts_as_empty_desktop() {
+            let argb = alpha_mask(0x00ff_0000, 0x0000_ff00, 0x0000_00ff);
+            assert_eq!(argb, 0xff00_0000);
+            assert!(fully_transparent(&[0, 0, 0], argb));
+            // A faint label shadow is not empty desktop.
+            assert!(!fully_transparent(&[0, 0x1700_0000, 0], argb));
+            // Colour bits with zero alpha are still transparent (premultiplied junk).
+            assert!(fully_transparent(&[0x0000_0017], argb));
+            // No alpha channel, no transparency; no pixels, nothing proven.
+            assert!(!fully_transparent(&[0, 0], 0));
+            assert!(!fully_transparent(&[], argb));
+        }
+
+        #[test]
+        fn raw_buttons_follow_the_pointer_map() {
+            let left_handed = [3, 2, 1, 4, 5];
+            assert_eq!(logical_button(&left_handed, 1), Some(3));
+            assert_eq!(logical_button(&left_handed, 3), Some(1));
+            assert_eq!(logical_button(&left_handed, 9), Some(9));
+            assert_eq!(logical_button(&[0, 2, 3], 1), None);
+            assert_eq!(logical_button(&[], 2), Some(2));
+            assert_eq!(logical_button(&[], 0), None);
+            assert_eq!(logical_button(&[], 256), None);
+        }
+
+        #[test]
+        fn core_buttons_map_to_qt_buttons_and_wheel_steps() {
+            assert_eq!(pointer_action(1), Some(PointerAction::Button(QT_LEFT)));
+            assert_eq!(pointer_action(2), Some(PointerAction::Button(QT_MIDDLE)));
+            assert_eq!(pointer_action(3), Some(PointerAction::Button(QT_RIGHT)));
+            assert_eq!(
+                pointer_action(4),
+                Some(PointerAction::Wheel { dx: 0, dy: 120 })
+            );
+            assert_eq!(
+                pointer_action(5),
+                Some(PointerAction::Wheel { dx: 0, dy: -120 })
+            );
+            assert_eq!(pointer_action(9), Some(PointerAction::Button(QT_FORWARD)));
+            assert_eq!(pointer_action(12), None);
+        }
+
+        #[test]
+        fn a_press_goes_to_the_wallpaper_only_on_empty_desktop() {
+            let left = PointerAction::Button(QT_LEFT);
+            assert_eq!(
+                button_verdict(left, true, false, true, true),
+                ButtonVerdict::Press
+            );
+            // On an icon or its label: the file manager keeps it.
+            assert_eq!(
+                button_verdict(left, true, false, true, false),
+                ButtonVerdict::Ignore
+            );
+            // Over another window (a panel, an application).
+            assert_eq!(
+                button_verdict(left, true, false, false, true),
+                ButtonVerdict::Ignore
+            );
+            let wheel = PointerAction::Wheel { dx: 0, dy: 120 };
+            assert_eq!(
+                button_verdict(wheel, true, false, true, true),
+                ButtonVerdict::Wheel
+            );
+            assert_eq!(
+                button_verdict(wheel, false, false, true, true),
+                ButtonVerdict::Ignore
+            );
+        }
+
+        #[test]
+        fn the_release_follows_its_forwarded_press_anywhere() {
+            let left = PointerAction::Button(QT_LEFT);
+            // Released over an icon or another window: still forwarded.
+            assert_eq!(
+                button_verdict(left, false, true, false, false),
+                ButtonVerdict::Release
+            );
+            // A release without a forwarded press is not ours.
+            assert_eq!(
+                button_verdict(left, false, false, true, true),
+                ButtonVerdict::Ignore
+            );
+        }
+    }
+}

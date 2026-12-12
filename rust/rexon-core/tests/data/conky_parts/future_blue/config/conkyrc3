@@ -1,0 +1,19 @@
+# Excerpt of Future Blue Conky, config/conkyrc3 (see ../../SOURCES.txt).
+background yes
+update_interval 1
+own_window yes
+alignment top_right
+gap_x 10
+gap_y 330
+lua_load ~/.Conky/future_blue/scripts/rings2.lua
+lua_draw_hook_pre main_rings
+
+TEXT
+${voffset -3}${goto 15}${font Future:size=10}HDD - WLAN${font}
+${voffset 28}${goto 36}/${goto 161}h
+${voffset -33}${goto 90}${fs_size}
+${voffset 6}${goto 90}${fs_free}
+${voffset 6}${goto 90}${fs_free_perc}%
+${voffset 16}${goto 15}Wireless${goto 156}Link
+
+

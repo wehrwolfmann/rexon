@@ -25,6 +25,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=FXTRANSLATE_REQUIRE_SIMD");
     println!("cargo:rerun-if-env-changed=FXT_GEMM_X86_ARCH");
     println!("cargo:rerun-if-env-changed=FXT_GEMM_X86_MULTI");
+    println!("cargo:rerun-if-env-changed=OBJCOPY");
     println!("cargo::rustc-check-cfg=cfg(fxt_multiarch)");
 
     let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
@@ -68,9 +69,15 @@ fn main() {
         // AVX2 baseline: runs on every x86-64-v2+ CPU. The exact VNNI kernels
         // behind CPUID dispatch are a possible follow-up.
         // FXT_GEMM_X86_ARCH (опыт замера): avx2 | avxvnni | avx512bw | avx512vnni
-        "x86_64" => match std::env::var("FXT_GEMM_X86_ARCH").unwrap_or_default().as_str() {
+        "x86_64" => match std::env::var("FXT_GEMM_X86_ARCH")
+            .unwrap_or_default()
+            .as_str()
+        {
             "avxvnni" => ("FXT_GEMM_AVXVNNI", "-mavx2 -mavxvnni"),
-            "avx512bw" => ("FXT_GEMM_AVX512BW", "-mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl"),
+            "avx512bw" => (
+                "FXT_GEMM_AVX512BW",
+                "-mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl",
+            ),
             "avx512vnni" => (
                 "FXT_GEMM_AVX512VNNI",
                 "-mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl -mavx512vnni",
@@ -91,8 +98,39 @@ fn main() {
     // прочие символы локальными: иначе компоновщик мог бы слить одинаково
     // названные шаблонные копии из разных наборов и подсунуть сборке под AVX2
     // тело, скомпилированное под AVX-512.
-    let multi = arch == "x86_64" && std::env::var_os("FXT_GEMM_X86_MULTI").is_some();
-    if multi {
+    //
+    // aarch64 always builds two kernels: i8mm (`usdot`, Armv8.6 and optional
+    // from Armv8.2: Neoverse V1/N2, Cortex-X2/A710 and later, Apple M2 and
+    // later) and plain NEON, which every aarch64 CPU has. A single i8mm build
+    // dies with SIGILL on the first multiply on CPUs without it (Cortex-A72/A76,
+    // so Raspberry Pi 4 and 5, Neoverse N1, Apple M1). gemmology has no `sdot`
+    // (dotprod) kernel, so there is no third variant in between. The i8mm unit
+    // is compiled for Armv8-A plus i8mm only, which is exactly what the run
+    // time check (`is_aarch64_feature_detected!("i8mm")`) proves.
+    let x86_targets: [(&str, &str, &str); 4] = [
+        ("avx2", "FXT_GEMM_AVX2", "-mavx2"),
+        ("avxvnni", "FXT_GEMM_AVXVNNI", "-mavx2 -mavxvnni"),
+        (
+            "avx512bw",
+            "FXT_GEMM_AVX512BW",
+            "-mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl",
+        ),
+        (
+            "avx512vnni",
+            "FXT_GEMM_AVX512VNNI",
+            "-mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl -mavx512vnni",
+        ),
+    ];
+    let aarch64_targets: [(&str, &str, &str); 2] = [
+        ("i8mm", "FXT_GEMM_I8MM", "-march=armv8-a+i8mm"),
+        ("neon64", "FXT_GEMM_NEON64", "-march=armv8-a"),
+    ];
+    let targets: &[(&str, &str, &str)] = match arch.as_str() {
+        "x86_64" if std::env::var_os("FXT_GEMM_X86_MULTI").is_some() => &x86_targets,
+        "aarch64" => &aarch64_targets,
+        _ => &[],
+    };
+    if !targets.is_empty() {
         let vendor = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("vendor");
         let gemmology = std::env::var_os("GEMMOLOGY_DIR")
             .map(PathBuf::from)
@@ -106,21 +144,7 @@ fn main() {
         }
         println!("cargo:rerun-if-changed=src/gemmology_shim.cpp");
         let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-        let targets: [(&str, &str, &str); 4] = [
-            ("avx2", "FXT_GEMM_AVX2", "-mavx2"),
-            ("avxvnni", "FXT_GEMM_AVXVNNI", "-mavx2 -mavxvnni"),
-            (
-                "avx512bw",
-                "FXT_GEMM_AVX512BW",
-                "-mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl",
-            ),
-            (
-                "avx512vnni",
-                "FXT_GEMM_AVX512VNNI",
-                "-mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl -mavx512vnni",
-            ),
-        ];
-        for (name, define, flags) in targets {
+        for &(name, define, flags) in targets {
             let mut build = cc::Build::new();
             build
                 .cpp(true)
@@ -148,23 +172,31 @@ fn main() {
             // Сделать локальными все скрытые символы: только 7 точек входа с
             // суффиксом остаются глобальными, шаблонные копии — нет.
             for o in &objs {
-                let st = std::process::Command::new("objcopy")
-                    .arg("--localize-hidden")
-                    .arg(o)
-                    .status();
-                match st {
-                    Ok(s) if s.success() => {}
-                    _ => {
-                        bail(format!("objcopy --localize-hidden не сработал на {}", o.display()));
-                        return;
-                    }
+                // `$OBJCOPY` when set, then the host's `objcopy` (as before),
+                // then `llvm-objcopy`, which reads every target: a cross build
+                // whose objects the host's GNU objcopy cannot read gets there.
+                let ok = objcopy_candidates().iter().any(|tool| {
+                    std::process::Command::new(tool)
+                        .arg("--localize-hidden")
+                        .arg(o)
+                        .stderr(std::process::Stdio::null())
+                        .status()
+                        .is_ok_and(|s| s.success())
+                });
+                if !ok {
+                    bail(format!(
+                        "objcopy --localize-hidden не сработал на {}",
+                        o.display()
+                    ));
+                    return;
                 }
             }
             // Заархивировать в свою статическую библиотеку и слинковать.
             let lib = out_dir.join(format!("libgemmology_shim_{name}.a"));
             let _ = std::fs::remove_file(&lib);
-            let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
-            let mut cmd = std::process::Command::new(&ar);
+            // cc's archiver: `AR_<target>`/`AR` or the target's own `ar`, so a
+            // cross build gets an index the target linker can read.
+            let mut cmd = build.get_archiver();
             cmd.arg("crs").arg(&lib);
             for o in &objs {
                 cmd.arg(o);
@@ -234,4 +266,12 @@ fn main() {
         }
         Err(e) => bail(format!("gemmology C++ build failed ({e})")),
     }
+}
+
+/// Tools tried in turn for `objcopy --localize-hidden`: `$OBJCOPY` when set,
+/// then the host's `objcopy`, then `llvm-objcopy`.
+fn objcopy_candidates() -> Vec<String> {
+    let mut tools: Vec<String> = std::env::var("OBJCOPY").into_iter().collect();
+    tools.extend(["objcopy".to_string(), "llvm-objcopy".to_string()]);
+    tools
 }

@@ -11,6 +11,8 @@ use prost::Message;
 use rexon_core::proto::control as pb;
 use rexon_core::we_query as q;
 
+mod i18n_pin;
+
 /// A response frame: status OK and a payload.
 fn ok_frame(payload: pb::response::Payload) -> Vec<u8> {
     frame(pb::Status::Ok as i32, String::new(), Some(payload))
@@ -606,4 +608,48 @@ fn presentation_ids_and_target_labels_drop_repeats_in_snapshot_order() {
     let labels = ["DP-1".to_string(), "Холст".to_string(), "DP-1".to_string()];
     assert_eq!(q::presentation_target_summary(&labels), "DP-1 · Холст");
     assert_eq!(q::presentation_target_summary(&[]), "");
+}
+
+/// The robot's 06.12.2026 case: a renderer that died while starting. The tab
+/// says what happened and what to do; the daemon's words stay for «Copy».
+#[test]
+fn a_renderer_that_did_not_start_is_said_in_words() {
+    let web_x11 = "spawn failed: recv Ready: peer closed connection; renderer=weweb-renderer \
+                   bin=/usr/bin/owe-web: BrowserHost::Init failed";
+    let web = q::human_daemon_error(web_x11, true).expect("a known kind");
+    assert!(web.contains("X11 session"), "{web}");
+    // The same failure outside X11 is not blamed on the session.
+    let other = q::human_daemon_error(web_x11, false).expect("a known kind");
+    assert!(other.starts_with("The wallpaper did not start"), "{other}");
+    let scene = q::human_daemon_error("spawn failed: renderer=wescene-renderer: exit 1", true)
+        .expect("a known kind");
+    assert_eq!(scene, other);
+    // An unknown kind is shown as the daemon said it.
+    assert_eq!(q::human_daemon_error("library not found", true), None);
+    assert_eq!(
+        q::daemon_error_for_person("library not found"),
+        "library not found"
+    );
+
+    let _lang = i18n_pin::en();
+    let shown = q::daemon_error_for_person("spawn failed: renderer=wescene-renderer: exit 1");
+    assert!(shown.starts_with("The wallpaper did not start"), "{shown}");
+    assert!(!shown.contains("spawn failed"), "{shown}");
+    assert_eq!(
+        q::error_details(&shown),
+        "spawn failed: renderer=wescene-renderer: exit 1"
+    );
+    assert_eq!(q::error_details("anything else"), "anything else");
+
+    // Through the response path every query takes.
+    let mut st = q::QueryState::default();
+    q::begin_call(&mut st, true);
+    let f = frame(
+        pb::Status::Internal as i32,
+        "spawn failed: renderer=wescene-renderer: exit 1".into(),
+        None,
+    );
+    q::apply_ack(&mut st, &f).unwrap();
+    assert_eq!(st.status, q::STATUS_ERROR);
+    assert_eq!(st.error, shown);
 }

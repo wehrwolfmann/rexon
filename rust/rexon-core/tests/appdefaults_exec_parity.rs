@@ -1334,7 +1334,7 @@ fn english_switcher_log_has_no_russian() {
 
 /// The 08.11.2026 case: Deepin brought in fcitx5 and its helper, their autostart
 /// without `OnlyShowIn=` started in MATE and hijacked the keyboard layouts. Logging into the session
-/// creates user copies with `OnlyShowIn=Deepin;DDE;`.
+/// creates user copies with `OnlyShowIn=DDE;`.
 #[test]
 fn login_confines_deepin_input_method_autostart() {
     let helper = "/etc/xdg/autostart/fcitx5-helper.desktop";
@@ -1354,7 +1354,7 @@ fn login_confines_deepin_input_method_autostart() {
         let text = io
             .content(&format!("{CFG}/autostart/{name}"))
             .unwrap_or_default();
-        assert!(text.contains("OnlyShowIn=Deepin;DDE;"), "{name}: {text}");
+        assert!(text.contains("OnlyShowIn=DDE;"), "{name}: {text}");
         assert!(text.contains("X-Rexon-Confined=true"), "{name}: {text}");
     }
     // A second login rewrites nothing: the copy is already ours.
@@ -1398,7 +1398,7 @@ fn login_keeps_input_method_installed_on_purpose() {
 #[test]
 fn confined_autostart_respects_existing_choices() {
     use rexon_core::appdefaults::{self as ad, ConfinedCopy};
-    let only = "Deepin;DDE;";
+    let only = "DDE;";
     // The person's own copy (no mark) — never touched, whatever the system has.
     let mine = "[Desktop Entry]\nHidden=true\n";
     assert_eq!(
@@ -1416,7 +1416,7 @@ fn confined_autostart_respects_existing_choices() {
     );
     let text = ad::confined_autostart_text("[Desktop Entry]\nNotShowIn=KDE;\nExec=x\n", only);
     assert!(!text.contains("NotShowIn"));
-    assert!(text.ends_with("OnlyShowIn=Deepin;DDE;\nX-Rexon-Confined=true\n"));
+    assert!(text.ends_with("OnlyShowIn=DDE;\nX-Rexon-Confined=true\n"));
     // COSMIC does not read `Hidden`: the restriction is OnlyShowIn only.
     let t = ad::confined_autostart_text("[Desktop Entry]\nExec=x\nHidden=false\n", only);
     assert!(!t.contains("Hidden"), "{t}");
@@ -1428,7 +1428,7 @@ fn confined_autostart_respects_existing_choices() {
 #[test]
 fn confined_copy_four_cases() {
     use rexon_core::appdefaults::{self as ad, ConfinedCopy};
-    let only = "Deepin;DDE;";
+    let only = "DDE;";
     let v1 = "[Desktop Entry]\nExec=fcitx5 -d\n";
     let v2 = "[Desktop Entry]\nExec=fcitx5 -d --replace\n";
     let ours_v1 = ad::confined_autostart_text(v1, only);

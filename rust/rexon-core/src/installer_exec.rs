@@ -303,6 +303,21 @@ impl InstallLayout {
         fhs.then(|| prefix.to_string())
     }
 
+    /// Where a self-contained build ([`PayloadSource::bundle_prefix`]: an
+    /// AppImage, an unpacked AppDir) installed into this layout runs from: its
+    /// whole prefix lies in `<lib_dir>/usr` with its shape intact, the window
+    /// in `<lib_dir>/usr/lib/rexon`, the host and the splash in
+    /// `<lib_dir>/usr/bin`, Qt and the other bundled libraries in
+    /// `<lib_dir>/usr/lib`. The binaries find them through their own RUNPATH
+    /// (`$ORIGIN/..`, `$ORIGIN/../lib`) and `qt.conf` — the same contract as
+    /// inside the image, no `LD_LIBRARY_PATH` (see `self_locate`).
+    pub fn bundled(&self) -> Self {
+        Self::under_prefix(
+            &format!("{}/{BUNDLE_PREFIX_NAME}", self.lib_dir),
+            LIB_DIR_NAMES[0],
+        )
+    }
+
     /// The bundled wallpaper engine (`waywallen.AppImage` + `plugins/`) of this
     /// layout — the package's one is `we_client::ENGINE_DIR`.
     pub fn engine_dir(&self) -> String {
@@ -318,6 +333,29 @@ impl InstallLayout {
     /// `login_rescue::RESCUE_BIN_PACKAGE`).
     pub fn login_rescue(&self) -> String {
         format!("{}/{}", self.lib_dir, crate::login_rescue::RESCUE_BIN_NAME)
+    }
+
+    /// Where the wallpaper add-on of a shell (`src_name`:
+    /// [`GNOME_EXTENSION_SRC`], [`CINNAMON_EXTENSION_SRC`]) may lie in this
+    /// layout, in order: `<package_dir>/<src_name>/<id>` (the developer tree)
+    /// and `<prefix>/share/<shell>/extensions/<id>` (the package and the
+    /// AppImage put it there, `scripts/package-build`). Knowing only the first,
+    /// an install from the AppImage skipped the step and left the shells
+    /// without the add-on (LMDE 7, 08.12.2026).
+    pub fn extension_sources(&self, src_name: &str) -> Vec<String> {
+        let mut out = vec![format!(
+            "{}/{src_name}/{}",
+            self.package_dir(),
+            inst::EXT_ID
+        )];
+        if let Some(prefix) = self.prefix() {
+            out.push(format!(
+                "{prefix}/share/{}/extensions/{}",
+                shell_extensions_folder(src_name),
+                inst::EXT_ID
+            ));
+        }
+        out
     }
 
     /// Translation directories of this layout, most specific first:
@@ -403,6 +441,14 @@ pub const LIB_DIR_NAMES: [&str; 2] = ["lib", "lib64"];
 pub const ENGINE_DIR_NAME: &str = "engine";
 /// The window icon file inside the Rexon directory.
 pub const ICON_FILE_NAME: &str = "rexon_icon.png";
+/// The directory a self-contained build's prefix keeps inside the install
+/// directory ([`InstallLayout::bundled`]) — the AppDir's own `usr`.
+pub const BUNDLE_PREFIX_NAME: &str = "usr";
+/// The mark of a self-contained build: `qt.conf` next to the window. The
+/// AppImage build writes it (`packaging/appimage/build`, `inside_qt_conf`);
+/// a distribution package and the developer tree have none — their Qt is the
+/// system's.
+pub const BUNDLE_QT_CONF: &str = "qt.conf";
 
 // ============================================================================
 // What we install: the payload source
@@ -429,6 +475,15 @@ pub struct PayloadSource {
     /// Not in the payload — the install doesn't install it and removes the old one:
     /// the window would reject a helper from a different build anyway.
     pub priv_helper: Option<String>,
+    /// The prefix of a self-contained build (an AppImage mount, an unpacked
+    /// AppDir): `Some` when the window lies in `<prefix>/lib/rexon` next to
+    /// [`BUNDLE_QT_CONF`]. Its binaries carry their own Qt in `<prefix>/lib`,
+    /// `<prefix>/plugins` and `<prefix>/qml` and find it by RUNPATH relative to
+    /// themselves, so the install takes the WHOLE prefix and keeps its shape
+    /// ([`InstallLayout::bundled`]). Copying only `lib/rexon` (as before
+    /// 08.12.2026) left a window that looked for Qt in `/usr/local/lib` and,
+    /// on a system with an older Qt (LMDE 7: 6.8), did not start at all.
+    pub bundle_prefix: Option<String>,
 }
 
 impl PayloadSource {
@@ -444,6 +499,10 @@ impl PayloadSource {
     pub fn from_layout<IO: SystemIo + ?Sized>(io: &IO, l: &InstallLayout) -> Self {
         let file = |p: String| io.is_file(&p).then_some(p);
         let qml = l.qml_modules();
+        let bundle_prefix = l
+            .prefix()
+            .filter(|prefix| l.lib_dir == Self::bundle_window_dir(prefix))
+            .filter(|_| io.is_file(&format!("{}/{BUNDLE_QT_CONF}", l.lib_dir)));
         PayloadSource {
             package_dir: l.package_dir(),
             icon_dir: l.lib_dir.clone(),
@@ -453,6 +512,24 @@ impl PayloadSource {
             qml_modules: io.is_dir(&qml).then_some(qml),
             filter_lib: file(l.filter_lib()),
             priv_helper: file(format!("{}/{}", l.bin_dir, plan::SESSION_HELPER_NAME)),
+            bundle_prefix,
+        }
+    }
+
+    /// `<prefix>/lib/rexon` — the only shape [`InstallLayout::bundled`] lays out.
+    fn bundle_window_dir(prefix: &str) -> String {
+        format!("{prefix}/{}/{LIB_SUBDIR}", LIB_DIR_NAMES[0])
+    }
+
+    /// The layout the installed copy runs from when the payload is installed
+    /// into `target`: `target` itself, or for a self-contained build its
+    /// prefix inside `target` ([`InstallLayout::bundled`]). The desktop
+    /// entries, the `rexon` command and the wallpaper add-ons follow it.
+    pub fn runs_from(&self, target: &InstallLayout) -> InstallLayout {
+        if self.bundle_prefix.is_some() {
+            target.bundled()
+        } else {
+            target.clone()
         }
     }
 
@@ -490,6 +567,7 @@ impl PayloadSource {
             qml_modules,
             filter_lib: built(qm::FILTER_LIB_NAME),
             priv_helper: built(plan::SESSION_HELPER_NAME),
+            bundle_prefix: None,
         }
     }
 
@@ -1019,7 +1097,11 @@ fn stage_path_is_plain(path: &str) -> bool {
 /// Everything the root script is assembled from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SystemScriptParams {
+    /// Where the program folder and the `rexon` command go.
     pub target: InstallLayout,
+    /// The layout the installed copy runs from ([`PayloadSource::runs_from`]):
+    /// `target` itself, or a self-contained build's prefix inside it.
+    pub runs_from: InstallLayout,
     pub desktop_dir: String,
     /// hicolor icon root (for refreshing the icon cache).
     pub icon_root: String,
@@ -1105,6 +1187,16 @@ pub fn extension_targets(
     ]
 }
 
+/// The shell's own name of its extensions folder (`share/<it>/extensions`)
+/// for an add-on folder of the package data.
+pub fn shell_extensions_folder(src_name: &str) -> &str {
+    match src_name {
+        GNOME_EXTENSION_SRC => "gnome-shell",
+        CINNAMON_EXTENSION_SRC => "cinnamon",
+        other => other,
+    }
+}
+
 /// Program that compiles the extension's settings schemas.
 pub const GLIB_COMPILE_SCHEMAS: &str = "glib-compile-schemas";
 /// Program that updates the menu desktop entry database.
@@ -1183,6 +1275,17 @@ pub fn install_script(p: &SystemScriptParams) -> String {
 
     line(step("launcher"));
     put("launcher").into_iter().for_each(&mut line);
+    // A host or splash this install does not put next to the command is
+    // removed: a copy left by an earlier install is another build, and the
+    // lookups by `PATH` would still find it.
+    for (with, path) in [
+        (p.with_wallpaper_host, p.target.wallpaper_host()),
+        (p.with_splash_overlay, p.target.splash_overlay()),
+    ] {
+        if !with {
+            line(format!("rm -f -- {}", q(&path)));
+        }
+    }
 
     line(step("menu"));
     put("menu").into_iter().for_each(&mut line);
@@ -1228,34 +1331,36 @@ pub fn install_script(p: &SystemScriptParams) -> String {
     }
 
     line(step("extensions"));
-    let pairs: Vec<String> = extension_targets(&p.gnome_ext_dir, &p.cinnamon_ext_dir)
-        .iter()
-        .map(|(src, dest)| q(&format!("{src}|{dest}")))
-        .collect();
-    line(format!("for de_pair in {}; do", pairs.join(" ")));
-    line("    DE_DIR=\"${de_pair%|*}\"".into());
-    line("    DEST_BASE=\"${de_pair#*|}\"".into());
-    line(format!(
-        "    EXT_SRC={}/\"$DE_DIR\"/{}",
-        q(&p.target.package_dir()),
-        inst::EXT_ID
-    ));
-    line(format!("    EXT_DEST=\"$DEST_BASE\"/{}", inst::EXT_ID));
-    line(format!("    rm -rf \"$DEST_BASE\"/{}", inst::EXT_ID_LEGACY));
-    line("    if [ -d \"$EXT_SRC\" ]; then".into());
-    line("        rm -rf \"$EXT_DEST\"".into());
-    line("        mkdir -p \"$DEST_BASE\"".into());
-    line("        cp -r --preserve=mode \"$EXT_SRC\" \"$EXT_DEST\"".into());
-    line("        chown -R root:root \"$EXT_DEST\"".into());
-    line(
-        format!("        if command -v {GLIB_COMPILE_SCHEMAS} >/dev/null 2>&1 && [ -d \"$EXT_DEST/schemas\" ]; then"),
-    );
-    line(format!(
-        "            {GLIB_COMPILE_SCHEMAS} \"$EXT_DEST/schemas/\" 2>/dev/null || true"
-    ));
-    line("        fi".into());
-    line("    fi".into());
-    line("done".into());
+    // Each shell's add-on from the first place of the installed copy that has
+    // it ([`InstallLayout::extension_sources`]).
+    for (src_name, dest_base) in extension_targets(&p.gnome_ext_dir, &p.cinnamon_ext_dir) {
+        let sources: Vec<String> = p
+            .runs_from
+            .extension_sources(src_name)
+            .iter()
+            .map(|c| q(c))
+            .collect();
+        line(format!("EXT_DEST={}/{}", q(&dest_base), inst::EXT_ID));
+        line(format!("rm -rf {}/{}", q(&dest_base), inst::EXT_ID_LEGACY));
+        line("EXT_SRC=".into());
+        line(format!(
+            "for c in {}; do if [ -d \"$c\" ]; then EXT_SRC=\"$c\"; break; fi; done",
+            sources.join(" ")
+        ));
+        line("if [ -n \"$EXT_SRC\" ]; then".into());
+        line("    rm -rf \"$EXT_DEST\"".into());
+        line(format!("    mkdir -p {}", q(&dest_base)));
+        line("    cp -r --preserve=mode \"$EXT_SRC\" \"$EXT_DEST\"".into());
+        line("    chown -R root:root \"$EXT_DEST\"".into());
+        line(format!(
+            "    if command -v {GLIB_COMPILE_SCHEMAS} >/dev/null 2>&1 && [ -d \"$EXT_DEST/schemas\" ]; then"
+        ));
+        line(format!(
+            "        {GLIB_COMPILE_SCHEMAS} \"$EXT_DEST/schemas/\" 2>/dev/null || true"
+        ));
+        line("    fi".into());
+        line("fi".into());
+    }
     lines.join("\n") + "\n"
 }
 
@@ -1519,15 +1624,20 @@ pub fn system_script_params<IO: InstallIo + ?Sized>(
     let sys = inst::install_paths(InstallMode::System, "", None);
     let (icons, _) = icon_plan(io, &req.payload.icon_dir, stage);
     let qt_style_present = io.which("qt6ct") || io.which("qt5ct");
+    let target = InstallLayout::system();
+    // A self-contained build keeps its host and splash inside its own prefix
+    // (`<prefix>/bin`): outside it they would not find its Qt.
+    let own_bins = req.payload.bundle_prefix.is_none();
     SystemScriptParams {
-        target: InstallLayout::system(),
+        runs_from: req.payload.runs_from(&target),
+        target,
         desktop_dir: sys.desktop_dir.unwrap_or_default(),
         icon_root: sys.icon_root.unwrap_or_default(),
         gnome_ext_dir: sys.gnome_ext_dir.unwrap_or_default(),
         cinnamon_ext_dir: sys.cinnamon_ext_dir.unwrap_or_default(),
         stage: stage.clone(),
-        with_wallpaper_host: req.payload.wallpaper_host.is_some(),
-        with_splash_overlay: req.payload.splash_overlay.is_some(),
+        with_wallpaper_host: own_bins && req.payload.wallpaper_host.is_some(),
+        with_splash_overlay: own_bins && req.payload.splash_overlay.is_some(),
         with_priv_helper: req.payload.priv_helper.is_some(),
         icons,
         passwordless_rule: req.passwordless_rule,
@@ -1635,6 +1745,16 @@ fn stage_program_files<IO: InstallIo + ?Sized>(
 ) -> Result<(), InstallFailure> {
     use InstallStep::CopyFiles;
     prep(CopyFiles, io.make_dirs(&staged.lib_dir, Some(0o755)))?;
+    // A self-contained build goes whole, its shape intact: its binaries
+    // find their Qt only relative to themselves.
+    if let Some(prefix) = &pay.bundle_prefix {
+        let into = format!("{}/{BUNDLE_PREFIX_NAME}", staged.lib_dir);
+        prep(
+            CopyFiles,
+            io.copy_tree(prefix, &into, &payload_skip, &payload_mode),
+        )?;
+        return Ok(());
+    }
     prep(
         CopyFiles,
         io.copy_tree(
@@ -1758,9 +1878,14 @@ fn run_staged<IO: InstallIo + ?Sized>(
     let mut params = system_script_params(io, req, stage);
     let target_layout = params.target.clone();
     let target = &target_layout;
+    let runs_from = params.runs_from.clone();
     let staged = stage.layout();
     let pay = &req.payload;
-    let entry = installed_entry(req.entry_env.as_deref(), target, pay.main_window.is_some());
+    let entry = installed_entry(
+        req.entry_env.as_deref(),
+        &runs_from,
+        pay.main_window.is_some(),
+    );
     let cancelled = || cancel.is_cancelled();
 
     // ── Program files ───────────────────────────────────────────────
@@ -1773,11 +1898,19 @@ fn run_staged<IO: InstallIo + ?Sized>(
 
     // ── Launch commands ─────────────────────────────────────────────
     say(Launcher, 0.12);
-    for (src, dst) in [
-        (&pay.wallpaper_host, staged.wallpaper_host()),
-        (&pay.splash_overlay, staged.splash_overlay()),
+    for (with, src, dst) in [
+        (
+            params.with_wallpaper_host,
+            &pay.wallpaper_host,
+            staged.wallpaper_host(),
+        ),
+        (
+            params.with_splash_overlay,
+            &pay.splash_overlay,
+            staged.splash_overlay(),
+        ),
     ] {
-        if let Some(src) = src {
+        if let (true, Some(src)) = (with, src) {
             prep(Launcher, io.copy_file_mode(src, &dst, 0o755))?;
         }
     }
@@ -1785,7 +1918,7 @@ fn run_staged<IO: InstallIo + ?Sized>(
         Launcher,
         io.write_file_mode(
             &staged.launcher(),
-            &inst::system_launcher(&target.lib_dir),
+            &inst::system_launcher(&runs_from.lib_dir),
             0o755,
         ),
     )?;
@@ -2101,19 +2234,13 @@ fn refresh_caches<IO: InstallIo + ?Sized>(
 /// twice; our own extension missing from the payload is not an error.
 fn install_extension<IO: InstallIo + ?Sized>(
     io: &IO,
-    package_dir: &str,
-    src_name: &str,
+    sources: &[String],
     dest_base: &str,
 ) -> Result<(), String> {
     io.remove_tree(&format!("{dest_base}/{}", inst::EXT_ID_LEGACY));
-    let src = format!(
-        "{}/{src_name}/{}",
-        package_dir.trim_end_matches('/'),
-        inst::EXT_ID
-    );
-    if !io.is_dir(&src) {
+    let Some(src) = sources.iter().find(|c| io.is_dir(c)) else {
         return Ok(());
-    }
+    };
     let dst = format!("{dest_base}/{}", inst::EXT_ID);
     io.make_dirs(dest_base, None)?;
     io.remove_tree(&dst);
@@ -2228,7 +2355,12 @@ fn run_user<IO: InstallIo + ?Sized>(
         sink.progress(STAGE_INSTALL, &step.progress_line(lang), Some(fraction));
     };
     let dir = |d: &Option<String>| d.clone().unwrap_or_default();
-    let entry = installed_entry(req.entry_env.as_deref(), target, pay.main_window.is_some());
+    let runs_from = pay.runs_from(target);
+    let entry = installed_entry(
+        req.entry_env.as_deref(),
+        &runs_from,
+        pay.main_window.is_some(),
+    );
 
     if is_redirected(io, &target.lib_dir) {
         return Err(Some(InstallFailure::StepFailed {
@@ -2269,15 +2401,20 @@ fn run_user<IO: InstallIo + ?Sized>(
     // ── Launch commands ─────────────────────────────────────────────
     say(Launcher, 0.4);
     prep(Launcher, io.make_dirs(&target.bin_dir, None))?;
+    // A self-contained build keeps its host and splash in its own prefix; a
+    // copy an earlier install left next to the command is removed (the same
+    // rule as the system install's script).
+    let own_bins = pay.bundle_prefix.is_none();
     for (src, dst) in [
         (&pay.wallpaper_host, target.wallpaper_host()),
         (&pay.splash_overlay, target.splash_overlay()),
     ] {
-        if let Some(src) = src {
-            prep(Launcher, place_file(io, src, &dst, 0o755))?;
+        match src {
+            Some(src) if own_bins => prep(Launcher, place_file(io, src, &dst, 0o755))?,
+            _ => io.remove_file(&dst),
         }
     }
-    let launcher = inst::user_launcher(&target.lib_dir);
+    let launcher = inst::user_launcher(&runs_from.lib_dir);
     prep(
         Launcher,
         replace_text(io, &target.launcher(), &launcher, 0o755),
@@ -2331,7 +2468,7 @@ fn run_user<IO: InstallIo + ?Sized>(
     {
         prep(
             WallpaperAddons,
-            install_extension(io, &target.package_dir(), src_name, &dest_base),
+            install_extension(io, &runs_from.extension_sources(src_name), &dest_base),
         )?;
     }
 
@@ -3038,6 +3175,24 @@ fn release_session_guard<IO: InstallIo + ?Sized>(io: &IO) {
             io.remove_file(&copy);
         }
     }
+    // Autostart at login: Rexon's own records (the tray, the login splash,
+    // default applications, the wallpaper engine) and its lines in compositor
+    // configs go — without the program they would start nothing, or fail at
+    // every login. The Conky widget records and their lines stay working
+    // without Rexon (`compositor_autostart::remove_rexon_autostart`).
+    {
+        let abs_env = |k: &str| Some(io.env(k)).filter(|v| v.starts_with('/'));
+        let env = crate::compositor_autostart::SessionEnv {
+            home: home.clone(),
+            config_home: config.clone(),
+            data_home: crate::utils::data_home(abs_env("XDG_DATA_HOME").as_deref(), &home),
+            sysconf: "/etc".to_string(),
+            ..Default::default()
+        };
+        for p in crate::compositor_autostart::remove_rexon_autostart(&env) {
+            crate::log_info!("install", "uninstall: autostart {p} removed");
+        }
+    }
     // Light and dark on a schedule: the timer, the service and autostart would
     // wake up nothing without Rexon. The Plasma setting (its own «Automatically»)
     // is left alone — it is Plasma's own setting.
@@ -3430,6 +3585,64 @@ mod tests {
     }
 
     const STAGE: &str = "/tmp/rexon_install_T";
+
+    /// ⛔ Everything the system install puts is in the uninstall list: the
+    /// program folder, every single file (all flags on, every icon size, the
+    /// SVG) and both shell extensions. On 08.12.2026 /usr/share/pixmaps/rexon.png
+    /// and the hicolor icons outlived "Uninstall" on LMDE 7: the install took
+    /// them from `icon_targets`, the uninstall list never knew them.
+    #[test]
+    fn system_uninstall_covers_every_installed_path() {
+        let stage = StagePaths::new(STAGE);
+        let sys = inst::install_paths(InstallMode::System, "", None);
+        let p = SystemScriptParams {
+            target: InstallLayout::system(),
+            runs_from: InstallLayout::system().bundled(),
+            desktop_dir: sys.desktop_dir.clone().unwrap(),
+            icon_root: sys.icon_root.clone().unwrap(),
+            gnome_ext_dir: sys.gnome_ext_dir.clone().unwrap(),
+            cinnamon_ext_dir: sys.cinnamon_ext_dir.clone().unwrap(),
+            stage: stage.clone(),
+            with_wallpaper_host: true,
+            with_splash_overlay: true,
+            with_priv_helper: true,
+            icons: IconSet {
+                sizes: ICON_SIZES
+                    .iter()
+                    .map(|s| (*s, format!("{STAGE}/icons/rexon_icon_{s}.png")))
+                    .collect(),
+                svg: Some(format!("{STAGE}/icons/rexon.svg")),
+                master: Some(format!("{STAGE}/icons/rexon_icon.png")),
+            },
+            passwordless_rule: true,
+            dep_lines: String::new(),
+            manifest: StageManifest::default(),
+        };
+        let removed = inst::uninstall_system_paths(&sys);
+        let covered = |dst: &str| {
+            removed
+                .iter()
+                .any(|r| dst == r || dst.starts_with(&format!("{}/", r.trim_end_matches('/'))))
+        };
+        let mut installed: Vec<String> = vec![p.target.lib_dir.clone()];
+        installed.extend(
+            single_file_installs(&p)
+                .into_iter()
+                .map(|(_, _, dst, _)| dst),
+        );
+        installed.extend(
+            extension_targets(&p.gnome_ext_dir, &p.cinnamon_ext_dir)
+                .iter()
+                .map(|(_, dest)| format!("{dest}/{}", inst::EXT_ID)),
+        );
+        let missed: Vec<&String> = installed.iter().filter(|d| !covered(d)).collect();
+        assert!(missed.is_empty(), "installed but never removed: {missed:?}");
+        let script = inst::uninstall_system_script(&sys);
+        assert!(
+            script.contains("rm -rf /usr/share/pixmaps/rexon.png\n"),
+            "{script}"
+        );
+    }
     const RU: Lang = Lang::Ru;
 
     type Reply = Box<dyn Fn(&[String]) -> RunOut>;
@@ -3770,6 +3983,7 @@ mod tests {
             qml_modules: Some("/src/qml_modules".into()),
             filter_lib: Some("/src/qml_modules/waywallen/control/librexon_qt_filter.so".into()),
             priv_helper: Some("/src/bin/rexon-priv-helper".into()),
+            bundle_prefix: None,
         }
     }
 
@@ -4311,6 +4525,154 @@ mod tests {
         }
     }
 
+    /// A self-contained build (an AppImage) is installed whole: its prefix
+    /// goes into `/usr/local/lib/rexon/usr` with its shape intact, the menu
+    /// entry and the `rexon` command lead to the window inside it, its host and
+    /// splash stay inside it, and the ones an earlier install left next to the
+    /// command are removed. LMDE 7, 08.12.2026: only `usr/lib/rexon` was
+    /// copied, and the window looked for Qt in `/usr/local/lib`.
+    #[test]
+    fn a_self_contained_build_is_installed_whole() {
+        let mut io = FakeIo::ok();
+        let app = "/tmp/.mount_RexonX/usr";
+        for f in [
+            format!("{app}/lib/rexon/rexon-main-window"),
+            format!("{app}/lib/rexon/{BUNDLE_QT_CONF}"),
+            format!("{app}/bin/rexon-wallpaper-host"),
+            format!("{app}/bin/rexon-splash-overlay"),
+        ] {
+            io.files.insert(f);
+        }
+        io.dirs.insert(format!("{app}/lib/rexon/rexon"));
+        let mut req = request();
+        req.payload = PayloadSource::for_running(
+            &io,
+            &format!("{app}/lib/rexon/rexon-main-window"),
+            "",
+            "/h",
+            None,
+        );
+        assert_eq!(req.payload.bundle_prefix.as_deref(), Some(app));
+        let (r, _) = install(&io, &req);
+        assert!(r.ok(), "{r:?}");
+
+        let target = InstallLayout::system();
+        let runs = target.bundled();
+        assert_eq!(
+            runs.main_window(),
+            "/usr/local/lib/rexon/usr/lib/rexon/rexon-main-window"
+        );
+        assert_eq!(
+            runs.wallpaper_host(),
+            "/usr/local/lib/rexon/usr/bin/rexon-wallpaper-host"
+        );
+        assert_eq!(r.entry, Some(LaunchEntry::MainWindow(runs.main_window())));
+
+        // The whole prefix, nothing picked out of it.
+        let copies: Vec<(String, String)> = io
+            .calls()
+            .into_iter()
+            .filter_map(|c| match c {
+                Call::CopyTree(s, d) => Some((s, d)),
+                Call::CopyFile(s, d, _) if s.starts_with(app) => Some((s, d)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(copies, vec![(app.to_string(), format!("{STAGE}/lib/usr"))]);
+
+        let st = StagePaths::new(STAGE);
+        let desktop = io.written(&st.desktop()).unwrap().0;
+        assert!(
+            desktop.contains(&format!("Exec={}\n", runs.main_window())),
+            "{desktop}"
+        );
+        let launcher = io.written(&st.layout().launcher()).unwrap().0;
+        assert_eq!(launcher, inst::system_launcher(&runs.lib_dir));
+
+        let script = script_of(&io);
+        assert!(script.contains("rexon_put_tree /tmp/rexon_install_T/lib /usr/local/lib/rexon\n"));
+        for stale in target.extra_bin_paths() {
+            assert!(script.contains(&format!("rm -f -- {stale}\n")), "{stale}");
+            assert!(
+                !script
+                    .lines()
+                    .any(|l| l.starts_with("rexon_put ") && l.ends_with(&format!(" {stale}"))),
+                "{stale} is not installed"
+            );
+        }
+        // The add-ons: the AppImage keeps them in its prefix's share/.
+        for (src_name, shell) in [
+            (GNOME_EXTENSION_SRC, "gnome-shell"),
+            (CINNAMON_EXTENSION_SRC, "cinnamon"),
+        ] {
+            let packaged = format!(
+                "{}/share/{shell}/extensions/{}",
+                runs.prefix().unwrap(),
+                inst::EXT_ID
+            );
+            assert_eq!(
+                runs.extension_sources(src_name),
+                vec![
+                    format!("{}/{src_name}/{}", runs.package_dir(), inst::EXT_ID),
+                    packaged.clone()
+                ]
+            );
+            assert!(script.contains(&packaged), "{script}");
+        }
+        // Uninstall removes the program folder whole, the prefix with it.
+        let sys = inst::install_paths(InstallMode::System, "", None);
+        assert!(inst::uninstall_system_paths(&sys).contains(&target.lib_dir));
+    }
+
+    /// Guard: the AppImage build writes the mark the install recognises a
+    /// self-contained build by, in the place it looks, and its binaries look
+    /// for Qt only relative to themselves — the two facts the whole-prefix
+    /// install rests on.
+    #[test]
+    fn appimage_build_writes_the_bundle_mark_next_to_the_window() {
+        let build = include_str!("../../../packaging/appimage/build");
+        assert!(
+            build.contains(&format!("\"$appdir/usr/lib/rexon/{BUNDLE_QT_CONF}\"")),
+            "packaging/appimage/build must put {BUNDLE_QT_CONF} next to the window"
+        );
+        assert!(
+            build.contains("Prefix = ../../"),
+            "qt.conf relative to the window"
+        );
+        assert!(
+            build.contains("REXON_BUNDLE_RPATH=1"),
+            "RUNPATH relative to the binaries"
+        );
+    }
+
+    /// Without `qt.conf` next to the window an FHS layout is not a
+    /// self-contained build: its Qt is the system's, and the install keeps the
+    /// usual shape (the host and the splash next to the command).
+    #[test]
+    fn without_qt_conf_the_layout_is_not_a_bundle() {
+        let mut io = FakeIo::ok();
+        let app = "/opt/rexon/usr";
+        io.files
+            .insert(format!("{app}/lib/rexon/rexon-main-window"));
+        io.dirs.insert(format!("{app}/lib/rexon/rexon"));
+        let p = PayloadSource::for_running(
+            &io,
+            &format!("{app}/lib/rexon/rexon-main-window"),
+            "",
+            "/h",
+            None,
+        );
+        assert_eq!(p.bundle_prefix, None);
+        assert_eq!(
+            p.runs_from(&InstallLayout::system()),
+            InstallLayout::system()
+        );
+        // A flat archive is never one, whatever lies next to the window.
+        let mut io = FakeIo::ok();
+        io.files.insert(format!("/src/{BUNDLE_QT_CONF}"));
+        assert_eq!(PayloadSource::from_bundle(&io, "/src").bundle_prefix, None);
+    }
+
     /// ⭐ 16.09.2026: a payload without the window binary is refused BEFORE the
     /// first side effect. Previously such an install went through "successfully"
     /// and pointed the desktop entry at the classic window; there is no Python in
@@ -4571,7 +4933,7 @@ mod tests {
         let io = FakeIo::ok();
         install(&io, &request());
         assert!(script_of(&io).contains(&format!(
-            "EXT_SRC=/usr/local/lib/rexon/rexon/\"$DE_DIR\"/{}",
+            "for c in /usr/local/lib/rexon/rexon/gnome-extension/{}",
             inst::EXT_ID
         )));
     }
@@ -5020,9 +5382,14 @@ mod tests {
                 );
             }
         }
-        assert!(script.contains(&format!(
-            "'{GNOME_EXTENSION_SRC}|/usr/share/gnome-shell/extensions'"
-        )));
+        for shell in ["gnome-shell", "cinnamon"] {
+            let dest = format!(
+                "EXT_DEST={}/{}",
+                crate::ext_manager::shlex_quote(&format!("/usr/share/{shell}/extensions")),
+                inst::EXT_ID
+            );
+            assert!(script.contains(&dest), "{dest}");
+        }
     }
 
     #[test]
@@ -5365,6 +5732,108 @@ mod tests {
         r.failure()
             .cloned()
             .unwrap_or_else(|| panic!("ждали неудачу: {r:?}"))
+    }
+
+    /// The home folder install of a self-contained build (an AppImage; on
+    /// SteamOS the only install there is): the prefix lands in
+    /// `~/.local/lib/rexon/usr` with its shape, so the window's RUNPATH
+    /// (`$ORIGIN/..`) and `qt.conf` find the bundled Qt; the host and splash
+    /// stay inside, an older copy next to the command is removed.
+    #[test]
+    fn user_install_of_a_self_contained_build_keeps_its_shape() {
+        let io = ScratchIo::new();
+        for (rel, text, mode) in [
+            ("app/usr/lib/rexon/rexon-main-window", "ELF", 0o755),
+            (
+                "app/usr/lib/rexon/qt.conf",
+                "[Paths]\nPrefix = ../../\n",
+                0o644,
+            ),
+            ("app/usr/lib/rexon/rexon/themes.json", "{}", 0o644),
+            (
+                "app/usr/lib/rexon/rexon/qt_wallpaper_engine/qml_ui/PageHost.qml",
+                "import QtQuick",
+                0o644,
+            ),
+            (
+                "app/usr/lib/rexon/rexon/gnome-extension/rexon-wallpaper@rexon.app/extension.js",
+                "//",
+                0o644,
+            ),
+            ("app/usr/lib/rexon/rexon_icon.png", "png", 0o644),
+            ("app/usr/lib/libQt6Core.so.6", "so", 0o644),
+            ("app/usr/plugins/platforms/libqwayland.so", "so", 0o755),
+            ("app/usr/qml/QtQuick/qmldir", "module QtQuick", 0o644),
+            ("app/usr/bin/qt.conf", "[Paths]\nPrefix = ../\n", 0o644),
+            ("app/usr/bin/rexon-wallpaper-host", "ELF", 0o755),
+            ("app/usr/bin/rexon-splash-overlay", "ELF", 0o755),
+            // Left by an earlier install of the plain shape.
+            ("home/.local/bin/rexon-wallpaper-host", "old", 0o755),
+        ] {
+            io.put(rel, text, mode);
+        }
+        let app = format!("{}/app/usr", io.base);
+        let mut req = io.request();
+        req.payload = PayloadSource::for_running(
+            &io,
+            &format!("{app}/lib/rexon/rexon-main-window"),
+            "",
+            &io.home(),
+            None,
+        );
+        assert_eq!(req.payload.bundle_prefix.as_deref(), Some(app.as_str()));
+        let sink = Arc::new(RecSink::default());
+        let r = install_for_user(&io, &req, sink, &CancelToken::new());
+        assert!(r.ok(), "{r:?}");
+
+        let target = io.layout();
+        let runs = target.bundled();
+        assert_eq!(runs.lib_dir, format!("{}/usr/lib/rexon", target.lib_dir));
+        assert_eq!(r.entry, Some(LaunchEntry::MainWindow(runs.main_window())));
+        for rel in [
+            "lib/rexon/rexon-main-window",
+            "lib/rexon/qt.conf",
+            "lib/libQt6Core.so.6",
+            "plugins/platforms/libqwayland.so",
+            "qml/QtQuick/qmldir",
+            "bin/qt.conf",
+            "bin/rexon-wallpaper-host",
+        ] {
+            assert!(
+                io.is_file(&format!("{}/usr/{rel}", target.lib_dir)),
+                "{rel}"
+            );
+        }
+        assert!(io.is_executable(&runs.main_window()));
+        assert!(io.is_executable(&runs.wallpaper_host()));
+        assert!(
+            !io.exists(&target.wallpaper_host()),
+            "the old host is removed"
+        );
+        assert!(!io.exists(&target.splash_overlay()));
+        assert_eq!(read(&target.launcher()), inst::user_launcher(&runs.lib_dir));
+        let desktop = read(&format!(
+            "{}/{DESKTOP_FILE}",
+            io.paths().desktop_dir.unwrap()
+        ));
+        assert!(
+            desktop.contains(&format!("Exec={}\n", runs.main_window())),
+            "{desktop}"
+        );
+        let gnome = format!("{}/{}", io.paths().gnome_ext_dir.unwrap(), inst::EXT_ID);
+        assert!(io.is_file(&format!("{gnome}/extension.js")));
+
+        // Every later lookup finds this copy, and uninstall takes it whole.
+        assert!(
+            inst::main_window_candidates_with(None, None, &io.home(), &[])
+                .contains(&runs.main_window())
+        );
+        assert!(inst::package_data_dir_candidates_with(None, "", &io.home())
+            .contains(&runs.package_dir()));
+        let removable =
+            inst::uninstall_user_paths(&io.paths(), |x| std::fs::symlink_metadata(x).is_ok());
+        assert!(removable.contains(&target.lib_dir));
+        no_stage_left(&io);
     }
 
     #[test]
@@ -5964,7 +6433,7 @@ mod tests {
                 (
                     kept[0].clone(),
                     format!(
-                        "[Desktop Entry]\nExec=fcitx5\nOnlyShowIn=Deepin;DDE;\n{}\n",
+                        "[Desktop Entry]\nExec=fcitx5\nOnlyShowIn=DDE;\n{}\n",
                         crate::appdefaults::CONFINED_AUTOSTART_MARK
                     ),
                 ),
@@ -7388,6 +7857,7 @@ mod root_check_tests {
         let icon = format!("{}/rexon_icon_128.png", stage.icons_dir());
         let mut p = SystemScriptParams {
             target: InstallLayout::system(),
+            runs_from: InstallLayout::system(),
             desktop_dir: "/usr/share/applications".into(),
             icon_root: "/usr/share/icons/hicolor".into(),
             gnome_ext_dir: "/usr/share/gnome-shell/extensions".into(),

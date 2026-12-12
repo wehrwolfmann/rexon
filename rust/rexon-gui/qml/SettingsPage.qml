@@ -498,6 +498,7 @@ Item {
                         pal: root.pal
                         sty: root.sty
                         onMessage: text => root.say(text)
+                        onOpenViewer: (items, at) => viewer.show(items, at)
                     }
                 }
             }
@@ -890,6 +891,9 @@ Item {
             RexonCheckBox {
                 id: trayThemeAur
                 pal: root.pal
+                // Only where the AUR exists (the Arch family).
+                visible: root.st.tray === undefined
+                         || root.st.tray.themeDepsAurShown !== false
                 text: root.txt["tray.theme_aur"]
                 checked: root.st.tray === undefined
                          || root.st.tray.themeDepsAurAsk !== false
@@ -900,6 +904,7 @@ Item {
 
             RexonText {
                 Layout.fillWidth: true
+                visible: trayThemeAur.visible
                 text: root.txt["tray.theme_aur_hint"]
                 wrapMode: Text.WordWrap
                 color: root.colTextSecondary
@@ -921,7 +926,9 @@ Item {
             Repeater {
                 model: page.fmChoices
 
-                delegate: Rectangle {
+                // A list row: the status stands right after the names, in the
+                // reading column (`RexonListRow.qml`), not at the window edge.
+                delegate: RexonListRow {
                     id: fmRow
                     required property var modelData
 
@@ -930,87 +937,78 @@ Item {
                         (root.st.fm && root.st.fm.badges
                          && root.st.fm.badges[fmRow.modelData.id]) === true)
 
-                    Layout.fillWidth: true
                     radius: root.sty.fmRow.radius
                     // Highlight of the focused row — the same "focus strip" as for the radio
                     // buttons of the widget tab; the colour comes from the core.
-                    color: fmButton.activeFocus ? root.sty.fmRow.focus
+                    color: fmButton.visualFocus ? root.sty.fmRow.focus
                                                 : "transparent"
-                    implicitHeight: fmRowLayout.implicitHeight
-                                    + 2 * root.sty.fmRow.marginV
+                    paddingH: root.sty.fmRow.marginH
+                    paddingV: root.sty.fmRow.marginV
+                    spacing: root.sty.fmRow.spacing
 
-                    RowLayout {
-                        id: fmRowLayout
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.margins: root.sty.fmRow.marginH
-                        y: root.sty.fmRow.marginV
-                        height: implicitHeight
-                        spacing: root.sty.fmRow.spacing
+                    RadioButton {
+                        id: fmButton
+                        Layout.fillWidth: true
+                        implicitHeight: 36
+                        text: fmRow.modelData.label
+                        checked: (root.st.fm ? root.st.fm.current : "")
+                                 === fmRow.modelData.id
+                        onClicked: root.did(
+                            root.actions.setFileManager(fmRow.modelData.id))
+                        onActiveFocusChanged: if (activeFocus)
+                            root.ensureVisible(fmRow)
 
-                        RadioButton {
-                            id: fmButton
-                            Layout.fillWidth: true
-                            implicitHeight: 36
-                            text: fmRow.modelData.label
-                            checked: (root.st.fm ? root.st.fm.current : "")
-                                     === fmRow.modelData.id
-                            onClicked: root.did(
-                                root.actions.setFileManager(fmRow.modelData.id))
-                            onActiveFocusChanged: if (activeFocus)
-                                root.ensureVisible(fmRow)
+                        indicator: Rectangle {
+                            implicitWidth: 18
+                            implicitHeight: 18
+                            // The circle goes at the start of the line: on the right for right-to-left
+                            // languages (as in `RexonCheckBox`).
+                            x: fmButton.mirrored
+                               ? fmButton.width - width - fmButton.rightPadding
+                               : fmButton.leftPadding
+                            y: fmButton.topPadding
+                               + (fmButton.availableHeight - height) / 2
+                            radius: 9
+                            color: "transparent"
+                            border.color: fmButton.visualFocus
+                                          || fmButton.hovered
+                                          ? root.colAccent : root.colBorder
+                            border.width: fmButton.visualFocus ? 2 : 1
 
-                            indicator: Rectangle {
-                                implicitWidth: 18
-                                implicitHeight: 18
-                                // The circle goes at the start of the line: on the right for right-to-left
-                                // languages (as in `RexonCheckBox`).
-                                x: fmButton.mirrored
-                                   ? fmButton.width - width - fmButton.rightPadding
-                                   : fmButton.leftPadding
-                                y: fmButton.topPadding
-                                   + (fmButton.availableHeight - height) / 2
-                                radius: 9
-                                color: "transparent"
-                                border.color: fmButton.activeFocus
-                                              || fmButton.hovered
-                                              ? root.colAccent : root.colBorder
-                                border.width: fmButton.activeFocus ? 2 : 1
-
-                                Rectangle {
-                                    anchors.centerIn: parent
-                                    visible: fmButton.checked
-                                    width: 9
-                                    height: 9
-                                    radius: 5
-                                    color: root.colAccent
-                                }
-                            }
-
-                            contentItem: RexonText {
-                                leftPadding: fmButton.mirrored ? 0
-                                             : fmButton.indicator.width + fmButton.spacing
-                                rightPadding: fmButton.mirrored
-                                              ? fmButton.indicator.width + fmButton.spacing : 0
-                                text: fmButton.text
-                                color: root.colText
-                                verticalAlignment: Text.AlignVCenter
+                            Rectangle {
+                                anchors.centerIn: parent
+                                visible: fmButton.checked
+                                width: 9
+                                height: 9
+                                radius: 5
+                                color: root.colAccent
                             }
                         }
 
-                        RexonText {
-                            visible: !fmRow.isAuto
-                            text: fmRow.badge.text
-                            color: fmRow.badge.color
+                        contentItem: RexonText {
+                            leftPadding: fmButton.mirrored ? 0
+                                         : fmButton.indicator.width + fmButton.spacing
+                            rightPadding: fmButton.mirrored
+                                          ? fmButton.indicator.width + fmButton.spacing : 0
+                            text: fmButton.text
+                            elide: Text.ElideRight
+                            color: root.colText
+                            verticalAlignment: Text.AlignVCenter
                         }
+                    }
 
-                        RexonText {
-                            visible: fmRow.isAuto
-                            // The arrow points at the choice on the left (`RexonArrows.keyHint`).
-                            text: root.arrows.keyHint(root.txt["fm.auto_hint"])
-                            color: root.colTextSecondary
-                            font.weight: root.pal.text_secondary_weight
-                        }
+                    RexonText {
+                        visible: !fmRow.isAuto
+                        text: fmRow.badge.text
+                        color: fmRow.badge.color
+                    }
+
+                    RexonText {
+                        visible: fmRow.isAuto
+                        // The arrow points at the choice on the left (`RexonArrows.keyHint`).
+                        text: root.arrows.keyHint(root.txt["fm.auto_hint"])
+                        color: root.colTextSecondary
+                        font.weight: root.pal.text_secondary_weight
                     }
                 }
             }
@@ -1239,6 +1237,8 @@ Item {
 
                     RexonSlider {
                         id: wpVolume
+                        // The label is the text before the slider, not its own.
+                        Accessible.name: page.volumeLabel(wpVolume.value)
                         Layout.maximumWidth: root.sty.widths.volumeSlider
                         Layout.fillWidth: true
                         pal: root.pal
@@ -1787,6 +1787,8 @@ Item {
 
                     RexonSlider {
                         id: blurSlider
+                        // The label is the text before the slider, not its own.
+                        Accessible.name: root.txt["blur.strength"]
                         Layout.fillWidth: true
                         pal: root.pal
                         from: page.blurMin
@@ -1895,6 +1897,8 @@ Item {
 
                     RexonSlider {
                         id: ambVolume
+                        // The label is the text before the slider, not its own.
+                        Accessible.name: root.txt["amb.volume"]
                         Layout.preferredWidth: root.sty.widths.ambientSlider
                         pal: root.pal
                         from: 0
@@ -1950,69 +1954,61 @@ Item {
                     Repeater {
                         model: ambBody.active
 
-                        delegate: Rectangle {
+                        // Volume and buttons right after the sound's name, in the
+                        // reading column (`RexonListRow.qml`).
+                        delegate: RexonListRow {
                             id: ambRow
                             required property var modelData
 
-                            Layout.fillWidth: true
                             radius: root.sty.ambient.rowRadius
                             color: root.sty.ambient.rowBackground
-                            implicitHeight: ambRowLayout.implicitHeight
-                                            + 2 * root.sty.ambient.rowMarginV
+                            paddingH: root.sty.ambient.rowMarginH
+                            paddingV: root.sty.ambient.rowMarginV
+                            spacing: root.sty.ambient.rowSpacing
 
-                            RowLayout {
-                                id: ambRowLayout
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.margins: root.sty.ambient.rowMarginH
-                                y: root.sty.ambient.rowMarginV
-                                height: implicitHeight
-                                spacing: root.sty.ambient.rowSpacing
+                            RexonText {
+                                Layout.fillWidth: true
+                                text: ambRow.modelData.name || ""
+                                textFormat: Text.RichText
+                                elide: Text.ElideRight
+                                color: root.colText
+                            }
 
-                                RexonText {
-                                    Layout.fillWidth: true
-                                    text: ambRow.modelData.name || ""
-                                    textFormat: Text.RichText
-                                    elide: Text.ElideRight
-                                    color: root.colText
-                                }
+                            RexonText {
+                                text: ambRow.modelData.volume || ""
+                                color: root.colTextSecondary
+                                font.weight: root.pal.text_secondary_weight
+                            }
 
-                                RexonText {
-                                    text: ambRow.modelData.volume || ""
-                                    color: root.colTextSecondary
-                                    font.weight: root.pal.text_secondary_weight
-                                }
+                            RexonButton {
+                                id: ambSetVol
+                                Layout.preferredWidth: root.sty.widths.ambientButton
+                                // A narrow icon button: the base button's side paddings do not fit into
+                                // its width.
+                                leftPadding: 0
+                                pal: root.pal
+                                text: root.txt["amb.setvol"]
+                                ToolTip.visible: hovered
+                                ToolTip.text: root.txt["amb.setvol_tip"]
+                                onClicked: root.did(root.actions.setAmbientVolume(
+                                                        ambRow.modelData.id || "",
+                                                        Math.round(ambVolume.value)))
+                                onActiveFocusChanged: if (activeFocus)
+                                    root.ensureVisible(ambSetVol)
+                            }
 
-                                RexonButton {
-                                    id: ambSetVol
-                                    Layout.preferredWidth: root.sty.widths.ambientButton
-                                    // A narrow icon button: the base button's side paddings do not fit into
-                                    // its width.
-                                    leftPadding: 0
-                                    pal: root.pal
-                                    text: root.txt["amb.setvol"]
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: root.txt["amb.setvol_tip"]
-                                    onClicked: root.did(root.actions.setAmbientVolume(
-                                                            ambRow.modelData.id || "",
-                                                            Math.round(ambVolume.value)))
-                                    onActiveFocusChanged: if (activeFocus)
-                                        root.ensureVisible(ambSetVol)
-                                }
-
-                                RexonDangerButton {
-                                    id: ambStop
-                                    Layout.preferredWidth: root.sty.widths.ambientButton
-                                    pal: root.pal
-                                    tone: root.sty.ambientStop
-                                    text: root.txt["amb.stop"]
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: root.txt["amb.stop_tip"]
-                                    onClicked: root.did(root.actions.stopAmbient(
-                                                            ambRow.modelData.id || ""))
-                                    onActiveFocusChanged: if (activeFocus)
-                                        root.ensureVisible(ambStop)
-                                }
+                            RexonDangerButton {
+                                id: ambStop
+                                Layout.preferredWidth: root.sty.widths.ambientButton
+                                pal: root.pal
+                                tone: root.sty.ambientStop
+                                text: root.txt["amb.stop"]
+                                ToolTip.visible: hovered
+                                ToolTip.text: root.txt["amb.stop_tip"]
+                                onClicked: root.did(root.actions.stopAmbient(
+                                                        ambRow.modelData.id || ""))
+                                onActiveFocusChanged: if (activeFocus)
+                                    root.ensureVisible(ambStop)
                             }
                         }
                     }
@@ -2783,10 +2779,11 @@ Item {
             Component {
                 id: panelRowDelegate
 
-                RowLayout {
+                // «Restore» right after the copy's description, in the reading
+                // column (`RexonListRow.qml`), not at the window edge.
+                RexonListRow {
                     id: backupRow
                     required property var modelData
-                    Layout.fillWidth: true
                     spacing: root.sty.spacing.panelRow
 
                     RexonText {

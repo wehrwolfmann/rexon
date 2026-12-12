@@ -435,7 +435,110 @@ pub fn pick_best_link_titled(links: &[Value], kpackage_kind: bool, title: &str) 
             best = Some((i, s));
         }
     }
-    best.map_or(-1, |(i, _)| i as isize)
+    let Some((mut pick, _)) = best else {
+        return -1;
+    };
+    // A newer upload of the same archive beats the name and tar tie-breaks:
+    // the author re-packed the theme under another name next to the old file
+    // (defect of 06.12.2026: Core Pulse and Batman by bobbycomet — the
+    // November `…-RU.zip` with translations lay next to the August
+    // `CorePulse.zip` / `Batman.tar.gz`, and the old one was installed).
+    let class = |l: &Value| link_score_for(l, kpackage_kind) - tar_bonus(l);
+    let top = class(&links[pick]);
+    if top > 0 {
+        for (i, l) in links.iter().enumerate() {
+            if i != pick
+                && class(l) == top
+                && same_archive_size(l, &links[pick])
+                && renames_archive(l, &links[pick])
+                && upload_stamp(l)
+                    .zip(upload_stamp(&links[pick]))
+                    .is_some_and(|(new, old)| new > old)
+            {
+                pick = i;
+            }
+        }
+    }
+    pick as isize
+}
+
+/// The +10 a tar archive gets in [`link_score_for`]: a preference among
+/// archives, not a class of its own.
+fn tar_bonus(link: &Value) -> i64 {
+    let name = link.get("name").and_then(Value::as_str).unwrap_or("");
+    let url = link.get("url").and_then(Value::as_str).unwrap_or("");
+    let hay = if name.is_empty() { url } else { name }.to_lowercase();
+    match ARCHIVE_EXTS.iter().find(|e| hay.ends_with(**e)) {
+        Some(ext) if ext.starts_with(".tar") && !KPACKAGE_EXTS.iter().any(|k| hay.ends_with(k)) => {
+            10
+        }
+        _ => 0,
+    }
+}
+
+/// The newer file `new` is a re-pack of `old` when its name keeps the old
+/// name and adds to it (`CorePulse.zip` → `Core-Pulse-Conky-Theme-RU.zip`,
+/// `Batman.tar.gz` → `Batman-Conky-theme-RU.zip`). Two variants of one theme
+/// do not: `ROUNDED-COLOR.tar.gz` uploaded after `ROUNDED-COLOR-OPAQUE.tar.gz`
+/// is another look, not a newer one, and the usual rules choose.
+fn renames_archive(new: &Value, old: &Value) -> bool {
+    let stem = |l: &Value| {
+        let file = link_file_name(l).to_lowercase();
+        let base = KPACKAGE_EXTS
+            .iter()
+            .chain(ARCHIVE_EXTS)
+            .find_map(|e| file.strip_suffix(e))
+            .unwrap_or(file.as_str())
+            .to_string();
+        alnum_lower(&base)
+    };
+    let (new, old) = (stem(new), stem(old));
+    !old.is_empty() && new.len() > old.len() && new.contains(&old)
+}
+
+/// Two files are uploads of one archive when their sizes differ by at most a
+/// quarter: a theme and its add-on pack or a wallpaper bundle do not.
+fn same_archive_size(a: &Value, b: &Value) -> bool {
+    let size = |l: &Value| l.get("size").and_then(Value::as_i64).unwrap_or(0);
+    let (a, b) = (size(a), size(b));
+    a > 0 && b > 0 && a.max(b) * 4 <= a.min(b) * 5
+}
+
+/// When the file was uploaded, as far as the store tells: the store's download
+/// link is a signed token (`…/download/j/<header>.<payload>.<signature>/name`)
+/// whose payload carries the file number `id` — the upload time in seconds
+/// (`1795999520` is 30.11.2026, `1785650630` is 02.08.2026). The `<content>`
+/// response has no date of its own per file. `None` — another link form.
+pub fn upload_stamp(link: &Value) -> Option<u64> {
+    let url = link.get("url").and_then(Value::as_str)?;
+    let token = url.split("/download/j/").nth(1)?.split('/').next()?;
+    let payload = token.split('.').nth(1)?;
+    let json: Value = serde_json::from_slice(&base64url_decode(payload)?).ok()?;
+    json.get("id").and_then(Value::as_u64)
+}
+
+/// Base64 with the URL alphabet (`-`, `_`), padding optional.
+fn base64url_decode(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in text.bytes().filter(|c| *c != b'=') {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'-' | b'+' => 62,
+            b'_' | b'/' => 63,
+            _ => return None,
+        };
+        acc = (acc << 6) | u32::from(v);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
 }
 
 /// Number of the file [`OcsClient::download`] will take from a product without
@@ -1783,8 +1886,8 @@ impl<IO: OcsIo> OcsClient<IO> {
         link_index: isize,
         on_progress: bool,
     ) -> bool {
+        let mut idx = link_index;
         let url = if !item.download_links.is_empty() {
-            let mut idx = link_index;
             if !(idx >= 0 && (idx as usize) < item.download_links.len()) {
                 idx = auto_file_index(item);
             }
@@ -1799,6 +1902,22 @@ impl<IO: OcsIo> OcsClient<IO> {
         if url.is_empty() {
             return false;
         }
+        // The large view may have fetched this very wallpaper file already
+        // (`fetch_original`): it is copied, not downloaded a second time.
+        if let Some(file) = original_file_at(item, idx) {
+            let cached = original_cache_path(&self.preview_dir, &item.id, &file.name);
+            if original_matches(&cached, file.size_kib) && std::fs::copy(&cached, dest).is_ok() {
+                self.io.log(
+                    LogLevel::Info,
+                    &format!("OCS: the wallpaper file is taken from the viewer cache: {cached}"),
+                );
+                if on_progress {
+                    let len = std::fs::metadata(dest).map(|m| m.len() as i64).unwrap_or(0);
+                    self.io.progress(len, len);
+                }
+                return true;
+            }
+        }
         http_download(
             &mut self.io,
             &url,
@@ -1808,6 +1927,234 @@ impl<IO: OcsIo> OcsClient<IO> {
             DOWNLOAD_MAX_SIZE,
         )
     }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  The wallpaper file itself for the large view
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// WHY. The store gives only previews of a wallpaper, and some authors upload
+// a "full-size" preview of 800×450 for a 3840×2160 picture (KDE NEON Rain 4k,
+// OCS 2368539, 12.12.2026): the large view stretched it over the screen, and
+// the picture looked half-downloaded. The real picture is only in the
+// wallpaper file. When it is a single picture of a sane size, the large view
+// fetches it and shows it instead of the preview; installing the same file
+// later copies it from here instead of downloading it again.
+
+/// Size ceiling of a wallpaper file fetched for the large view, bytes. Bigger
+/// files keep the store preview (a 4K PNG is 5–25 MiB; 8K photos go above).
+pub const ORIGINAL_MAX_SIZE: i64 = 40 * 1024 * 1024;
+
+/// Timeout of that download, seconds (per connection and read, as everywhere).
+pub const ORIGINAL_TIMEOUT_SECS: u64 = 60;
+
+/// Folder of fetched wallpaper files, next to the preview cache.
+pub const ORIGINALS_DIR: &str = "ocs_originals";
+
+/// How many fetched wallpaper files the folder keeps (the oldest go first).
+pub const ORIGINALS_KEEP: usize = 12;
+
+/// File extensions of a wallpaper file that IS a picture (not an archive).
+const ORIGINAL_EXTS: &[&str] = &[".jpg", ".jpeg", ".png", ".webp"];
+
+/// The wallpaper file the large view may show instead of the store preview.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OriginalFile {
+    pub url: String,
+    /// The store's file name, also the cache name.
+    pub name: String,
+    /// Size in KiB as the store reports it; 0 — unknown.
+    pub size_kib: i64,
+}
+
+/// Why the large view keeps the store preview.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OriginalRefusal {
+    /// Not a store wallpaper (another section, Wallhaven — its gallery already
+    /// has the file, a local picture).
+    NotStoreWallpaper,
+    /// The item names no file.
+    NoFile,
+    /// The file is an archive or something else, not one picture.
+    NotPicture,
+    /// The file is over [`ORIGINAL_MAX_SIZE`].
+    TooLarge,
+}
+
+/// Whether item `item` is a store wallpaper whose file the large view may want
+/// (decided before the file list is known: grid tiles come without it).
+pub fn original_wanted(item: &ThemeItem) -> bool {
+    item.category_id == 299
+        && item.local_kind.is_none()
+        && !item.id.is_empty()
+        && item.id.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// File `idx` of the item (out of range — the automatic one) when it is a
+/// wallpaper picture the large view may show.
+fn original_file_at(item: &ThemeItem, idx: isize) -> Option<OriginalFile> {
+    if !original_wanted(item) {
+        return None;
+    }
+    let (url, name, size) = if item.download_links.is_empty() {
+        (
+            item.download_url.clone(),
+            item.download_name.clone(),
+            item.download_size,
+        )
+    } else {
+        let idx = if idx >= 0 && (idx as usize) < item.download_links.len() {
+            idx
+        } else {
+            auto_file_index(item)
+        };
+        let link = item.download_links.get(usize::try_from(idx).ok()?)?;
+        (
+            link.get("url")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            link_file_name(link),
+            link.get("size").and_then(Value::as_i64).unwrap_or(0),
+        )
+    };
+    let lower = name.to_lowercase();
+    (!url.is_empty() && ORIGINAL_EXTS.iter().any(|e| lower.ends_with(e))).then_some(OriginalFile {
+        url,
+        name,
+        size_kib: size.max(0),
+    })
+}
+
+/// The wallpaper file of item `item` (the one installing takes) for the
+/// large view, or why there is none.
+pub fn wallpaper_original(item: &ThemeItem) -> Result<OriginalFile, OriginalRefusal> {
+    if !original_wanted(item) {
+        return Err(OriginalRefusal::NotStoreWallpaper);
+    }
+    if item.download_links.is_empty() && item.download_url.is_empty() {
+        return Err(OriginalRefusal::NoFile);
+    }
+    let file = original_file_at(item, -1).ok_or(OriginalRefusal::NotPicture)?;
+    if file.size_kib * 1024 > ORIGINAL_MAX_SIZE {
+        return Err(OriginalRefusal::TooLarge);
+    }
+    Ok(file)
+}
+
+/// Keep only the characters a file name may safely have.
+fn safe_name_part(part: &str) -> String {
+    part.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>()
+        .trim_start_matches('.')
+        .to_string()
+}
+
+/// Where the fetched wallpaper file of item `id` named `name` lies: the
+/// [`ORIGINALS_DIR`] folder next to the preview cache `preview_dir`. Keyed by
+/// item and name, not by address: a store file address carries a token that
+/// changes with every details request.
+pub fn original_cache_path(preview_dir: &str, id: &str, name: &str) -> String {
+    let parent = match preview_dir.trim_end_matches('/').rsplit_once('/') {
+        Some((p, _)) if !p.is_empty() => p.to_string(),
+        _ => ".".to_string(),
+    };
+    format!(
+        "{parent}/{ORIGINALS_DIR}/{}-{}",
+        safe_name_part(id),
+        safe_name_part(name)
+    )
+}
+
+/// The picture size from the start of file `path`; `None` — not a picture
+/// (or no such file).
+pub fn picture_size(path: &str) -> Option<(i64, i64)> {
+    use std::io::Read;
+    let mut head = Vec::with_capacity(256 * 1024);
+    std::fs::File::open(path)
+        .ok()?
+        .take(256 * 1024)
+        .read_to_end(&mut head)
+        .ok()?;
+    crate::upscaler::image_size_from_header(&head)
+}
+
+/// Whether the cached file `path` is the store's file of `size_kib` KiB (0 —
+/// unknown) and a picture: a re-uploaded file of the same name and another
+/// size is fetched again.
+pub fn original_matches(path: &str, size_kib: i64) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() || meta.len() == 0 {
+        return false;
+    }
+    let kib = (meta.len() as i64 + 1023) / 1024;
+    (size_kib <= 0 || (kib - size_kib).abs() <= 1) && picture_size(path).is_some()
+}
+
+/// Leave at most `keep` files in folder `dir`, the newest; `spare` is never
+/// removed.
+fn prune_originals(dir: &str, keep: usize, spare: &str) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut files: Vec<(std::time::SystemTime, std::path::PathBuf)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let meta = e.metadata().ok()?;
+            meta.is_file()
+                .then(|| (meta.modified().unwrap_or(std::time::UNIX_EPOCH), e.path()))
+        })
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    for (_, path) in files.into_iter().skip(keep) {
+        if path.to_string_lossy() != spare {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// Fetch wallpaper file `file` into `dest` (from [`original_cache_path`]) and
+/// give its picture size. A file already there is taken as is. `None` — the
+/// download failed, the file is over [`ORIGINAL_MAX_SIZE`] or it is not a
+/// picture (nothing is left behind). Progress goes to [`NetIo::progress`].
+pub fn fetch_original<IO: NetIo + ?Sized>(
+    io: &mut IO,
+    file: &OriginalFile,
+    dest: &str,
+) -> Option<(i64, i64)> {
+    let _turn = PreviewTurn::take(dest);
+    if original_matches(dest, file.size_kib) {
+        return picture_size(dest);
+    }
+    if !http_download(
+        io,
+        &file.url,
+        dest,
+        true,
+        ORIGINAL_TIMEOUT_SECS,
+        ORIGINAL_MAX_SIZE,
+    ) {
+        return None;
+    }
+    let Some(size) = picture_size(dest) else {
+        io.log(
+            LogLevel::Warning,
+            &format!("OCS: the wallpaper file is not a picture: {}", file.url),
+        );
+        let _ = std::fs::remove_file(dest);
+        return None;
+    };
+    prune_originals(dirname(dest), ORIGINALS_KEEP, dest);
+    Some(size)
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -2023,6 +2370,104 @@ mod file_choice_tests {
         assert_eq!(got[2].date, "");
     }
 
+    /// A store download link: `…/download/j/<header>.<payload>.<sig>/<name>`,
+    /// the payload carrying the file number (= upload time).
+    fn store_link(name: &str, payload: &str, size: i64) -> Value {
+        json!({
+            "url": format!("https://files06.pling.com/api/files/download/j/eyJ0eXAiOiJKV1QifQ.{payload}.sig/{name}"),
+            "name": name,
+            "size": size,
+        })
+    }
+
+    /// Defect of 06.12.2026 (bobbycomet): the November re-pack with the
+    /// translations (`…-RU.zip`) lay next to the August archive, and the name
+    /// (`CorePulse.zip` matches the title) and the tar bonus (`Batman.tar.gz`)
+    /// installed the old one. The newer upload of the same archive wins; the
+    /// details panel marks the same file the installation takes.
+    #[test]
+    fn newer_upload_of_the_same_archive_wins() {
+        let core = ThemeItem {
+            id: "2367501".into(),
+            name: "Core Pulse".into(),
+            category_id: 124,
+            download_links: vec![
+                store_link(
+                    "Core-Pulse-Conky-Theme-RU.zip",
+                    "eyJpZCI6MTc5NTk5OTUyMCwidSI6bnVsbH0",
+                    137,
+                ),
+                store_link("CorePulse.zip", "eyJpZCI6MTc4NTY1MDYzMCwidSI6bnVsbH0", 133),
+            ],
+            ..ThemeItem::default()
+        };
+        let batman = ThemeItem {
+            id: "2366693".into(),
+            name: "Batman conky theme".into(),
+            category_id: 124,
+            download_links: vec![
+                store_link(
+                    "Batman-Conky-theme-RU.zip",
+                    "eyJpZCI6MTc5NjAwMDIyMCwidSI6bnVsbH0",
+                    15896,
+                ),
+                store_link(
+                    "Batman.tar.gz",
+                    "eyJpZCI6MTc4NDk1OTIzOSwidSI6bnVsbH0",
+                    15890,
+                ),
+            ],
+            ..ThemeItem::default()
+        };
+        assert_eq!(
+            super::upload_stamp(&core.download_links[0]),
+            Some(1_795_999_520)
+        );
+        for item in [&core, &batman] {
+            assert_eq!(super::auto_file_index(item), 0, "{}", item.name);
+            let marked: Vec<bool> = file_choices(item).iter().map(|c| c.chosen).collect();
+            assert_eq!(marked, [true, false], "{}", item.name);
+            // Nothing chosen by hand: the installation takes the marked file.
+            assert_eq!(file_index_for(item, ""), 0, "{}", item.name);
+            // A hand choice still wins.
+            assert_eq!(
+                file_index_for(item, &super::link_file_name(&item.download_links[1])),
+                1
+            );
+        }
+        // An add-on of another size is not "the same archive": the title
+        // match keeps the theme even when the add-on is newer.
+        let mut addon = core.clone();
+        addon.download_links = vec![
+            store_link(
+                "Core-Pulse-Wallpapers.zip",
+                "eyJpZCI6MTc5NTk5OTUyMCwidSI6bnVsbH0",
+                9000,
+            ),
+            store_link("CorePulse.zip", "eyJpZCI6MTc4NTY1MDYzMCwidSI6bnVsbH0", 133),
+        ];
+        assert_eq!(super::auto_file_index(&addon), 1);
+        // Two looks of one theme of near-equal size: the newer plain one is
+        // not a re-pack of the older "-OPAQUE" one, the usual rules choose.
+        let looks = links_with_stamps(&[
+            (
+                "ROUNDED-COLOR-OPAQUE.tar.gz",
+                "eyJpZCI6MTc4NTY1MDYzMCwidSI6bnVsbH0",
+                223,
+            ),
+            (
+                "ROUNDED-COLOR.tar.gz",
+                "eyJpZCI6MTc5NTk5OTUyMCwidSI6bnVsbH0",
+                224,
+            ),
+        ]);
+        assert_eq!(pick_best_link_titled(&looks, false, ""), 0);
+    }
+
+    fn links_with_stamps(files: &[(&str, &str, i64)]) -> Vec<Value> {
+        files.iter().map(|(n, p, s)| store_link(n, p, *s)).collect()
+    }
+
     /// One file (or none) — there is nothing to choose from, there is no block.
     #[test]
     fn single_file_has_no_choice() {
@@ -2153,5 +2598,347 @@ mod file_choice_tests {
         // Without a title — the former order: the first of equals.
         assert_eq!(chosen(&["A.tar.xz", "B.tar.xz"], ""), "A.tar.xz");
         assert_eq!(pick_best_link_titled(&[], false, "x"), -1);
+    }
+}
+
+#[cfg(test)]
+mod original_tests {
+    use super::*;
+    use crate::net::{LogLevel, NetError, NetIo};
+    use std::io::Write;
+
+    /// A server with one body that really writes the file it is asked to.
+    struct Server {
+        body: Vec<u8>,
+        pos: usize,
+        opened: usize,
+        file: Option<std::fs::File>,
+        progress: Vec<(i64, i64)>,
+    }
+
+    impl Server {
+        fn new(body: Vec<u8>) -> Self {
+            Server {
+                body,
+                pos: 0,
+                opened: 0,
+                file: None,
+                progress: Vec::new(),
+            }
+        }
+    }
+
+    impl NetIo for Server {
+        fn get(&mut self, _: &str, _: &str, _: u64) -> Result<Vec<u8>, NetError> {
+            Ok(self.body.clone())
+        }
+        fn open(&mut self, _: &str, _: &str, _: u64) -> Result<i64, NetError> {
+            self.opened += 1;
+            self.pos = 0;
+            Ok(self.body.len() as i64)
+        }
+        fn read(&mut self, n: usize) -> Result<Vec<u8>, NetError> {
+            let end = (self.pos + n).min(self.body.len());
+            let chunk = self.body[self.pos..end].to_vec();
+            self.pos = end;
+            Ok(chunk)
+        }
+        fn close(&mut self) {}
+        fn makedirs(&mut self, path: &str) {
+            std::fs::create_dir_all(path).unwrap();
+        }
+        fn create(&mut self, path: &str) -> Result<(), NetError> {
+            self.file = Some(std::fs::File::create(path).unwrap());
+            Ok(())
+        }
+        fn write(&mut self, chunk: &[u8]) -> Result<(), NetError> {
+            self.file.as_mut().unwrap().write_all(chunk).unwrap();
+            Ok(())
+        }
+        fn close_file(&mut self) {
+            self.file = None;
+        }
+        fn exists(&mut self, path: &str) -> bool {
+            std::path::Path::new(path).exists()
+        }
+        fn remove(&mut self, path: &str) {
+            let _ = std::fs::remove_file(path);
+        }
+        fn progress(&mut self, done: i64, total: i64) {
+            self.progress.push((done, total));
+        }
+        fn log(&mut self, _: LogLevel, _: &str) {}
+        fn sleep(&mut self, _: u64) {}
+        fn content_type(&mut self) -> String {
+            String::new()
+        }
+    }
+
+    fn temp_dir(tag: &str) -> String {
+        let dir = std::env::temp_dir().join(format!(
+            "rexon-original-{tag}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.to_string_lossy().into_owned()
+    }
+
+    /// The start of a PNG of `w`×`h` padded to `len` bytes (the size reader
+    /// needs only the header).
+    fn png(w: u32, h: u32, len: usize) -> Vec<u8> {
+        let mut out = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        out.extend_from_slice(&w.to_be_bytes());
+        out.extend_from_slice(&h.to_be_bytes());
+        out.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        out.resize(len.max(out.len()), 0);
+        out
+    }
+
+    /// KDE NEON Rain 4k (OCS 2368539) as the store gives it on 12.12.2026: one
+    /// 800×450 preview and one PNG file of 6.4 MiB.
+    fn neon_rain() -> ThemeItem {
+        ThemeItem {
+            id: "2368539".into(),
+            name: "KDE NEON Rain 4k".into(),
+            category_id: 299,
+            preview_url:
+                "https://images.pling.com/cache/770x540-4/img/00/00/kde-neon-rain-4k-preview.jpg"
+                    .into(),
+            preview_urls: vec![
+                "https://images.pling.com/cache/770x540-4/img/00/00/kde-neon-rain-4k-preview.jpg"
+                    .into(),
+            ],
+            download_links: vec![json!({
+                "url": "https://files06.pling.com/api/files/download/j/TOKEN/kde-neon-rain-4k.png",
+                "name": "kde-neon-rain-4k.png",
+                "size": 6554,
+            })],
+            ..ThemeItem::default()
+        }
+    }
+
+    #[test]
+    fn a_store_wallpaper_picture_is_fetched_for_the_large_view() {
+        let it = neon_rain();
+        assert!(original_wanted(&it));
+        assert!(crate::appearance_page::original_replaces_frame(&it));
+        let file = wallpaper_original(&it).unwrap();
+        assert_eq!(file.name, "kde-neon-rain-4k.png");
+        assert_eq!(file.size_kib, 6554);
+        assert!(file.url.ends_with("/kde-neon-rain-4k.png"));
+    }
+
+    #[test]
+    fn archives_big_files_and_other_sources_keep_the_preview() {
+        let mut archive = neon_rain();
+        archive.download_links[0]["name"] = json!("rain-pack.tar.gz");
+        assert_eq!(
+            wallpaper_original(&archive),
+            Err(OriginalRefusal::NotPicture)
+        );
+        let mut big = neon_rain();
+        big.download_links[0]["size"] = json!(ORIGINAL_MAX_SIZE / 1024 + 1);
+        assert_eq!(wallpaper_original(&big), Err(OriginalRefusal::TooLarge));
+        let mut theme = neon_rain();
+        theme.category_id = 135;
+        assert_eq!(
+            wallpaper_original(&theme),
+            Err(OriginalRefusal::NotStoreWallpaper)
+        );
+        // Wallhaven's card gallery already holds the file itself.
+        let mut wallhaven = neon_rain();
+        wallhaven.id = "wallhaven:yqkl97".into();
+        assert!(!original_wanted(&wallhaven));
+        let mut bare = neon_rain();
+        bare.download_links.clear();
+        assert_eq!(wallpaper_original(&bare), Err(OriginalRefusal::NoFile));
+        // A grid tile without the file list still has the chosen file.
+        bare.download_url = "https://files06.pling.com/x/kde-neon-rain-4k.png".into();
+        bare.download_name = "kde-neon-rain-4k.png".into();
+        assert!(wallpaper_original(&bare).is_ok());
+        // Several pictures: which one is the file nobody says.
+        let mut many = neon_rain();
+        many.preview_urls
+            .push("https://images.pling.com/img/00/00/two.jpg".into());
+        many.preview_urls
+            .push("https://images.pling.com/img/00/00/three.jpg".into());
+        assert!(!crate::appearance_page::original_replaces_frame(&many));
+    }
+
+    #[test]
+    fn the_cache_name_is_by_item_and_file_not_by_address() {
+        assert_eq!(
+            original_cache_path(
+                "/home/u/.cache/rexon/ocs_previews",
+                "2368539",
+                "kde neon/rain.png"
+            ),
+            "/home/u/.cache/rexon/ocs_originals/2368539-kde_neon_rain.png"
+        );
+        assert_eq!(
+            original_cache_path("/c/ocs_previews/", "1", "..x.png"),
+            "/c/ocs_originals/1-x.png"
+        );
+    }
+
+    #[test]
+    fn the_file_is_fetched_once_and_installing_copies_it() {
+        let dir = temp_dir("fetch");
+        let previews = format!("{dir}/ocs_previews");
+        let it = neon_rain();
+        let file = wallpaper_original(&it).unwrap();
+        let dest = original_cache_path(&previews, &it.id, &file.name);
+        let body = png(3840, 2160, 6554 * 1024 - 100);
+        let mut server = Server::new(body.clone());
+        assert_eq!(
+            fetch_original(&mut server, &file, &dest),
+            Some((3840, 2160))
+        );
+        assert_eq!(server.opened, 1);
+        assert_eq!(
+            server.progress.last(),
+            Some(&(body.len() as i64, body.len() as i64))
+        );
+        // The second look takes the file on disk.
+        assert_eq!(
+            fetch_original(&mut server, &file, &dest),
+            Some((3840, 2160))
+        );
+        assert_eq!(server.opened, 1);
+        // Installing the same file copies it instead of downloading.
+        let mut client = OcsClient::new(NoCache(Server::new(Vec::new())), &previews);
+        let target = format!("{dir}/install/kde-neon-rain-4k.png");
+        std::fs::create_dir_all(format!("{dir}/install")).unwrap();
+        assert!(client.download(&it, &target, -1, true));
+        assert_eq!(client.io.0.opened, 0);
+        assert_eq!(std::fs::read(&target).unwrap(), body);
+        // A re-uploaded file of another size under the same name is fetched anew.
+        let mut changed = it.clone();
+        changed.download_links[0]["size"] = json!(9000);
+        let mut client = OcsClient::new(NoCache(Server::new(png(10, 10, 9000 * 1024))), &previews);
+        assert!(client.download(&changed, &target, -1, false));
+        assert_eq!(client.io.0.opened, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_picture_is_not_kept() {
+        let dir = temp_dir("bad");
+        let file = wallpaper_original(&neon_rain()).unwrap();
+        let dest = format!("{dir}/ocs_originals/x.png");
+        let mut server = Server::new(b"<html>not found</html>".to_vec());
+        assert_eq!(fetch_original(&mut server, &file, &dest), None);
+        assert!(!std::path::Path::new(&dest).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_folder_keeps_the_newest_files() {
+        let dir = temp_dir("prune");
+        for i in 0..(ORIGINALS_KEEP + 3) {
+            let p = format!("{dir}/{i:02}.png");
+            std::fs::write(&p, png(2, 2, 64)).unwrap();
+            let t = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000 + i as u64);
+            std::fs::File::options()
+                .write(true)
+                .open(&p)
+                .unwrap()
+                .set_modified(t)
+                .unwrap();
+        }
+        let spare = format!("{dir}/00.png");
+        prune_originals(&dir, ORIGINALS_KEEP, &spare);
+        let left = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(left, ORIGINALS_KEEP + 1, "the newest ones and the spare");
+        assert!(std::path::Path::new(&spare).exists());
+        assert!(!std::path::Path::new(&format!("{dir}/01.png")).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A store client over [`Server`] with an empty cache.
+    struct NoCache(Server);
+
+    impl NetIo for NoCache {
+        fn get(&mut self, u: &str, a: &str, t: u64) -> Result<Vec<u8>, NetError> {
+            self.0.get(u, a, t)
+        }
+        fn open(&mut self, u: &str, a: &str, t: u64) -> Result<i64, NetError> {
+            self.0.open(u, a, t)
+        }
+        fn read(&mut self, n: usize) -> Result<Vec<u8>, NetError> {
+            self.0.read(n)
+        }
+        fn close(&mut self) {}
+        fn makedirs(&mut self, p: &str) {
+            self.0.makedirs(p)
+        }
+        fn create(&mut self, p: &str) -> Result<(), NetError> {
+            self.0.create(p)
+        }
+        fn write(&mut self, c: &[u8]) -> Result<(), NetError> {
+            self.0.write(c)
+        }
+        fn close_file(&mut self) {
+            self.0.close_file()
+        }
+        fn exists(&mut self, p: &str) -> bool {
+            self.0.exists(p)
+        }
+        fn remove(&mut self, p: &str) {
+            self.0.remove(p)
+        }
+        fn progress(&mut self, d: i64, t: i64) {
+            self.0.progress(d, t)
+        }
+        fn log(&mut self, _: LogLevel, _: &str) {}
+        fn sleep(&mut self, _: u64) {}
+        fn content_type(&mut self) -> String {
+            String::new()
+        }
+    }
+
+    impl OcsCacheIo for NoCache {
+        fn cache_get_list(&mut self, _: &str) -> Option<(Vec<ThemeItem>, i64)> {
+            None
+        }
+        fn cache_put_list(&mut self, _: &str, _: &[ThemeItem], _: i64) {}
+        fn cache_get_item(&mut self, _: &str) -> Option<ThemeItem> {
+            None
+        }
+        fn cache_put_item(&mut self, _: &ThemeItem) {}
+        fn cache_get_item_detail(&mut self, _: &str, _: u64) -> Option<ThemeItem> {
+            None
+        }
+        fn cache_get_preview(&mut self, _: &str) -> Option<String> {
+            None
+        }
+        fn cache_put_preview(&mut self, _: &str, _: &str) {}
+    }
+
+    #[test]
+    fn the_viewer_captions_say_what_is_on_screen() {
+        use crate::appearance_page as ap;
+        assert_eq!(
+            ap::viewer_original_loading(6554, None),
+            "⏳ Loading the original picture (6.4 MiB)…"
+        );
+        assert_eq!(
+            ap::viewer_original_loading(6554, Some(42)),
+            "⏳ Loading the original picture (6.4 MiB)… 42%"
+        );
+        assert_eq!(
+            ap::viewer_original_loading(0, None),
+            "⏳ Loading the original picture…"
+        );
+        assert_eq!(
+            ap::viewer_preview_only(Some((800, 450))),
+            "Store preview 800 × 450; the original — after installing"
+        );
+        assert_eq!(
+            ap::viewer_original_shown((3840, 2160)),
+            "Original 3840 × 2160"
+        );
     }
 }

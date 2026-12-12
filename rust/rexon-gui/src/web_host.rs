@@ -87,19 +87,73 @@ fn dl_error() -> String {
     }
 }
 
+/// Which QtWebEngine the host opens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WebEngine {
+    /// The distribution's Qt: its QtWebEngine by soname (the `qt6-webengine`
+    /// package).
+    System,
+    /// A Qt of our own (the AppImage): ONLY the QtWebEngine built with it,
+    /// next to its `libQt6Core`, and its own `QtWebEngineProcess`. The
+    /// distribution's copy uses Qt's private interface of another build and
+    /// does not even load ("undefined symbol … Qt_6_PRIVATE_API").
+    Bundled { lib: String, process: String },
+}
+
+/// The bundled `QtWebEngineProcess` relative to the Qt library directory
+/// (Qt's `LibraryExecutables` = `<prefix>/libexec`, the library directory is
+/// `<prefix>/lib`: where linuxdeploy's Qt plugin puts it).
+const BUNDLED_PROCESS: &str = "../libexec/QtWebEngineProcess";
+
+/// The QtWebEngine for a process on `system_qt` with its `libQt6Core` in
+/// `qt_dir`. A bundled Qt without its own QtWebEngine is a refusal: the
+/// system's is never a fallback there.
+pub fn web_engine_for(
+    system_qt: bool,
+    qt_dir: Option<&str>,
+    exists: &dyn Fn(&str) -> bool,
+) -> Result<WebEngine, String> {
+    if system_qt {
+        return Ok(WebEngine::System);
+    }
+    let dir = qt_dir.unwrap_or_default().trim_end_matches('/');
+    let lib = format!("{dir}/{}", WEB_ENGINE_QUICK_LIB.to_string_lossy());
+    let process = format!("{dir}/{BUNDLED_PROCESS}");
+    if dir.is_empty() || !exists(&lib) || !exists(&process) {
+        return Err(tr(
+            "This copy of Rexon brings its own Qt without QtWebEngine, and the system's QtWebEngine does not work with that Qt: web pages cannot be shown.",
+        ));
+    }
+    Ok(WebEngine::Bundled { lib, process })
+}
+
 /// Open QtWebEngineQuick and find `initialize` in it WITHOUT calling it.
-fn resolve_initialize() -> Result<extern "C" fn(), String> {
-    let lib = WEB_ENGINE_QUICK_LIB.to_string_lossy();
+fn resolve_initialize(engine: &WebEngine) -> Result<extern "C" fn(), String> {
+    let lib = match engine {
+        WebEngine::System => WEB_ENGINE_QUICK_LIB.to_owned(),
+        WebEngine::Bundled { lib, .. } => {
+            std::ffi::CString::new(lib.as_str()).map_err(|e| e.to_string())?
+        }
+    };
+    let shown = lib.to_string_lossy().into_owned();
     // SAFETY: the library name is a NUL-terminated string; the handle is
     // deliberately not closed: the process needs the library until exit.
-    let handle = unsafe { dlopen(WEB_ENGINE_QUICK_LIB.as_ptr(), RTLD_NOW | RTLD_GLOBAL) };
+    let handle = unsafe { dlopen(lib.as_ptr(), RTLD_NOW | RTLD_GLOBAL) };
     if handle.is_null() {
-        return Err(fill_plain(
-            // TRANSLATORS: printed to the terminal. %1 — the loader's error,
-            // %2 — the library file name.
-            &tr("QtWebEngine failed to load (%1): web wallpapers need %2 from the qt6-webengine package"),
-            &[&dl_error(), &lib],
-        ));
+        return Err(match engine {
+            WebEngine::System => fill_plain(
+                // TRANSLATORS: printed to the terminal. %1 — the loader's error,
+                // %2 — the library file name.
+                &tr("QtWebEngine failed to load (%1): web wallpapers need %2 from the qt6-webengine package"),
+                &[&dl_error(), &shown],
+            ),
+            WebEngine::Bundled { .. } => fill_plain(
+                // TRANSLATORS: printed to the terminal. %1 — the library file
+                // inside this copy of Rexon, %2 — the loader's error.
+                &tr("The QtWebEngine of this copy of Rexon failed to load (%1: %2)"),
+                &[&shown, &dl_error()],
+            ),
+        });
     }
     // SAFETY: the handle was obtained above, the symbol name is a
     // NUL-terminated string.
@@ -109,7 +163,7 @@ fn resolve_initialize() -> Result<extern "C" fn(), String> {
             // TRANSLATORS: printed to the terminal. %1 — the library file name,
             // %2 — the loader's error.
             &tr("%1 has no QtWebEngineQuick::initialize (%2)"),
-            &[&lib, &dl_error()],
+            &[&shown, &dl_error()],
         ));
     }
     // SAFETY: the symbol is `void QtWebEngineQuick::initialize()`, a free
@@ -118,11 +172,62 @@ fn resolve_initialize() -> Result<extern "C" fn(), String> {
     Ok(unsafe { std::mem::transmute::<*mut c_void, extern "C" fn()>(symbol) })
 }
 
+/// Whether this process may create a user namespace: Chromium's sandbox
+/// (the only one QtWebEngine has on Linux — no setuid `chrome-sandbox`) is
+/// built on it. Tried for real in a child process, as Chromium will:
+/// `kernel.unprivileged_userns_clone=0`, Ubuntu's AppArmor restriction
+/// (`kernel.apparmor_restrict_unprivileged_userns=1`, a binary without a
+/// profile — an AppImage has none) and a container's seccomp all refuse it.
+pub fn user_namespaces_usable() -> bool {
+    // SAFETY: the child calls only async-signal-safe functions (unshare,
+    // _exit) before it exits; the parent waits for exactly that pid.
+    unsafe {
+        let pid = libc::fork();
+        if pid == 0 {
+            let ok = libc::unshare(libc::CLONE_NEWUSER) == 0;
+            libc::_exit(if ok { 0 } else { 1 });
+        }
+        if pid < 0 {
+            return false;
+        }
+        let mut status = 0;
+        libc::waitpid(pid, &mut status, 0) == pid
+            && libc::WIFEXITED(status)
+            && libc::WEXITSTATUS(status) == 0
+    }
+}
+
 /// Bring up QtWebEngine. Call ONLY in web mode and BEFORE `QGuiApplication`:
 /// the subsystem sets up a shared OpenGL context for all windows of the
 /// process, and after the application is created it is too late.
+///
+/// On a bundled Qt the renderer is ITS `QtWebEngineProcess`
+/// (`QTWEBENGINEPROCESS_PATH` is set to it, whatever the environment held),
+/// and Chromium's sandbox stays on wherever the system allows user
+/// namespaces; where it refuses them, Chromium would stop with "No usable
+/// sandbox", so the sandbox is switched off for this process and the journal
+/// says so. The pages the host shows are the person's own choice (a
+/// wallpaper, a Steam screensaver), not the open web.
 pub fn init_web_engine() -> Result<(), String> {
-    let initialize = resolve_initialize()?;
+    let engine = web_engine_for(
+        rexon_core::self_locate::system_qt_loaded(),
+        rexon_core::self_locate::own_qt_dir().as_deref(),
+        &|p| std::path::Path::new(p).exists(),
+    )?;
+    if let WebEngine::Bundled { process, .. } = &engine {
+        // SAFETY: called from main before the Qt application is created and
+        // before any threads — there are no environment readers yet.
+        unsafe { std::env::set_var("QTWEBENGINEPROCESS_PATH", process) };
+        if std::env::var_os("QTWEBENGINE_DISABLE_SANDBOX").is_none() && !user_namespaces_usable() {
+            rexon_core::log_warn!(
+                "wallpaper-host",
+                "QtWebEngine: the system refuses user namespaces, Chromium's sandbox is off for this host"
+            );
+            // SAFETY: as above.
+            unsafe { std::env::set_var("QTWEBENGINE_DISABLE_SANDBOX", "1") };
+        }
+    }
+    let initialize = resolve_initialize(&engine)?;
     initialize();
     Ok(())
 }
@@ -141,6 +246,9 @@ pub struct Cli {
     pub preview: bool,
     /// Self-test: after how many milliseconds the window reports and closes.
     pub selftest_ms: i64,
+    /// Sign-in window of a site (`--login=<site>`); `target` is then the
+    /// browser profile directory.
+    pub login: String,
 }
 
 /// Default self-test pause. Longer than for video (3 s): Chromium comes up
@@ -164,6 +272,12 @@ pub fn parse_args(argv: &[String]) -> Result<Cli, String> {
                 cli.preview = true;
             }
             "-v" | "--verbose" => cli.verbose = true,
+            // A site's sign-in page in a window (Wallhaven comments): not a
+            // wallpaper, takes no host lock.
+            other if other.starts_with("--login=") => {
+                cli.windowed = true;
+                cli.login = other["--login=".len()..].to_string();
+            }
             "-h" | "--help" => return Err(USAGE.to_string()),
             "--audio" | "--no-audio" | "--volume" => {
                 // The sound of web wallpapers is driven by the page itself; silently
@@ -210,11 +324,38 @@ mod tests {
     /// Goes red if Qt changes the library name or the function's name mangling.
     #[test]
     fn qtwebengine_initialize_found_without_linking() {
-        assert!(
-            resolve_initialize().is_ok(),
-            "{:?}",
-            resolve_initialize().err()
+        let found = resolve_initialize(&WebEngine::System);
+        assert!(found.is_ok(), "{:?}", found.err());
+    }
+
+    /// A bundled Qt (the AppImage) opens only its own QtWebEngine and its own
+    /// renderer process, never the system's — and without them says so,
+    /// without pointing at the qt6-webengine package.
+    #[test]
+    fn a_bundled_qt_takes_only_its_own_web_engine() {
+        let dir = "/tmp/.mount_RexonAb12/usr/lib";
+        let lib = format!("{dir}/libQt6WebEngineQuick.so.6");
+        let process = format!("{dir}/../libexec/QtWebEngineProcess");
+        let both = |p: &str| p == lib || p == process;
+        assert_eq!(
+            web_engine_for(false, Some(dir), &both),
+            Ok(WebEngine::Bundled {
+                lib: lib.clone(),
+                process: process.clone()
+            })
         );
+        assert_eq!(
+            web_engine_for(true, Some("/usr/lib"), &|_| false),
+            Ok(WebEngine::System)
+        );
+        let only_lib = |p: &str| p == lib;
+        let none = |_: &str| false;
+        let checks: [&dyn Fn(&str) -> bool; 2] = [&only_lib, &none];
+        for exists in checks {
+            let err = web_engine_for(false, Some(dir), exists).unwrap_err();
+            assert!(!err.contains("qt6-webengine"), "{err}");
+        }
+        assert!(web_engine_for(false, None, &|_| true).is_err());
     }
 
     #[test]
@@ -228,6 +369,18 @@ mod tests {
         assert!(parse_args(&[]).is_err());
         assert!(parse_args(&["/a.html".into(), "/b.html".into()]).is_err());
         assert!(parse_args(&["--nosuchoption".into(), "/a.html".into()]).is_err());
+    }
+
+    #[test]
+    fn login_window_takes_a_site_and_a_profile_dir() {
+        let cli = parse_args(&["--login=wallhaven".into(), "/run/user/1/p".into()]).unwrap();
+        assert_eq!(cli.login, "wallhaven");
+        assert_eq!(cli.target, "/run/user/1/p");
+        assert!(cli.windowed);
+        assert!(!rexon_core::wallpaper_engine::host_takes_session_lock(
+            rexon_core::wallpaper_engine::HostMode::Web,
+            &["--login=wallhaven".into(), "/p".into()]
+        ));
     }
 
     #[test]

@@ -316,3 +316,177 @@ fn readme_image_skips_badges_and_resolves_relative() {
         .unwrap()
         .ends_with("shot.png"));
 }
+
+// ── README pictures without badges and icons ─────────────────────────────
+//
+// `tests/data/readme/` — the real READMEs of 07.12.2026: aerothemeplasma
+// opens with a ko-fi button (`storage.ko-fi.com/cdn/kofi2.png`, "Buy Me a
+// Coffee" only in its `alt`), mint-y-icons has one picture — a 64×64 folder
+// icon from `user-images.githubusercontent.com`, size only in the file.
+
+mod readme_pictures {
+    use rexon_core::aur::{
+        is_small_picture, picture_dimensions, readme_images, resolve_readme_preview,
+        README_PREVIEW_SCHEME,
+    };
+    use rexon_core::net::{LogLevel, NetError, NetIo};
+    use std::collections::HashMap;
+
+    const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/readme");
+
+    fn readme(name: &str) -> String {
+        std::fs::read_to_string(format!("{DATA}/{name}")).unwrap()
+    }
+
+    /// A PNG of the given size, encoded in the test (the network takes no part).
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let img = image::RgbImage::new(w, h);
+        let mut out = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    }
+
+    /// A transport with recorded answers: `get` for the README, `open`/`read`
+    /// for the first bytes of a picture.
+    #[derive(Default)]
+    struct Fake {
+        bodies: HashMap<String, Vec<u8>>,
+        reading: Vec<u8>,
+        opened: Vec<String>,
+    }
+
+    impl NetIo for Fake {
+        fn get(&mut self, url: &str, _: &str, _: u64) -> Result<Vec<u8>, NetError> {
+            self.bodies.get(url).cloned().ok_or(NetError::Status {
+                code: 404,
+                reason: String::new(),
+            })
+        }
+        fn open(&mut self, url: &str, _: &str, _: u64) -> Result<i64, NetError> {
+            self.opened.push(url.to_string());
+            match self.bodies.get(url) {
+                Some(b) => {
+                    self.reading = b.clone();
+                    Ok(b.len() as i64)
+                }
+                None => Err(NetError::Transport {
+                    detail: "offline".into(),
+                }),
+            }
+        }
+        fn read(&mut self, n: usize) -> Result<Vec<u8>, NetError> {
+            let n = n.min(self.reading.len());
+            Ok(self.reading.drain(..n).collect())
+        }
+        fn close(&mut self) {
+            self.reading.clear();
+        }
+        fn makedirs(&mut self, _: &str) {}
+        fn create(&mut self, _: &str) -> Result<(), NetError> {
+            Ok(())
+        }
+        fn write(&mut self, _: &[u8]) -> Result<(), NetError> {
+            Ok(())
+        }
+        fn close_file(&mut self) {}
+        fn exists(&mut self, _: &str) -> bool {
+            false
+        }
+        fn remove(&mut self, _: &str) {}
+        fn progress(&mut self, _: i64, _: i64) {}
+        fn log(&mut self, _: LogLevel, _: &str) {}
+        fn sleep(&mut self, _: u64) {}
+        fn content_type(&mut self) -> String {
+            String::new()
+        }
+    }
+
+    fn raw(repo: &str, file: &str) -> String {
+        format!("https://raw.githubusercontent.com/{repo}/HEAD/{file}")
+    }
+
+    #[test]
+    fn donation_button_is_skipped_by_its_alt() {
+        let md = readme("aerothemeplasma.md");
+        let got = readme_images(&md, "aeroshell-desktop/aerothemeplasma", "HEAD");
+        assert_eq!(
+            got.first().map(String::as_str),
+            Some(
+                raw(
+                    "aeroshell-desktop/aerothemeplasma",
+                    "screenshots/desktop.png"
+                )
+                .as_str()
+            )
+        );
+        assert!(!got.iter().any(|u| u.contains("ko-fi")), "{got:?}");
+    }
+
+    #[test]
+    fn donation_and_badge_markers() {
+        let md = "\
+[![Patreon](https://c5.patreon.com/external/logo/become_a_patron_button.png)](x)
+<a href=x><img src=\"https://liberapay.com/assets/widgets/donate.svg\"></a>
+![Buy me a coffee](https://cdn.example.org/bmc-button.png)
+[![build](https://github.com/a/b/actions/workflows/ci.yml/badge.svg)](x)
+<img src=\"tiny.png\" width=\"64\">
+<img src='strip.png' height='42px'>
+<img src=\"shot.png\" width=\"100%\">
+";
+        assert_eq!(
+            readme_images(md, "a/b", "main"),
+            vec![raw("a/b", "shot.png").replace("HEAD", "main")]
+        );
+    }
+
+    #[test]
+    fn small_pictures_by_their_header() {
+        assert_eq!(picture_dimensions(&png(64, 64)), Some((64, 64)));
+        assert_eq!(picture_dimensions(b"<html>not a picture</html>"), None);
+        assert!(is_small_picture(64, 64));
+        assert!(is_small_picture(580, 146), "the ko-fi button: 580×146");
+        assert!(!is_small_picture(1920, 1080));
+    }
+
+    /// mint-y-icons: the only README picture is a 64×64 icon — no preview
+    /// from the README rather than a folder icon on the tile.
+    #[test]
+    fn icon_only_readme_gives_no_preview() {
+        let repo = "linuxmint/mint-y-icons";
+        let mut net = Fake::default();
+        net.bodies.insert(
+            raw(repo, "README.md"),
+            readme("mint-y-icons.md").into_bytes(),
+        );
+        let icon = "https://user-images.githubusercontent.com/1138515/236241924-0552bebc-0d5c-4167-b8dd-444c76a8554e.png";
+        net.bodies.insert(icon.to_string(), png(64, 64));
+        let marker = format!("{README_PREVIEW_SCHEME}{repo}");
+        assert_eq!(resolve_readme_preview(&mut net, &marker), None);
+        assert_eq!(net.opened, vec![icon.to_string()]);
+    }
+
+    /// A small first picture is passed over for the next, large one; a picture
+    /// whose size cannot be learnt (no network) is taken.
+    #[test]
+    fn small_first_picture_is_passed_over() {
+        let repo = "a/b";
+        let mut net = Fake::default();
+        net.bodies.insert(
+            raw(repo, "README.md"),
+            b"![logo](logo.png)\n![shot](shot.png)\n![other](other.png)".to_vec(),
+        );
+        net.bodies.insert(raw(repo, "logo.png"), png(128, 128));
+        net.bodies.insert(raw(repo, "shot.png"), png(1280, 720));
+        let marker = format!("{README_PREVIEW_SCHEME}{repo}");
+        assert_eq!(
+            resolve_readme_preview(&mut net, &marker),
+            Some(raw(repo, "shot.png"))
+        );
+        net.bodies.remove(&raw(repo, "logo.png"));
+        net.bodies.remove(&raw(repo, "shot.png"));
+        assert_eq!(
+            resolve_readme_preview(&mut net, &marker),
+            Some(raw(repo, "logo.png"))
+        );
+    }
+}

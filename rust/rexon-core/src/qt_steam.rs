@@ -75,14 +75,16 @@ pub const GROUP_TITLE_POINT_SIZE: i32 = 13;
 ///
 /// The original returns RichText with `<tt>` around the path; the markup stays
 /// with the view, the core returns the pair "text, monospace path". An empty
-/// second element means there is no monospace part.
-pub fn header_found_text(steam_root: Option<&str>) -> (String, String) {
+/// second element means there is no monospace part. A folder in the person's
+/// home is written from `~` (`~/.local/share/Steam`), see
+/// [`crate::utils::home_tilde`].
+pub fn header_found_text(steam_root: Option<&str>, home: &str) -> (String, String) {
     match steam_root {
         Some(root) if !root.is_empty() => (
             // TRANSLATORS: followed by the path of the Steam folder; keep the
             // trailing space.
             tr("Found: "),
-            root.to_string(),
+            crate::utils::home_tilde(root, home),
         ),
         _ => (
             tr("Steam not found — install Steam to use startup movies and backgrounds"),
@@ -228,8 +230,6 @@ pub const SV_MAX_COLS: u32 = 8;
 /// Large preview of the chosen movie.
 pub const SV_HERO_W: i32 = 400;
 pub const SV_HERO_H: i32 = 250;
-/// Width at which the name on the card is truncated (minus the room for the star).
-pub const SV_TITLE_ELIDE_W: i32 = SV_THUMB_W - 22;
 
 pub fn sv_search_placeholder() -> String {
     tr("🔍 Search by title, game or event…")
@@ -1515,6 +1515,69 @@ pub fn steam_language() -> &'static str {
     steam_api_language(&i18n::current_language())
 }
 
+/// The Steam client language (`russian`, `english`…) from the text of
+/// `registry.vdf`: `Registry/HKCU/Software/Valve/Steam/language`, the same
+/// code list as [`steam_api_language`].
+pub fn parse_client_language(registry_vdf: &str) -> Option<String> {
+    let root = crate::steam_screensaver::parse_kv(registry_vdf);
+    root.path(&["Registry", "HKCU", "Software", "Valve", "Steam"])?
+        .str_at("language")
+        .map(|l| l.trim().to_ascii_lowercase())
+        .filter(|l| !l.is_empty())
+}
+
+/// Where Steam keeps `registry.vdf`: the native client and the Flatpak one.
+pub fn client_registry_paths(home: &str) -> Vec<String> {
+    vec![
+        format!("{home}/.steam/registry.vdf"),
+        format!("{home}/.var/app/com.valvesoftware.Steam/.steam/registry.vdf"),
+    ]
+}
+
+/// The language of the Steam client on this computer; `None` — no Steam or
+/// it never wrote one.
+pub fn client_language(home: &str) -> Option<String> {
+    client_registry_paths(home)
+        .iter()
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .find_map(|t| parse_client_language(&t))
+}
+
+/// Whether the item titles Steam caches on disk (`item_title` in
+/// `localconfig.vdf`, written in the Steam client language) speak the
+/// interface language `ui_steam_lang` (a [`steam_api_language`] code).
+/// An unknown client language does not count as a match: the English name
+/// is then shown.
+pub fn cached_titles_localized(client_lang: Option<&str>, ui_steam_lang: &str) -> bool {
+    client_lang.is_some_and(|c| c.eq_ignore_ascii_case(ui_steam_lang))
+}
+
+/// The name of a Steam item (startup movie, profile background) as the tab
+/// shows it. Steam gives two: `name` — the original (English) one, and
+/// `item_title` — translated into the language the record was made in. The
+/// translation is shown only when that language is the interface language
+/// (`localized`); otherwise the original, so an English interface never shows
+/// the Russian title of a Russian Steam client. Either one stands in when the
+/// other is missing.
+pub fn item_display_name(name: &str, item_title: &str, localized: bool) -> String {
+    let (first, second) = if localized {
+        (item_title, name)
+    } else {
+        (name, item_title)
+    };
+    let first = first.trim();
+    if first.is_empty() {
+        second.trim().to_string()
+    } else {
+        first.to_string()
+    }
+}
+
+/// [`cached_titles_localized`] for this computer and the current interface.
+pub fn cached_titles_localized_here(home: &str) -> bool {
+    cached_titles_localized(client_language(home).as_deref(), steam_language())
+}
+
 /// URL of one page of the public inventory (753/6).
 ///
 /// An empty `start` means the first page; otherwise `start_assetid` from the
@@ -1653,12 +1716,39 @@ pub fn splash_item_meta(descs: &[Value]) -> MetaMap {
     out
 }
 
+/// Key of the language a Steam cache was received in: the
+/// [`steam_api_language`] code the request asked for (`english`,
+/// `russian`…). A cache without it was written before the key existed — its
+/// language is unknown.
+pub const CACHE_LANG_KEY: &str = "lang";
+
+/// Whether a Steam cache file speaks the interface language `ui_steam_lang`
+/// (a [`steam_api_language`] code). A missing or empty mark — a cache of an
+/// earlier version — is an unknown language and does not match: its
+/// localized texts may be in any language.
+pub fn cache_lang_matches(data: &Value, ui_steam_lang: &str) -> bool {
+    data.get(CACHE_LANG_KEY)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .is_some_and(|l| !l.is_empty() && l.eq_ignore_ascii_case(ui_steam_lang))
+}
+
 /// Parse the disk cache of splash tags (`appid` as a string → tags).
-pub fn parse_meta_cache(data: &Value) -> MetaMap {
+///
+/// Every tag (event, item type, labels) is a text Steam translated into the
+/// language of the request, and none has an untranslated form. A cache of
+/// another (or an unknown) language therefore gives no tags at all: the
+/// showcase goes without them, as before the inventory arrives, until the
+/// fresh list in the interface language `ui_steam_lang` replaces the cache —
+/// an English interface never shows a Russian sale name.
+pub fn parse_meta_cache(data: &Value, ui_steam_lang: &str) -> MetaMap {
     let mut out = MetaMap::new();
     let Some(obj) = data.as_object() else {
         return out;
     };
+    if !cache_lang_matches(data, ui_steam_lang) {
+        return out;
+    }
     for (k, v) in obj {
         if k.is_empty() || !k.chars().all(|c| c.is_ascii_digit()) {
             continue;
@@ -1688,9 +1778,12 @@ pub fn parse_meta_cache(data: &Value) -> MetaMap {
     out
 }
 
-/// Contents of the disk cache of splash tags (what `json.dump` wrote).
-pub fn meta_cache_json(meta: &MetaMap) -> String {
+/// Contents of the disk cache of splash tags (what `json.dump` wrote) plus
+/// the language `lang` the tags were received in ([`CACHE_LANG_KEY`]; not
+/// an appid, so readers of the plain map skip it).
+pub fn meta_cache_json(meta: &MetaMap, lang: &str) -> String {
     let mut m = Map::new();
+    m.insert(CACHE_LANG_KEY.into(), Value::from(lang));
     for (appid, v) in meta {
         m.insert(
             appid.to_string(),
@@ -1849,11 +1942,18 @@ pub fn part_path(path: &str) -> String {
 
 // ── Disk cache of the inventory list ────────────────────────────────────
 
-/// Contents of the inventory list cache file.
-pub fn inventory_cache_json(sid: &str, items: &[ProfileBackgroundItem], ts: i64) -> String {
+/// Contents of the inventory list cache file. `lang` — the language the
+/// list was received in ([`CACHE_LANG_KEY`]).
+pub fn inventory_cache_json(
+    sid: &str,
+    items: &[ProfileBackgroundItem],
+    ts: i64,
+    lang: &str,
+) -> String {
     let mut m = Map::new();
     m.insert("ts".into(), Value::from(ts));
     m.insert("sid".into(), Value::from(sid));
+    m.insert(CACHE_LANG_KEY.into(), Value::from(lang));
     m.insert(
         "items".into(),
         serde_json::to_value(items).unwrap_or(Value::Array(Vec::new())),
@@ -1864,7 +1964,17 @@ pub fn inventory_cache_json(sid: &str, items: &[ProfileBackgroundItem], ts: i64)
 /// Parse the inventory list cache file.
 ///
 /// `None` means there is no cache, or it is broken, empty or belongs to another account.
-pub fn parse_inventory_cache(data: &Value, sid: &str) -> Option<Vec<ProfileBackgroundItem>> {
+///
+/// A cache received in another language than the interface one
+/// (`ui_steam_lang`), or of an unknown language (written before
+/// [`CACHE_LANG_KEY`]), shows no translated text: each background goes under
+/// its original name ([`cached_item_in_original`]) until the fresh list in
+/// the interface language replaces the cache.
+pub fn parse_inventory_cache(
+    data: &Value,
+    sid: &str,
+    ui_steam_lang: &str,
+) -> Option<Vec<ProfileBackgroundItem>> {
     let obj = data.as_object()?;
     let cached_sid = match obj.get("sid") {
         Some(Value::String(x)) => x.clone(),
@@ -1878,7 +1988,28 @@ pub fn parse_inventory_cache(data: &Value, sid: &str) -> Option<Vec<ProfileBackg
     if items.is_empty() {
         return None;
     }
-    Some(items.iter().map(parse_cached_item).collect())
+    let items = items.iter().map(parse_cached_item);
+    if cache_lang_matches(data, ui_steam_lang) {
+        Some(items.collect())
+    } else {
+        Some(items.map(cached_item_in_original).collect())
+    }
+}
+
+/// A cached background of a foreign (or unknown) language, without its
+/// translated texts: the original name (or the neutral
+/// [`crate::steam_profile::default_name`] in the interface language when the
+/// cache kept none — an earlier version did not), and no game caption, which
+/// is a translated inventory tag.
+pub fn cached_item_in_original(mut item: ProfileBackgroundItem) -> ProfileBackgroundItem {
+    let original = item.original_name.trim();
+    item.name = if original.is_empty() {
+        crate::steam_profile::default_name()
+    } else {
+        original.to_string()
+    };
+    item.game = String::new();
+    item
 }
 
 /// One item from the cache. Missing fields are empty: the cache may have been
@@ -1892,6 +2023,7 @@ fn parse_cached_item(v: &Value) -> ProfileBackgroundItem {
         preview: s(v, "preview").to_string(),
         animated: v.get("animated").map(truthy).unwrap_or(false),
         equipped: v.get("equipped").map(truthy).unwrap_or(false),
+        original_name: s(v, "original_name").to_string(),
     }
 }
 
@@ -2299,6 +2431,23 @@ mod tests {
             parsed["response"]["profile_background"]["image_large"],
             Value::from("a.jpg")
         );
+    }
+
+    #[test]
+    fn client_language_and_item_titles() {
+        let reg = "\"Registry\"\n{\n\t\"HKLM\"\n\t{\n\t\t\"language\"\t\"german\"\n\t}\n\t\"HKCU\"\n\t{\n\t\t\"Software\"\n\t\t{\n\t\t\t\"Valve\"\n\t\t\t{\n\t\t\t\t\"Steam\"\n\t\t\t\t{\n\t\t\t\t\t\"Language\"\t\t\"Russian\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n";
+        assert_eq!(parse_client_language(reg).as_deref(), Some("russian"));
+        assert_eq!(parse_client_language("\"Registry\"\n{\n}\n"), None);
+        assert!(cached_titles_localized(Some("russian"), "russian"));
+        assert!(!cached_titles_localized(Some("russian"), "english"));
+        assert!(!cached_titles_localized(None, "russian"));
+        let (en, ru) = ("Special Delivery", "\u{421}\u{43f}\u{435}\u{446}");
+        assert_eq!(item_display_name(en, ru, true), ru);
+        assert_eq!(item_display_name(en, ru, false), en);
+        // The other one stands in for a missing one.
+        assert_eq!(item_display_name("", ru, false), ru);
+        assert_eq!(item_display_name(en, " ", true), en);
+        assert_eq!(item_display_name("", "", true), "");
     }
 
     #[test]

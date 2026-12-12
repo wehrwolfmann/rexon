@@ -119,6 +119,13 @@ pub mod qobject {
         // The banner button label: it follows the notice (`PluginNotice::button_label`
         // — Rexon's version, the packaged version, the plugin package).
         #[qproperty(QString, kde_plugin_install_label, cxx_name = "kdePluginInstallLabel")]
+        // An old copy of the plugin or of the engine left in the home folder
+        // next to the system package, which Rexon did not put there: the text,
+        // the button and the "removing" flag. The decision is the core's
+        // (`engine_update::leftover_copy_action`), the delivery the transport's.
+        #[qproperty(QString, leftover_notice, cxx_name = "leftoverNotice")]
+        #[qproperty(QString, leftover_remove_label, cxx_name = "leftoverRemoveLabel")]
+        #[qproperty(bool, leftover_can_remove, cxx_name = "leftoverCanRemove")]
         type WeActions = super::WeActionsRust;
     }
 
@@ -172,6 +179,12 @@ pub mod qobject {
         #[cxx_name = "installKdePlugin"]
         fn install_kde_plugin(self: Pin<&mut WeActions>);
 
+        /// The "Remove the old copy" button: consent to remove the leftover
+        /// home copies Rexon did not put there.
+        #[qinvokable]
+        #[cxx_name = "removeLeftoverCopies"]
+        fn remove_leftover_copies(self: Pin<&mut WeActions>);
+
         /// Mouse presses outside `area` (the wallpaper tab) reach the window even
         /// with a window open on top — otherwise the Rexon sections above the tab
         /// stopped being clickable (the `rexon_pass_outside_presses` shim).
@@ -213,6 +226,11 @@ pub struct WeActionsRust {
     kde_plugin_can_install: bool,
     kde_plugin_installing: bool,
     kde_plugin_install_label: QString,
+    /// Subscription number for the leftover home copies; 0 means not subscribed.
+    leftover_subscription: u64,
+    leftover_notice: QString,
+    leftover_remove_label: QString,
+    leftover_can_remove: bool,
     engine_starting: bool,
     engine_start_note: QString,
 }
@@ -224,6 +242,7 @@ impl Drop for WeActionsRust {
     fn drop(&mut self) {
         we_socket::unsubscribe(self.subscription);
         we_socket::unsubscribe_kde_plugin(self.kde_subscription);
+        we_socket::unsubscribe_leftovers(self.leftover_subscription);
     }
 }
 
@@ -249,6 +268,9 @@ impl qobject::WeActions {
     fn connect_daemon(mut self: Pin<&mut Self>) {
         self.as_mut().subscribe_once();
         we_socket::ensure_running_later(ww::STARTUP_DELAY_MS);
+        // An old home copy next to the system package: Rexon's own goes at once,
+        // anybody else's comes back as the banner.
+        we_socket::sweep_leftover_copies_later();
     }
 
     /// Subscribe to transport events once per lifetime of the object.
@@ -273,6 +295,40 @@ impl qobject::WeActions {
             let _ = thread.queue(move |obj| obj.on_kde_plugin_state(state));
         });
         self.as_mut().rust_mut().kde_subscription = kde;
+
+        let thread = self.qt_thread();
+        let leftovers = we_socket::subscribe_leftovers(move |state| {
+            let state = state.clone();
+            let _ = thread.queue(move |obj| obj.on_leftover_state(state));
+        });
+        self.as_mut().rust_mut().leftover_subscription = leftovers;
+    }
+
+    fn remove_leftover_copies(self: Pin<&mut Self>) {
+        we_socket::remove_leftover_copies_with_consent();
+    }
+
+    /// Relay the leftover home copies to the page.
+    fn on_leftover_state(mut self: Pin<&mut Self>, state: we_socket::LeftoverState) {
+        use rexon_core::engine_update as eu;
+        let mut text = eu::leftover_notice_text(&state.offers);
+        if let Some(failure) = &state.failure {
+            if !text.is_empty() {
+                text.push_str("\n\n");
+            }
+            text.push_str(failure);
+        }
+        // No copies to offer (only a failure to tell) — no button.
+        let label = if state.offers.is_empty() {
+            String::new()
+        } else {
+            eu::leftover_button_label(state.offers.len())
+        };
+        self.as_mut().set_leftover_notice(QString::from(&text));
+        self.as_mut()
+            .set_leftover_remove_label(QString::from(&label));
+        self.as_mut()
+            .set_leftover_can_remove(!state.removing && !state.offers.is_empty());
     }
 
     fn install_kde_plugin(self: Pin<&mut Self>) {

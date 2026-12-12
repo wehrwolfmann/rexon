@@ -10,9 +10,12 @@
 //!    ([`rxn::choose_all_with`]) → dependencies of ONLY the chosen elements
 //!    ([`Package::deps_for_choice_with`]). The owner's rule of 24.10: packages
 //!    from the official repositories are installed right away (the protection is the password window),
-//!    AUR ones — never automatically: such packages go to the person as a list
-//!    ([`LookPlan::aur`]). If something mandatory does not install, the look is not applied
-//!    at all ("all or nothing").
+//!    and since 07.12.2026 the living AUR packages are built right away too, through
+//!    the shared AUR build queue ([`LookPlan::aur_build`], [`AUR_CHECKED`]); the AUR
+//!    packages Rexon does not build go to the person as a list with the reason
+//!    ([`LookPlan::aur`], [`aur_build_refusal`]). If something mandatory does not
+//!    install, the look is not applied at all ("all or nothing"); a failed AUR build
+//!    of an optional part only leaves that part out.
 //! 2. [`apply`] — execution on a substitutable machine ([`Machine`]): sources
 //!    into the cache with verification (`rev` for git — git itself verifies the contents by object
 //!    hashes, an archive — by `sha256`), installing dependencies and checking "exactly that
@@ -444,16 +447,23 @@ pub struct ExtNeed {
     pub kinds: Vec<String>,
 }
 
-/// Packages from the AUR the person can install themselves.
+/// AUR packages of one role: built by Rexon before applying
+/// ([`LookPlan::aur_build`]) or, when it does not build them, named to the
+/// person with the reason ([`LookPlan::aur`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AurNeed {
     pub role: String,
-    /// Names for the install command — with the `aur/` prefix.
+    /// Package names. In [`LookPlan::aur`] — for the install command, with the
+    /// `aur/` prefix; in [`LookPlan::aur_build`] — bare.
     pub packages: Vec<String>,
     /// For which kinds.
     pub kinds: Vec<String>,
     /// Without them the kind does not install (rather than just losing a part).
     pub needed: bool,
+    /// Why Rexon does not build them ([`aur_build_refusal`]); empty in
+    /// [`LookPlan::aur_build`].
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub why: String,
 }
 
 /// Source pinning.
@@ -503,7 +513,8 @@ pub struct LookPlan {
     pub skipped: Vec<Skipped>,
     /// Installed right away (the password window).
     pub install: Vec<DepInstall>,
-    /// For the person: can be installed from the AUR themselves.
+    /// AUR packages Rexon does not build ([`aur_build_refusal`]): named to the
+    /// person with the reason.
     pub aur: Vec<AurNeed>,
     /// Roles that will be on the system (installed or being installed).
     pub roles: BTreeSet<String>,
@@ -519,8 +530,8 @@ pub struct LookPlan {
     /// What of the parts being installed will not be on this desktop, with a reason.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub limits: Vec<Skipped>,
-    /// AUR packages Rexon will build itself with an AUR helper (the password window) —
-    /// only the [`AUTO_AUR_ROLES`] roles.
+    /// AUR packages Rexon builds itself before applying, through the shared AUR
+    /// build queue (the password window) — the living ones ([`aur_build_refusal`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aur_build: Vec<AurNeed>,
     /// GNOME Shell extensions installed right away (the shell window).
@@ -954,12 +965,81 @@ pub fn compiz_replaced_wm(plan: &LookPlan) -> Option<&'static str> {
         .map(|i| wm_name(&i.consumer))
 }
 
-/// AUR roles Rexon builds itself rather than only naming them to the person.
-/// The owner's decision of 31.10.2026 — an exception to the rule of 24.10 "AUR — never
-/// automatically": for Garuda's window effects Compiz is installed by an AUR helper the
-/// same way as other AUR packages in Rexon (`aur_install::install_argv`,
-/// the password — with a window). No helper — the package is named in a list, as before.
-pub const AUTO_AUR_ROLES: &[&str] = &[COMPIZ_ROLE];
+/// What is known about an AUR package a look needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AurCheck {
+    /// Alive: it has a maintainer, it is not flagged out of date, its
+    /// dependencies are in the Arch repositories. Rexon builds it itself.
+    Alive,
+    /// No maintainer in AUR: nobody keeps it up to date and it may not build
+    /// (as in "Panel applets" and the MATE panel layouts) — not built, the
+    /// look goes on without it.
+    Orphan,
+}
+
+/// Every AUR package of the looks, checked by hand (the owner's rule: from AUR
+/// only living packages). Checked on 07.12.2026 against the AUR RPC (maintainer,
+/// out-of-date flag, last update), the package pages (recent comments: no build
+/// failures reported) and archlinux.org (every dependency is in the
+/// repositories): mate-menu (NoOneExpects, updated 06.12.2026),
+/// plasma6-applets-panel-colorizer (luisbocanegra, 25.11.2026),
+/// plasma6-applets-window-title (dr460nf1r3, 29.08.2026), beautyline
+/// (dr460nf1r3, 18.07.2026), plasma6-wallpapers-blurredwallpaper (a2n,
+/// 16.10.2026), compiz (xiota, 22.07.2026), gamescope-session-git (ruineka) and
+/// gamescope-session-steam-git (alkazar), both 09.02.2026, rechecked 07.12.2026.
+/// The game session puts "Steam Big Picture" on the login screen and runs
+/// `setcap` on gamescope: it is built only with "Also turn on game mode"
+/// ticked (the owner's decision of 07.12.2026 — the checkbox is the consent,
+/// the password window the protection); without it the kind is not chosen
+/// and its packages are not even named.
+/// A package not listed here is not built ([`aur_build_refusal`]): a new one has
+/// to be checked first (the guard — `every_look_aur_package_is_checked`).
+pub const AUR_CHECKED: &[(&str, AurCheck)] = &[
+    ("mate-menu", AurCheck::Alive),
+    ("plasma6-applets-panel-colorizer", AurCheck::Alive),
+    ("plasma6-applets-window-title", AurCheck::Alive),
+    ("beautyline", AurCheck::Alive),
+    ("plasma6-wallpapers-blurredwallpaper", AurCheck::Alive),
+    ("compiz", AurCheck::Alive),
+    ("gamescope-session-git", AurCheck::Alive),
+    ("gamescope-session-steam-git", AurCheck::Alive),
+];
+
+/// Why Rexon does not build the AUR packages `names` of role `role` for target
+/// `t` itself (looked up in `table`, normally [`AUR_CHECKED`]); `None` — it
+/// builds them before applying, without a second question, through the shared
+/// AUR build queue (the password — with a window), the same way as the MATE
+/// panel layouts and applets do (the owner's rule: missing programs are
+/// installed right away).
+pub fn aur_build_refusal(
+    role: &str,
+    names: &[String],
+    t: &Target,
+    table: &[(&str, AurCheck)],
+) -> Option<String> {
+    if t.aur_helper.is_none() {
+        return Some(tr("there is no AUR helper (yay or paru)"));
+    }
+    if role == COMPIZ_ROLE && t.wayland {
+        return Some(tr("Compiz works only in an X11 session"));
+    }
+    for n in names {
+        match table.iter().find(|(p, _)| p == n).map(|(_, c)| *c) {
+            Some(AurCheck::Alive) => {}
+            Some(AurCheck::Orphan) => return Some(trf(
+                "%1 has no maintainer in AUR: nobody keeps it up to date, and it may fail to build",
+                &[n],
+            )),
+            None => {
+                return Some(trf(
+                    "Rexon has not checked the AUR package %1 yet, so it does not build it",
+                    &[n],
+                ))
+            }
+        }
+    }
+    None
+}
 
 /// The qt6ct role (and consumer).
 pub const QT6CT_ROLE: &str = "qt6ct";
@@ -1076,41 +1156,53 @@ pub fn plan(look: &Look, t: &Target, req: &Request, probes: &Probes) -> Prepared
                     my_roles.push(dep.role.clone());
                     my_ext.push((dep.role.clone(), uuid));
                 }
-                RoleState::Aur(r)
-                    if AUTO_AUR_ROLES.contains(&dep.role.as_str())
-                        && t.aur_helper.is_some()
-                        && !t.wayland =>
-                {
-                    my_roles.push(dep.role.clone());
-                    if !aur_build.iter().any(|a| a.role == dep.role) {
-                        aur_build.push(AurNeed {
-                            role: dep.role.clone(),
-                            packages: r.names.clone(),
-                            kinds: vec![item.kind.clone()],
-                            needed: false,
-                        });
-                    }
-                }
                 RoleState::Aur(r) => {
-                    match aur.iter_mut().find(|a| a.role == dep.role) {
+                    // A name already provided by another installed package
+                    // (CachyOS's gamescope-session-cachyos provides and
+                    // conflicts with the game session packages): building it
+                    // would make the helper replace that package — not done.
+                    let taken = r.names.iter().find_map(|n| {
+                        (probes.owner_of)(n).filter(|o| o != n).map(|o| {
+                            trf(
+                                "%1 is already provided by %2, and Rexon does not replace it",
+                                &[n, &o],
+                            )
+                        })
+                    });
+                    let why =
+                        taken.or_else(|| aur_build_refusal(&dep.role, &r.names, t, AUR_CHECKED));
+                    let list = if why.is_none() {
+                        my_roles.push(dep.role.clone());
+                        &mut aur_build
+                    } else {
+                        &mut aur
+                    };
+                    match list.iter_mut().find(|a| a.role == dep.role) {
                         Some(a) => {
                             if !a.kinds.contains(&item.kind) {
                                 a.kinds.push(item.kind.clone());
                             }
                             a.needed |= needed;
                         }
-                        None => aur.push(AurNeed {
+                        None => list.push(AurNeed {
                             role: dep.role.clone(),
-                            packages: r.install_names(),
+                            packages: if why.is_none() {
+                                r.names.clone()
+                            } else {
+                                r.install_names()
+                            },
                             kinds: vec![item.kind.clone()],
                             needed,
+                            why: why.clone().unwrap_or_default(),
                         }),
                     }
-                    if needed && block.is_none() {
-                        block = Some(trf(
-                            "it needs %1 from the AUR, and Rexon does not build AUR packages by itself",
-                            &[&r.names.join(", ")],
-                        ));
+                    if let Some(why) = why {
+                        if needed && block.is_none() {
+                            block = Some(trf(
+                                "it needs %1 from the AUR: %2",
+                                &[&r.names.join(", "), &why],
+                            ));
+                        }
                     }
                 }
                 RoleState::Missing(why) => {
@@ -1305,8 +1397,8 @@ pub struct Machine<'a> {
     /// The full path of the `<name>.desktop` launcher (panel launchers outside
     /// Plasma); `None` — the program is missing.
     pub desktop_path: &'a dyn Fn(&str) -> Option<String>,
-    /// Build and install AUR packages with a helper (the password window) —
-    /// [`LookPlan::aur_build`].
+    /// Build and install the AUR packages of one role (the password window) —
+    /// [`LookPlan::aur_build`]; `Err` — the short reason.
     pub install_aur: &'a dyn Fn(&[String]) -> Result<(), String>,
     /// Install a GNOME Shell extension by uuid ([`LookPlan::extensions`];
     /// live — [`crate::gnome_ext_section::live_install_dependency`]).
@@ -1330,6 +1422,43 @@ pub struct AppliedLook {
     /// Packages installed by the application.
     pub installed: Vec<String>,
     pub after_apply: Option<String>,
+}
+
+/// The line for the person when the AUR packages of `a` did not build (`why` —
+/// the build's short reason). The MATE Menu says what takes its place, in the
+/// words of the MATE panel layouts.
+pub fn aur_failure_note(a: &AurNeed, why: &str) -> String {
+    let names = a.packages.join(", ");
+    if a.role == MATE_MENU_ROLE {
+        return format!(
+            "{} {}",
+            trf("%1 wasn't installed: %2.", &[&names, &why]),
+            trf(
+                "%1 is not installed — the standard MATE menu button will be used instead.",
+                &[&crate::mate_panel::applet_label(
+                    crate::mate_panel::MATE_MENU_IID
+                )],
+            )
+        );
+    }
+    trf(
+        "%1 was not built from the AUR (%2), so what it gives is left out.",
+        &[&names, &why],
+    )
+}
+
+/// The plan without the AUR roles `failed` that did not build: their roles are
+/// not on the system, and the kinds that cannot do without them are skipped.
+fn without_roles(plan: &LookPlan, failed: &[&AurNeed]) -> LookPlan {
+    let mut p = plan.clone();
+    for a in failed {
+        p.roles.remove(&a.role);
+        p.aur_build.retain(|b| b.role != a.role);
+        if a.needed {
+            p.items.retain(|it| !a.kinds.contains(&it.kind));
+        }
+    }
+    p
 }
 
 /// Apply the look by the plan `plan` (built by [`plan`] on the same machine).
@@ -1413,30 +1542,80 @@ pub fn apply(look: &Look, plan: &LookPlan, t: &Target, m: &Machine) -> Result<Ap
         }
     }
 
-    // Building from the AUR (only [`AUTO_AUR_ROLES`]): if it failed, the look is still
-    // applied, without what these packages give (the reason goes to the person).
-    let mut early_notes: Vec<String> = Vec::new();
-    if !plan.aur_build.is_empty() {
-        let names: Vec<String> = plan
-            .aur_build
+    // Building from the AUR: the living packages ([`aur_build_refusal`]), right
+    // away, without a second question — one role at a time, so that one failed
+    // build does not cost the others (as in the MATE panel layouts). A role that
+    // did not build is taken out of the plan: the look is still applied with
+    // what is there (the built-in menu button instead of the MATE Menu, a panel
+    // without the applet), and the person is told what did not build and why.
+    let mut aur_failed_lines: Vec<String> = Vec::new();
+    let mut failed: Vec<&AurNeed> = Vec::new();
+    for a in &plan.aur_build {
+        // The same check as for the repository packages: exactly these
+        // packages got installed, and nothing the role forbids came along
+        // (the SteamOS game session must not pull in jupiter-hw-support).
+        let dep = look.pkg.requires.packages.iter().find(|p| p.role == a.role);
+        let watch: Vec<String> = a
+            .packages
             .iter()
-            .flat_map(|a| a.packages.iter().cloned())
+            .chain(dep.map(|d| d.forbid.iter()).into_iter().flatten())
+            .cloned()
             .collect();
-        let before: Vec<bool> = names.iter().map(|n| (m.owner_of)(n).is_some()).collect();
-        match (m.install_aur)(&names) {
-            Ok(()) => {
-                for (n, had) in names.iter().zip(before) {
-                    if !had && (m.owner_of)(n).is_some() && !installed.contains(n) {
-                        installed.push(n.clone());
+        let before: BTreeMap<String, Option<String>> =
+            watch.iter().map(|n| (n.clone(), (m.owner_of)(n))).collect();
+        let built = (m.install_aur)(&a.packages).and_then(|()| {
+            let after: BTreeMap<String, Option<String>> =
+                watch.iter().map(|n| (n.clone(), (m.owner_of)(n))).collect();
+            let b = |n: &str| before.get(n).cloned().flatten();
+            let f = |n: &str| after.get(n).cloned().flatten();
+            let new: Vec<String> = watch
+                .iter()
+                .filter(|n| b(n).is_none() && f(n).is_some())
+                .cloned()
+                .collect();
+            let verdict = match dep {
+                Some(d) => rxn::verify_dependency(
+                    d,
+                    &ResolvedDep {
+                        source: DepSource::Aur,
+                        names: a.packages.clone(),
+                    },
+                    &b,
+                    &f,
+                ),
+                None => Ok(()),
+            };
+            match verdict {
+                Ok(()) => Ok(new),
+                Err(why) => {
+                    if !new.is_empty() {
+                        let _ = (m.remove_packages)(&new);
+                    }
+                    Err(why)
+                }
+            }
+        });
+        match built {
+            Ok(new) => {
+                for n in new {
+                    if !installed.contains(&n) {
+                        installed.push(n);
                     }
                 }
             }
-            Err(e) => early_notes.push(trf(
-                "%1 was not built from the AUR (%2), so what it gives is left out.",
-                &[&names.join(", "), &e],
-            )),
+            Err(e) => {
+                aur_failed_lines.push(aur_failure_note(a, &e));
+                failed.push(a);
+            }
         }
     }
+    let reduced;
+    let plan = if failed.is_empty() {
+        plan
+    } else {
+        reduced = without_roles(plan, &failed);
+        &reduced
+    };
 
     // GNOME Shell extensions — right away, without a Rexon question: the protection is the shell's
     // confirmation window. A refusal in it, no release for this GNOME version,
@@ -1461,7 +1640,7 @@ pub fn apply(look: &Look, plan: &LookPlan, t: &Target, m: &Machine) -> Result<Ap
     let owner = owner_of_look(&plan.id);
     let known: BTreeSet<String> = BTreeSet::new();
     let mut file_steps: Vec<ExtStep> = Vec::new();
-    let mut notes: Vec<String> = early_notes;
+    let mut notes: Vec<String> = aur_failed_lines.clone();
     let mut item_paths: BTreeMap<usize, Vec<String>> = BTreeMap::new();
     for it in &plan.items {
         for (src, dest) in units_of(look, it, &prepared, t) {
@@ -1578,6 +1757,9 @@ pub fn apply(look: &Look, plan: &LookPlan, t: &Target, m: &Machine) -> Result<Ap
         .and_then(|s| s.get("after_apply"))
         .map(|v| localized(v, &t.lang));
     let mut lines = vec![trf("“%1” applied.", &[name])];
+    // What did not build from AUR is said in the result itself, not only in
+    // the notes: the person has to know what the look goes without.
+    lines.extend(aur_failed_lines);
     lines.extend(ext_lines);
     for s in &plan.skipped {
         lines.push(trf("Skipped: %1 — %2", &[&kind_label(&s.kind), &s.reason]));
@@ -1602,16 +1784,20 @@ pub fn apply(look: &Look, plan: &LookPlan, t: &Target, m: &Machine) -> Result<Ap
     })
 }
 
-/// The line "can be installed from the AUR yourself".
+/// The line about the AUR packages Rexon does not build
+/// ([`aur_build_refusal`]): which, why, and that the person can install them
+/// and apply the look again.
 pub fn aur_text(aur: &[AurNeed]) -> String {
-    let names: Vec<String> = aur
-        .iter()
-        .flat_map(|a| a.packages.iter().cloned())
-        .collect();
-    trf(
-        "Rexon does not build AUR packages by itself. If you want the missing parts, install them yourself and apply the look again: %1",
-        &[&names.join(" ")],
-    )
+    aur.iter()
+        .map(|a| {
+            trf(
+                // TRANSLATORS: %1 is a list of AUR packages, %2 the reason they aren't built.
+                "Not built from AUR: %1 — %2. If you want what it gives, install it yourself and apply the look again.",
+                &[&a.packages.join(" "), &a.why],
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The text `{en, ru, de}` in the language `lang` (missing — English).
@@ -3994,29 +4180,6 @@ pub fn install_packages_live(names: &[String]) -> Result<(), String> {
     r
 }
 
-/// Build and install AUR packages with a helper (`yay`/`paru`; the password — with a polkit
-/// window, `aur_install::install_argv`).
-pub fn install_aur_live(names: &[String]) -> Result<(), String> {
-    let Some(helper) = Target::live("").aur_helper else {
-        return Err(tr("there is no AUR helper (yay or paru)"));
-    };
-    let argv = crate::aur_install::install_argv(&helper, names, false);
-    let r = crate::install_plan::run_live(&argv, Some(3600));
-    forget_owner_cache_live();
-    if r.returncode == Some(0) {
-        Ok(())
-    } else {
-        let log = format!(
-            "{}\n{}",
-            crate::utils::decode_text(&r.stdout),
-            crate::utils::decode_text(&r.stderr)
-        );
-        Err(crate::aur_install::failure_cause(&log)
-            .map(|c| crate::aur_install::failure_text(&c))
-            .unwrap_or_else(|| crate::aur_install::tail_lines(&log, 1).join(" ")))
-    }
-}
-
 /// Remove packages (the password window) — only those installed by this application.
 pub fn remove_packages_live(names: &[String]) -> Result<(), String> {
     use crate::system_plan as sp;
@@ -4374,12 +4537,17 @@ pub fn offer_live(id: &str, de: &str) -> Result<Offer, String> {
 /// [`apply`] on the live machine of the desktop `de`: first restore the looks
 /// from `replaces` as they were, then apply. `report(stage, message)` — progress for
 /// the window (the `de_progress` stages: `download`, `install`, `post_install`).
+/// `build_aur(package)` builds one AUR package and waits for it — the shared AUR
+/// build queue of the window (`appearance_actions::aur_install_wait_short`, the
+/// same path as the MATE panel layouts and applets: one queue, its log, the
+/// password window); `Err` — the short reason.
 pub fn apply_live(
     look: &Look,
     plan: &LookPlan,
     replaces: &[(String, String)],
     de: &str,
     report: &dyn Fn(&str, &str),
+    build_aur: &dyn Fn(&str) -> Result<(), String>,
 ) -> Result<AppliedLook, String> {
     let t = Target::live(de);
     let steamos = crate::distro_compat::running_on_steamos();
@@ -4411,7 +4579,9 @@ pub fn apply_live(
                 &[&names.join(", ")],
             ),
         );
-        install_aur_live(names)
+        let r = names.iter().try_for_each(|n| build_aur(n));
+        forget_owner_cache_live();
+        r
     };
     let install_extension = |uuid: &str| {
         report(

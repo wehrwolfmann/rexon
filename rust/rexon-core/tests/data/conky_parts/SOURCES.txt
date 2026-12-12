@@ -1,0 +1,24 @@
+Conky widget parts for the tests of part labels (tests/conky_part_labels.rs).
+
+Each file is a shortened excerpt of a real widget from the KDE Store (Conky
+category), with only the lines that matter for the labels kept: the conky
+variables of the text, the lua_load lines and the conky expressions and
+settings tables of the Lua scripts. Every file says where it comes from in
+its first line. Nothing here is run by the tests; the files are only read.
+
+future_blue/  "Future Blue Conky (updated)" by mucas, https://store.kde.org/p/1115388
+              (archive 133414-Future_Blue_Exaile.zip, version 1.3). The store page
+              states no license. Kept: only the functional lines (which conky
+              variables each part shows, which Lua script it loads), no
+              artwork, no layout. The help line in the Lua comments is the one
+              the ring scripts carry; it checks that comments are skipped.
+
+dovahkiin/    "Dovahkiin Desktop Status" by bobbycomet, https://store.kde.org/p/2287070
+              (archive Skyrim-conky-vanilla.zip), license CC0-1.0 on the store
+              page. Skyrim-Conky/conky.conf is a copy of the vanilla file in a
+              folder of its own: two variants of one widget, as the installed
+              repository has them.
+
+batman/       "Batman conky theme" by bobbycomet, https://store.kde.org/p/2366693
+              (archive Batman.tar.gz), license MIT on the store page.
+              Copyright (c) bobbycomet.

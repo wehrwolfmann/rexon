@@ -574,7 +574,7 @@ pub fn apply(desk: Desk, main: &str, included: &[String], kb: &KbLayout) -> Appl
 /// Insert the snippet after the script header (`#!` and the comments right
 /// after it): river runs init with the socket already in place, and `riverctl`
 /// works from the first line, while anything appended at the end would not run after `exec`.
-fn insert_after_header(text: &str, snippet: &str) -> String {
+pub(crate) fn insert_after_header(text: &str, snippet: &str) -> String {
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let header = lines
         .iter()

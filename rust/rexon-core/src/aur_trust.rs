@@ -2164,6 +2164,22 @@ pub fn status_text(facts: Option<&TrustFacts>, signals: &[Signal]) -> String {
     line
 }
 
+/// [`status_text`] with the reason a part was skipped when it is GitHub's
+/// request limit (`limit_until` — until when it is used up, from
+/// [`crate::github_api::exhausted_until`]): a person learns why and when.
+pub fn status_text_with_limit(
+    facts: Option<&TrustFacts>,
+    signals: &[Signal],
+    limit_until: Option<i64>,
+) -> String {
+    let mut line = status_text(facts, signals);
+    if let (Some(until), true) = (limit_until, facts.is_some_and(|f| f.partial)) {
+        line.push(' ');
+        line.push_str(&crate::github_api::limit_note(until));
+    }
+    line
+}
+
 /// The "Show PKGBUILD" button.
 pub fn pkgbuild_btn() -> String {
     tr("📄 Show PKGBUILD")

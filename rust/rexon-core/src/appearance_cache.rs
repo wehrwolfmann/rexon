@@ -419,6 +419,10 @@ pub struct ItemRow {
     pub license: Option<String>,
     pub created: Option<String>,
     pub updated: Option<String>,
+    /// The item's files as a JSON array (`download_links`), written only by a
+    /// detail response; NULL — a row from a list response or from before the
+    /// column existed.
+    pub download_links: Option<String>,
 }
 
 /// Build a [`ThemeItem`] from an `items` table row — port of `_row_to_item`.
@@ -444,6 +448,11 @@ pub fn row_to_item(row: &ItemRow) -> ThemeItem {
         license: row.license.clone().unwrap_or_default(),
         created: row.created.clone().unwrap_or_default(),
         updated: row.updated.clone().unwrap_or_default(),
+        download_links: row
+            .download_links
+            .as_deref()
+            .and_then(|t| serde_json::from_str::<Vec<serde_json::Value>>(t).ok())
+            .unwrap_or_default(),
         ..ThemeItem::default()
     }
 }
@@ -472,24 +481,38 @@ pub fn row_to_item(row: &ItemRow) -> ThemeItem {
 /// response). The pair of [`ADD_PREVIEW_URLS_COLUMN`] — the live database has both.
 pub const ADD_DETAIL_AT_COLUMN: &str = "ALTER TABLE items ADD COLUMN detail_at REAL";
 
+/// Migration: the `download_links` column — the item's whole file list from a
+/// detail response. Without it a details panel served from the cache had one
+/// file at most, and the file choice block vanished on the second opening of
+/// an item (defect of 06.12.2026: Batman by bobbycomet after «Remove»).
+pub const ADD_DOWNLOAD_LINKS_COLUMN: &str = "ALTER TABLE items ADD COLUMN download_links TEXT";
+
+/// Store the file list of a detail response (`put_item`).
+pub const UPDATE_DOWNLOAD_LINKS: &str = "UPDATE items SET download_links=? WHERE id=?";
+
 /// UPSERT of an item that PRESERVES `detail_at` (port of `_insert_item`).
 ///
 /// Separate from [`INSERT_ITEM`], and that is not decoration: `INSERT OR REPLACE`
 /// writes the whole row, so a LIST response would erase the "full
 /// details were there" mark, and installation would get an item without file links.
-/// The 19th parameter is the same `id` (for the subquery).
+/// The 19th and 20th parameters are the same `id` (for the subqueries): the
+/// file list of the details survives a list response too.
 pub const INSERT_ITEM_KEEP_DETAIL: &str = concat!(
     "INSERT OR REPLACE INTO items\n",
     "               (id, category_id, name, author, description, description_ru,\n",
     "                rating, downloads, preview_url, preview_urls, download_url,\n",
     "                download_name, download_size, version, license, created,\n",
-    "                updated, cached_at, detail_at)\n",
+    "                updated, cached_at, detail_at, download_links)\n",
     "               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,\n",
-    "                       (SELECT detail_at FROM items WHERE id=?))",
+    "                       (SELECT detail_at FROM items WHERE id=?),\n",
+    "                       (SELECT download_links FROM items WHERE id=?))",
 );
 
 /// Mark a record as coming from a detail response (port of `put_item`).
 pub const UPDATE_DETAIL_AT: &str = "UPDATE items SET detail_at=? WHERE id=?";
+
+/// The stored file list of an item (NULL — none kept).
+pub const SELECT_DOWNLOAD_LINKS: &str = "SELECT download_links FROM items WHERE id=?";
 
 /// Epoch seconds as a fractional number — the original's `time.time()`.
 pub fn now_epoch() -> f64 {
@@ -559,6 +582,9 @@ impl LiveCache {
         if !columns.iter().any(|c| c == "detail_at") {
             let _ = conn.execute(ADD_DETAIL_AT_COLUMN, []);
         }
+        if !columns.iter().any(|c| c == "download_links") {
+            let _ = conn.execute(ADD_DOWNLOAD_LINKS_COLUMN, []);
+        }
     }
 
     /// An `items` table row → [`ItemRow`]. Column names, not numbers:
@@ -582,6 +608,7 @@ impl LiveCache {
             license: row.get("license").ok(),
             created: row.get("created").ok(),
             updated: row.get("updated").ok(),
+            download_links: row.get("download_links").ok(),
         }
     }
 
@@ -606,6 +633,14 @@ impl LiveCache {
         if is_detail_stale(at, now_epoch(), max_age) {
             return None;
         }
+        // Details written before the file list was kept are not full: the
+        // panel would show no file choice.
+        let links: Option<String> = self.conn.as_ref().and_then(|c| {
+            c.query_row(SELECT_DOWNLOAD_LINKS, [content_id], |r| r.get(0))
+                .ok()
+                .flatten()
+        });
+        links.as_ref()?;
         self.get_item(content_id)
     }
 
@@ -620,6 +655,11 @@ impl LiveCache {
             return;
         }
         let _ = conn.execute(UPDATE_DETAIL_AT, rusqlite::params![now, item.id.as_str()]);
+        let links = serde_json::Value::Array(item.download_links.clone()).to_string();
+        let _ = conn.execute(
+            UPDATE_DOWNLOAD_LINKS,
+            rusqlite::params![links, item.id.as_str()],
+        );
     }
 
     /// A search page from the cache — port of `get_list` (stale = miss).
@@ -827,7 +867,8 @@ fn insert_item_keep_detail(
     now: f64,
 ) -> rusqlite::Result<usize> {
     let mut vals = bind(&item_insert_values(item, now));
-    // The subquery's 19th parameter is the same item number.
+    // The subqueries' 19th and 20th parameters are the same item number.
+    vals.push(rusqlite::types::Value::Text(item.id.clone()));
     vals.push(rusqlite::types::Value::Text(item.id.clone()));
     conn.execute(INSERT_ITEM_KEEP_DETAIL, rusqlite::params_from_iter(vals))
 }
@@ -1023,6 +1064,40 @@ mod live_tests {
             cache.get_preview("https://example.invalid/p.png").is_none(),
             "запись без файла обязана быть промахом"
         );
+    }
+
+    /// Defect of 06.12.2026: the second opening of Batman (two files) came
+    /// from the cache with no file list, and the file choice block vanished.
+    /// The list of a detail response is kept, a list response does not wipe it,
+    /// and a detail row from before the list was kept is not full details.
+    #[test]
+    fn detail_from_cache_keeps_the_whole_file_list() {
+        let home = TempHome::new("detail-links");
+        let mut cache = LiveCache::open(&home.0);
+        let ttl = crate::ocs::DETAIL_TTL_SECS as f64;
+        let mut full = item("2366693", "Batman conky theme");
+        full.download_links = vec![
+            serde_json::json!({"url": "https://f/1/Batman-Conky-theme-RU.zip", "name": "Batman-Conky-theme-RU.zip", "size": 15896}),
+            serde_json::json!({"url": "https://f/2/Batman.tar.gz", "name": "Batman.tar.gz", "size": 15890}),
+        ];
+        cache.put_item(&full);
+        // A list response for the same item comes later (the catalog grid).
+        cache.put_list("key", &[item("2366693", "Batman conky theme")], 1);
+        let mut again = LiveCache::open(&home.0);
+        let hit = again
+            .get_item_detail("2366693", ttl)
+            .expect("fresh details");
+        assert_eq!(hit.download_links, full.download_links);
+        assert_eq!(crate::ocs::file_choices(&hit).len(), 2);
+
+        // A detail row of an older Rexon (no file list) goes to the network.
+        let conn = rusqlite::Connection::open(db_path(&home.0)).expect("database");
+        conn.execute(
+            "UPDATE items SET download_links=NULL WHERE id='2366693'",
+            [],
+        )
+        .expect("old row");
+        assert!(again.get_item_detail("2366693", ttl).is_none());
     }
 
     /// The `detail_at` mark of an item row (only for the checks above).

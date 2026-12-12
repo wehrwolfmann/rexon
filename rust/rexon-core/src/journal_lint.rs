@@ -16,10 +16,14 @@
 //!   * **count mismatch** — the numbers of the journal contradict each other:
 //!     "Installing N packages" while the transaction has M ("Total packages:
 //!     M"), or "Checking: N packages" while the journal lists K already
-//!     installed and M to install, K + M ≠ N;
+//!     installed and M to install, K + M ≠ N; "M of S are missing" with S
+//!     not the announced set, K + M ≠ S, or a transaction smaller than M;
 //!   * **plural** — a number and a noun that do not agree in the interface
 //!     language ("4 пакетов" for "4 пакета"); the forms come from a small
-//!     dictionary per language ([`plural_dictionary`]), Russian for now.
+//!     dictionary per language ([`plural_dictionary`]), Russian for now;
+//!   * **step said twice** — a step header and right under it a line that
+//!     repeats the header and adds the result: "⚙️ Login screen", "⚙️ Login
+//!     screen already set up — skipping" says one thing in two lines.
 //!
 //! The counting lines are recognised by the product's OWN messages in the
 //! current interface language ([`JournalVocab::current`]: the same functions
@@ -35,6 +39,7 @@ pub enum JournalRule {
     CounterRun,
     CountMismatch,
     Plural,
+    StepSaidTwice,
 }
 
 impl JournalRule {
@@ -44,6 +49,7 @@ impl JournalRule {
             JournalRule::CounterRun => "counter run",
             JournalRule::CountMismatch => "count mismatch",
             JournalRule::Plural => "plural",
+            JournalRule::StepSaidTwice => "step said twice",
         }
     }
 }
@@ -81,6 +87,12 @@ pub struct JournalVocab {
     pub announced: Vec<(String, u64)>,
     /// The start of the package manager step: "📦 Installing N packages…".
     pub installing: Vec<(String, u64)>,
+    /// The start of the package manager step when the set's state is known:
+    /// "📦 M of S packages are missing — installing them", by M, with
+    /// [`SET_HOLE`] where S stands.
+    pub missing: Vec<(String, u64)>,
+    /// "✅ All S packages are in place": nothing of the set is missing, by S.
+    pub all_in_place: Vec<(String, u64)>,
     /// The size of the transaction: "📋 Total packages: M".
     pub total: Vec<(String, u64)>,
     /// "✅ already installed: %1" cut at the hole: (before, after).
@@ -90,6 +102,9 @@ pub struct JournalVocab {
 /// The largest number the vocabulary spells out (a desktop set with its
 /// groups and dependencies stays well under it).
 pub const VOCAB_MAX: u64 = 999;
+
+/// Where the second number of a two-number message stands in the vocabulary.
+pub const SET_HOLE: &str = "\u{1}";
 
 impl JournalVocab {
     /// The product's messages in the CURRENT language of the core
@@ -113,6 +128,12 @@ impl JournalVocab {
             v.installing
                 .push((crate::system_plan::pkg_install_start_message(main, true), n));
             v.total.push((crate::system_plan::pkg_total_message(n), n));
+            v.missing
+                .push((crate::system_plan::pkg_missing_template(n, &SET_HOLE), n));
+            v.all_in_place.push((
+                crate::system_plan::pkg_install_missing_message(0, main, false),
+                n,
+            ));
         }
         const HOLE: &str = "\u{1}";
         let already = trf("✅ already installed: %1", &[&HOLE]);
@@ -142,6 +163,34 @@ fn count_of(table: &[(String, u64)], line: &str) -> Option<u64> {
         }
     }
     best.map(|(_, n)| n)
+}
+
+/// [`count_of`] for a two-number message: the table holds each instance with
+/// [`SET_HOLE`] for the second number. `(first, second)`.
+fn count2_of(table: &[(String, u64)], line: &str) -> Option<(u64, u64)> {
+    for (inst, n) in table {
+        let Some((before, after)) = inst.trim().split_once(SET_HOLE) else {
+            continue;
+        };
+        let Some(rest) = line.strip_prefix(before) else {
+            continue;
+        };
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        if digits == 0 {
+            continue;
+        }
+        let tail = &rest[digits..];
+        let fits = tail == after
+            || tail
+                .strip_prefix(after)
+                .is_some_and(|r| r.starts_with(char::is_whitespace));
+        if fits {
+            if let Ok(set) = rest[..digits].parse() {
+                return Some((*n, set));
+            }
+        }
+    }
+    None
 }
 
 fn is_already_line(vocab: &JournalVocab, line: &str) -> bool {
@@ -497,10 +546,16 @@ pub fn lint(text: &str, vocab: &JournalVocab) -> Vec<JournalFinding> {
     // (c) and (e): the numbers agree with each other.
     let mut announced: Option<(usize, &str, u64)> = None;
     let mut installing: Option<(usize, &str, u64)> = None;
+    // "M of S are missing" / "all S in place": (line, text, M, S).
+    let mut missing: Option<(usize, &str, u64, u64)> = None;
     let mut total: Option<(usize, &str, u64)> = None;
     let mut already = 0u64;
     for (no, l) in &lines {
-        if let Some(n) = count_of(&vocab.installing, l) {
+        if let Some((m, set)) = count2_of(&vocab.missing, l) {
+            missing.get_or_insert((*no, l, m, set));
+        } else if let Some(set) = count_of(&vocab.all_in_place, l) {
+            missing.get_or_insert((*no, l, 0, set));
+        } else if let Some(n) = count_of(&vocab.installing, l) {
             installing.get_or_insert((*no, l, n));
         } else if let Some(n) = count_of(&vocab.announced, l) {
             announced.get_or_insert((*no, l, n));
@@ -528,7 +583,37 @@ pub fn lint(text: &str, vocab: &JournalVocab) -> Vec<JournalFinding> {
             });
         }
     }
-    if let Some((no, l, a)) = announced {
+    // "M of S are missing": S is the announced set, the already installed and
+    // the missing make it, and the transaction installs at least the missing
+    // (more with dependencies).
+    if let Some((no, l, m, set)) = missing {
+        let mut why: Vec<String> = Vec::new();
+        if let Some((_, _, a)) = announced.filter(|(_, _, a)| *a != set) {
+            why.push(format!("the set has {set} here, but {a} were announced"));
+        }
+        if let Some(a) = announced.map(|(_, _, a)| a).or(Some(set)) {
+            if already > 0 && already + m != a {
+                why.push(format!(
+                    "{already} already installed and {m} missing make {}, not {a}",
+                    already + m
+                ));
+            }
+        }
+        if let Some((_, _, t)) = total.filter(|(_, _, t)| *t < m) {
+            why.push(format!(
+                "says {m} are missing, but the transaction installs only {t}"
+            ));
+        }
+        if !why.is_empty() {
+            out.push(JournalFinding {
+                rule: JournalRule::CountMismatch,
+                line: no,
+                text: l.to_string(),
+                why: why.join("; "),
+            });
+        }
+    }
+    if let Some((no, l, a)) = announced.filter(|_| missing.is_none()) {
         let to_install = total.map(|(_, _, m)| m).unwrap_or(0);
         let listed = already + to_install;
         if (total.is_some() || already > 0) && listed != a {
@@ -555,8 +640,36 @@ pub fn lint(text: &str, vocab: &JournalVocab) -> Vec<JournalFinding> {
             });
         }
     }
+    // (f) a header whose next line repeats it with the result.
+    for w in lines.windows(2) {
+        let ((no, head), (_, next)) = (w[0], w[1]);
+        if repeats_header(head, next) {
+            out.push(JournalFinding {
+                rule: JournalRule::StepSaidTwice,
+                line: no,
+                text: head.to_string(),
+                why: format!("the next line «{next}» repeats it: one line says it"),
+            });
+        }
+    }
     out.sort_by_key(|f| f.line);
     out
+}
+
+/// Whether `next` is `head` and more words after it ("⚙️ Login screen" →
+/// "⚙️ Login screen already set up — skipping"): the header had nothing of
+/// its own to say. A header of one word or less ("✅") is not judged.
+pub fn repeats_header(head: &str, next: &str) -> bool {
+    let words = head
+        .split_whitespace()
+        .filter(|w| w.chars().any(char::is_alphanumeric))
+        .count();
+    if words < 2 {
+        return false;
+    }
+    let head = head.trim_end_matches(['…', '.', ':']).trim_end();
+    next.strip_prefix(head)
+        .is_some_and(|rest| rest.starts_with(char::is_whitespace) && !rest.trim().is_empty())
 }
 
 #[cfg(test)]
@@ -653,6 +766,23 @@ cachyos-extra-znver4/cosmic-store          1:1.12.0-1.1   47.37 MiB      13.26 M
         }
     }
 
+    /// The stand of 06.12.2026: "⚙️ Экран входа" over "⚙️ Экран входа уже
+    /// настроен — пропуск". A header with lines of its own under it passes.
+    #[test]
+    fn a_header_repeated_by_its_result_is_found() {
+        let text = "⚙️ Экран входа\n⚙️ Экран входа уже настроен — пропуск\n\
+                    🔧 Доустановочная настройка\n🔧 Раскладка клавиатуры: us, ru\n\
+                    ✅\n✅ Готово";
+        let f = lint(text, &JournalVocab::default());
+        assert_eq!(rules(&f), vec![(JournalRule::StepSaidTwice, 1)]);
+        assert!(repeats_header(
+            "⚙️ Login screen…",
+            "⚙️ Login screen already set up"
+        ));
+        assert!(!repeats_header("⚙️ Login screen", "⚙️ Login screens"));
+        assert!(!repeats_header("⚙️ Login screen", "⚙️ Login screen"));
+    }
+
     #[test]
     fn counter_runs_are_one_finding_each() {
         assert_eq!(
@@ -746,6 +876,54 @@ cachyos-extra-znver4/cosmic-store          1:1.12.0-1.1   47.37 MiB      13.26 M
         assert_eq!(rules(&f), vec![(JournalRule::Plural, 2)], "{f:#?}");
         v.language = "en".into();
         assert!(lint(&t, &v).is_empty());
+    }
+
+    /// The vocabulary with the 0.1.4 start of the package step: "M of S are
+    /// missing" and "all S in place".
+    fn ru_vocab_missing() -> JournalVocab {
+        let mut v = ru_vocab();
+        for n in 0..=200 {
+            v.missing
+                .push((format!("📦 Не хватает {n} из {SET_HOLE} — ставлю"), n));
+            v.all_in_place.push((format!("✅ Все {n} на месте"), n));
+        }
+        v
+    }
+
+    #[test]
+    fn the_missing_count_adds_up() {
+        let v = ru_vocab_missing();
+        assert_eq!(
+            count2_of(&v.missing, "📦 Не хватает 8 из 52 — ставлю"),
+            Some((8, 52))
+        );
+        assert_eq!(count2_of(&v.missing, "📦 Не хватает 8 из — ставлю"), None);
+        // Xfce: 44 in place + 8 missing = 52; the transaction has 21 with the
+        // dependencies, more than the missing: fine.
+        let mut ok = String::from("🔍 Проверка: 52 пакета\n📦 Не хватает 8 из 52 — ставлю\n");
+        for i in 0..44 {
+            ok.push_str(&format!("✅ уже установлено: x{i}\n"));
+        }
+        ok.push_str("📋 Всего пакетов: 21\n");
+        assert!(lint(&ok, &v).is_empty(), "{:#?}", lint(&ok, &v));
+        // The steps alone: no "already installed" lines, still consistent.
+        let steps = "🔍 Проверка: 52 пакета\n📦 Не хватает 8 из 52 — ставлю\n📋 Всего пакетов: 21";
+        assert!(lint(steps, &v).is_empty());
+        let all = "🔍 Проверка: 29 пакетов\n✅ Все 29 на месте";
+        assert!(lint(all, &v).is_empty());
+        // Wrong: another set than announced, a sum that does not add up, fewer
+        // installed than missing.
+        let bad = "🔍 Проверка: 4 пакета\n📦 Не хватает 8 из 52 — ставлю\n\
+                   ✅ уже установлено: a\n📋 Всего пакетов: 2";
+        let f = lint(bad, &v);
+        assert_eq!(rules(&f), vec![(JournalRule::CountMismatch, 2)], "{f:#?}");
+        assert!(f[0].why.contains("52 here, but 4"), "{}", f[0].why);
+        assert!(
+            f[0].why.contains("1 already installed and 8 missing"),
+            "{}",
+            f[0].why
+        );
+        assert!(f[0].why.contains("installs only 2"), "{}", f[0].why);
     }
 
     #[test]

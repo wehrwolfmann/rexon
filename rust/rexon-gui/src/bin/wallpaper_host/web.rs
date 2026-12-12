@@ -27,6 +27,9 @@ const TAG: &str = "REXON-WEB";
 
 pub fn plan(argv: &[String]) -> Result<QmlPlan, String> {
     let cli = parse_args(argv)?;
+    if !cli.login.is_empty() {
+        return login_plan(&cli);
+    }
     // A link goes as is: it cannot be canonicalized, and there is nowhere to
     // take a `project.json` next to it from.
     let (target, user_props) = if rexon_core::wallpaper::is_web_url(&cli.target) {
@@ -86,6 +89,58 @@ pub fn plan(argv: &[String]) -> Result<QmlPlan, String> {
         placement: env.placement,
         properties,
         selftest: cli.selftest_ms > 0,
+        before_app,
+    })
+}
+
+/// QML of the sign-in window.
+const LOGIN_QML_URL: &str = "qrc:/qt/qml/org/rexon/gui/qml/WebLogin.qml";
+
+/// A site's sign-in page in an ordinary window (`--login=<site>`), the
+/// browser profile in the given directory. Only the sites Rexon knows; the
+/// directory is created private to the user. What the cookies are for and
+/// where they go — `rexon-core::wallhaven_comments`.
+fn login_plan(cli: &rexon_gui::web_host::Cli) -> Result<QmlPlan, String> {
+    use rexon_core::wallhaven_comments as wc;
+    if cli.login != wc::LOGIN_SITE {
+        return Err(format!("unknown sign-in site: {}", cli.login));
+    }
+    let dir = PathBuf::from(&cli.target);
+    if !dir.is_absolute() {
+        return Err("the sign-in profile directory must be an absolute path".to_string());
+    }
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&dir)
+            .map_err(|e| format!("the sign-in profile directory: {e}"))?;
+    }
+    let env = HostEnv::read(true);
+    let mut properties = QMap::<QMapPair_QString_QVariant>::default();
+    for (key, value) in [
+        ("loginUrl", wc::LOGIN_URL.to_string()),
+        ("siteRoot", wc::COOKIE_PREFIX.to_string()),
+        ("profilePath", dir.to_string_lossy().into_owned()),
+        ("titleText", wc::login_window_title()),
+        ("hintText", wc::login_window_hint()),
+        ("doneText", wc::login_window_done()),
+    ] {
+        properties.insert(QString::from(key), variant_str(&value));
+    }
+    properties.insert(
+        QString::from("cancelCode"),
+        cxx_qt_lib::QVariant::from(&rexon_core::wallpaper_engine::host_exit::LOGIN_CANCELLED),
+    );
+    Ok(QmlPlan {
+        entry_module: ENTRY_MODULE,
+        qml_url: LOGIN_QML_URL,
+        tag: TAG,
+        mode: rexon_core::wallpaper_engine::HostMode::Web,
+        placement: env.placement,
+        properties,
+        selftest: false,
         before_app,
     })
 }

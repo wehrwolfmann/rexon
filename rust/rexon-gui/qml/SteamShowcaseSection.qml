@@ -294,6 +294,24 @@ Rectangle {
 
     readonly property real labelWidth: 220
 
+    /// The visible height of the area the section stands in (the tab's
+    /// scroll area), 0 when unknown. With it the preview stands to the right
+    /// of the settings and is no taller than the area: the page fits a
+    /// maximized window on a 1920×1080 screen without scrolling.
+    property real fitHeight: 0
+    /// The settings and the preview side by side (a wide window); in a
+    /// narrow one they stand one under another and the page scrolls.
+    readonly property bool wide: section.fitHeight > 0 && section.width >= 1500
+    /// Height of the group around the preview column: its frame, margins and
+    /// the line above the preview.
+    readonly property real previewChrome: 2 * (section.sty.group.marginV + section.border.width)
+                                          + previewHint.height + previewCol.spacing
+    /// Width of the preview beside the settings: its full height within
+    /// `fitHeight`, and never more than 62 % of the section.
+    readonly property real previewWideWidth: Math.max(480, Math.min(
+        section.width * 0.62,
+        (section.fitHeight - section.previewChrome) * (preview.g.viewWidth || 1440) / preview.viewHeight))
+
     ColumnLayout {
         id: body
         anchors.left: parent.left
@@ -302,452 +320,493 @@ Rectangle {
         y: section.sty.group.marginV + section.border.width
         spacing: section.sty.group.spacing
 
-        RexonText {
-            Layout.fillWidth: true
-            text: qsTranslate("rexon", "🖼️ Profile Showcases")
-            color: section.pal.text_primary
-            font.bold: true
-            font.pointSize: 13
-        }
-        RexonText {
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            color: section.pal.text_secondary
-            text: qsTranslate("rexon", "Rexon cuts your picture to the sizes of a Steam profile showcase and shows how the profile will look. Then it walks you through the upload: opens the right Steam pages, copies the titles and checks the result. Rexon uploads nothing by itself — you press the buttons on the Steam pages.")
-        }
-        RexonText {
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            color: section.pal.text_secondary
-            text: bidi.arg(qsTranslate("rexon", "Showcases are available from Steam level %1."), section.geo.minLevel || 10)
-        }
-
-        // ── Picture ───────────────────────────────────────────────────
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 12
-            RexonButton {
-                objectName: "showcasePick"
-                pal: section.pal
-                tone: section.sty.primaryButton
-                text: qsTranslate("rexon", "Choose a Picture…")
-                onClicked: section.chooseSource(actions.pickImage())
-            }
-            RexonText {
-                Layout.fillWidth: true
-                elide: Text.ElideMiddle
-                color: section.srcError !== "" ? section.warnColor : section.pal.text_primary
-                text: section.srcError !== "" ? "❌ " + section.srcError
-                      : !section.srcInfo ? qsTranslate("rexon", "PNG, JPG or GIF (animated GIFs keep their animation).")
-                      : bidi.arg(qsTranslate("rexon", "%1 — %2×%3 px, %4"), section.srcPath.split("/").pop(), section.srcInfo.width, section.srcInfo.height, section.srcInfo.format.toUpperCase())
-            }
-        }
-        Repeater {
-            model: section.srcNotes
-            delegate: RexonText {
-                required property var modelData
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: section.pal.text_secondary
-                text: "ℹ️ " + modelData
-            }
-        }
-
-        // ── Showcase kind ─────────────────────────────────────────────
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            RexonText {
-                Layout.preferredWidth: section.labelWidth
-                text: qsTranslate("rexon", "Showcase type:")
-                color: section.pal.text_primary
-            }
-            RexonComboBox {
-                id: kindCombo
-                objectName: "showcaseKind"
-                Layout.fillWidth: true
-                pal: section.pal
-                textRole: "label"
-                valueRole: "key"
-                model: section.kinds
-                selectedValue: section.kind
-                onActivated: section.kind = kindCombo.currentValue
-            }
-        }
-        RexonText {
-            Layout.fillWidth: true
-            Layout.leftMargin: section.labelWidth + 8
-            wrapMode: Text.WordWrap
-            color: section.pal.text_secondary
-            text: (section.kinds.find(k => k.key === section.kind) || {}).hint || ""
-        }
-
-        // ── Profile background ────────────────────────────────────────
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            RexonText {
-                Layout.preferredWidth: section.labelWidth
-                text: qsTranslate("rexon", "Profile background:")
-                color: section.pal.text_primary
-            }
-            RexonComboBox {
-                id: bgCombo
-                objectName: "showcaseBackground"
-                Layout.fillWidth: true
-                pal: section.pal
-                textRole: "label"
-                valueRole: "key"
-                model: {
-                    let m = [{ key: "", label: qsTranslate("rexon", "No background") }];
-                    if (section.bgCustomPath !== "")
-                        m.push({ key: "custom", label: bidi.arg(qsTranslate("rexon", "Your file: %1"), section.bgCustomPath.split("/").pop()) });
-                    for (const b of (section.backgrounds || []))
-                        m.push({
-                            key: b.id,
-                            // An animated background gets the same badge as on its card in the
-                            // background grid.
-                            label: (b.mark ? b.mark + " " : "")
-                                   + (b.equipped ? bidi.arg(qsTranslate("rexon", "%1 (on your profile)"), b.name) : b.name)
-                        });
-                    return m;
-                }
-                selectedValue: section.bgKey
-                onActivated: section.chooseBackground(bgCombo.currentValue)
-            }
-            RexonButton {
-                objectName: "showcasePickBackground"
-                pal: section.pal
-                text: qsTranslate("rexon", "Your Background…")
-                onClicked: {
-                    const p = actions.pickBackground();
-                    if (p !== "") {
-                        section.bgCustomPath = p;
-                        section.chooseBackground("custom");
-                    }
-                }
-            }
-        }
-        RexonText {
-            Layout.fillWidth: true
-            Layout.leftMargin: section.labelWidth + 8
-            visible: text !== ""
-            wrapMode: Text.WordWrap
-            color: section.pal.text_secondary
-            text: section.bgBusy ? qsTranslate("rexon", "Loading the background…") : section.bgError
-        }
-
-        // ── Picture position ──────────────────────────────────────────
+        // Settings on the left, the profile preview on the right (a wide
+        // window); one under another in a narrow one. The upload helper
+        // takes the whole width under both.
         GridLayout {
             Layout.fillWidth: true
-            columns: 3
-            columnSpacing: 8
-            rowSpacing: 2
-            enabled: section.srcInfo !== null
+            columns: section.wide ? 2 : 1
+            columnSpacing: 24
+            rowSpacing: section.sty.group.spacing
 
-            RexonText { Layout.preferredWidth: section.labelWidth; text: qsTranslate("rexon", "Zoom:"); color: section.pal.text_primary }
-            RexonSlider {
-                objectName: "showcaseZoom"
+            ColumnLayout {
                 Layout.fillWidth: true
-                pal: section.pal
-                from: 1; to: 4; stepSize: 0.05
-                value: section.zoom
-                onMoved: section.zoom = value
-            }
-            RexonText { Layout.preferredWidth: 60; text: "×" + section.zoom.toFixed(2); color: section.pal.text_secondary }
+                Layout.alignment: Qt.AlignTop
+                spacing: section.sty.group.spacing
 
-            RexonText { Layout.preferredWidth: section.labelWidth; text: qsTranslate("rexon", "Horizontal position:"); color: section.pal.text_primary }
-            RexonSlider {
-                objectName: "showcasePanX"
-                Layout.fillWidth: true
-                pal: section.pal
-                from: 0; to: 1; stepSize: 0.01
-                value: section.panX
-                onMoved: section.panX = value
-            }
-            RexonText { Layout.preferredWidth: 60; text: Math.round(section.panX * 100) + " %"; color: section.pal.text_secondary }
-
-            RexonText { Layout.preferredWidth: section.labelWidth; text: qsTranslate("rexon", "Vertical position:"); color: section.pal.text_primary }
-            RexonSlider {
-                objectName: "showcasePanY"
-                Layout.fillWidth: true
-                pal: section.pal
-                from: 0; to: 1; stepSize: 0.01
-                value: section.panY
-                onMoved: section.panY = value
-            }
-            RexonText { Layout.preferredWidth: 60; text: Math.round(section.panY * 100) + " %"; color: section.pal.text_secondary }
-        }
-        RexonText {
-            Layout.fillWidth: true
-            Layout.leftMargin: section.labelWidth + 8
-            wrapMode: Text.WordWrap
-            color: section.pal.text_secondary
-            visible: section.srcInfo !== null && section.zoom <= 1.0
-            text: qsTranslate("rexon", "The position sliders work when the picture is zoomed in.")
-        }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            RexonText {
-                Layout.preferredWidth: section.labelWidth
-                wrapMode: Text.WordWrap
-                text: qsTranslate("rexon", "Showcase lower by:")
-                color: section.pal.text_primary
-            }
-            RexonSlider {
-                objectName: "showcaseShiftY"
-                Layout.fillWidth: true
-                pal: section.pal
-                from: 0; to: 1200; stepSize: 2
-                value: section.shiftY
-                onMoved: section.shiftY = Math.round(value)
-                ToolTip.visible: hovered
-                ToolTip.text: qsTranslate("rexon", "Only for the preview: if other showcases stand above this one, it moves down the page.")
-            }
-            RexonText { Layout.preferredWidth: 60; text: section.shiftY + " px"; color: section.pal.text_secondary }
-        }
-
-        Repeater {
-            model: section.layWarnings
-            delegate: RexonText {
-                required property var modelData
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: section.warnColor
-                text: "⚠️ " + modelData
-            }
-        }
-
-        // ── Profile preview ───────────────────────────────────────────
-        RexonText {
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            color: section.pal.text_secondary
-            text: qsTranslate("rexon", "Preview (approximate: the exact place of the showcase on the background is still to be checked against a live profile).")
-        }
-        Item {
-            id: preview
-            objectName: "showcasePreview"
-            Layout.fillWidth: true
-            Layout.preferredHeight: preview.viewHeight * preview.s
-            clip: true
-
-            // Physical zone: a snapshot of the Steam profile page. The showcase parts
-            // are cut from one picture by its real coordinates and placed on the
-            // profile background with manual `x` — they must not be mirrored,
-            // otherwise the left part of the picture would move into the right cell.
-            // For right-to-left languages the zone stays as it is.
-            LayoutMirroring.enabled: false
-            LayoutMirroring.childrenInherit: true
-
-            readonly property var g: section.geo
-            readonly property real s: width / (g.viewWidth || 1440)
-            readonly property real vx: g.viewX || 240
-            readonly property real showTop: (g.showcaseY || 256) + section.shiftY
-            readonly property var lay: g.layout || ({ parts: [], frame_width: 615, frame_height: 400, crop: { x: 0, y: 0, w: 1, h: 1 } })
-            readonly property real viewHeight: Math.max(1080, showTop + lay.frame_height + 60)
-            // source px → preview px.
-            readonly property real k: lay.frame_width * s / Math.max(lay.crop.w, 1)
-
-            Rectangle {
-                anchors.fill: parent
-                color: section.look.page || "#1b2838"
-            }
-            Image {
-                x: -preview.vx * preview.s
-                y: 0
-                width: (preview.g.profileWidth || 1920) * preview.s
-                height: implicitWidth > 0 ? width * implicitHeight / implicitWidth : 0
-                source: section.bgUrl
-                fillMode: Image.Stretch
-                asynchronous: true
-                smooth: true
-                visible: section.bgUrl !== ""
-            }
-
-            // Profile header — a placeholder.
-            Rectangle {
-                x: ((preview.g.columnX || 480) - preview.vx) * preview.s
-                y: 24 * preview.s
-                width: (preview.g.columnWidth || 960) * preview.s
-                height: 176 * preview.s
-                color: section.look.plate || "#66000000"
-                Rectangle {
-                    x: 16 * preview.s; y: 8 * preview.s
-                    width: 160 * preview.s; height: 160 * preview.s
-                    color: section.look.placeholder || "#3d4450"
+                RexonText {
+                    Layout.fillWidth: true
+                    text: qsTranslate("rexon", "🖼️ Profile Showcases")
+                    color: section.pal.text_primary
+                    font.bold: true
+                    font.pointSize: 13
                 }
-                Text {
-                    x: 196 * preview.s; y: 20 * preview.s
-                    text: qsTranslate("rexon", "Your profile")
-                    color: section.look.text || "white"
-                    font.pixelSize: Math.max(8, 24 * preview.s)
+                RexonText {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: section.pal.text_secondary
+                    text: qsTranslate("rexon", "Rexon cuts your picture to the sizes of a Steam profile showcase and shows how the profile will look. Then it walks you through the upload: opens the right Steam pages, copies the titles and checks the result. Rexon uploads nothing by itself — you press the buttons on the Steam pages.")
                 }
-                Rectangle {
-                    x: (960 - 300) * preview.s; y: 24 * preview.s
-                    width: 280 * preview.s; height: 40 * preview.s
-                    color: "transparent"
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: bidi.arg(qsTranslate("rexon", "Level %1"), preview.g.minLevel || 10)
-                        color: section.look.muted || "#acb2b8"
-                        font.pixelSize: Math.max(8, 20 * preview.s)
+                RexonText {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: section.pal.text_secondary
+                    text: bidi.arg(qsTranslate("rexon", "Showcases are available from Steam level %1."), section.geo.minLevel || 10)
+                }
+
+                // ── Picture ───────────────────────────────────────────────────
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    RexonButton {
+                        objectName: "showcasePick"
+                        pal: section.pal
+                        tone: section.sty.primaryButton
+                        text: qsTranslate("rexon", "Choose a Picture…")
+                        onClicked: section.chooseSource(actions.pickImage())
+                    }
+                    RexonText {
+                        Layout.fillWidth: true
+                        elide: Text.ElideMiddle
+                        color: section.srcError !== "" ? section.warnColor : section.pal.text_primary
+                        text: section.srcError !== "" ? "❌ " + section.srcError
+                              : !section.srcInfo ? qsTranslate("rexon", "PNG, JPG or GIF (animated GIFs keep their animation).")
+                              : bidi.arg(qsTranslate("rexon", "%1 — %2×%3 px, %4"), section.srcPath.split("/").pop(), section.srcInfo.width, section.srcInfo.height, section.srcInfo.format.toUpperCase())
                     }
                 }
-            }
-
-            // Showcase backing with a title.
-            Rectangle {
-                x: ((preview.g.showcaseX || 495) - 11 - preview.vx) * preview.s
-                y: (preview.showTop - 44) * preview.s
-                width: (Math.max(preview.lay.frame_width, 630) + 20) * preview.s
-                height: (preview.lay.frame_height + 54) * preview.s
-                color: section.look.plate || "#66000000"
-                Rectangle {
-                    width: parent.width
-                    height: 34 * preview.s
-                    color: section.look.header || "#80000000"
-                    Text {
-                        x: 10 * preview.s
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: ((section.kinds.find(k => k.key === section.kind) || {}).label || "").toUpperCase()
-                        color: section.look.text || "white"
-                        font.pixelSize: Math.max(7, 16 * preview.s)
+                Repeater {
+                    model: section.srcNotes
+                    delegate: RexonText {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: section.pal.text_secondary
+                        text: "ℹ️ " + modelData
                     }
                 }
+
+                // ── Showcase kind ─────────────────────────────────────────────
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    RexonText {
+                        Layout.preferredWidth: section.labelWidth
+                        text: qsTranslate("rexon", "Showcase type:")
+                        color: section.pal.text_primary
+                    }
+                    RexonComboBox {
+                        id: kindCombo
+                        objectName: "showcaseKind"
+                        Layout.fillWidth: true
+                        pal: section.pal
+                        textRole: "label"
+                        valueRole: "key"
+                        model: section.kinds
+                        selectedValue: section.kind
+                        onActivated: section.kind = kindCombo.currentValue
+                    }
+                }
+                RexonText {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: section.labelWidth + 8
+                    wrapMode: Text.WordWrap
+                    color: section.pal.text_secondary
+                    text: (section.kinds.find(k => k.key === section.kind) || {}).hint || ""
+                }
+
+                // ── Profile background ────────────────────────────────────────
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    RexonText {
+                        Layout.preferredWidth: section.labelWidth
+                        text: qsTranslate("rexon", "Profile background:")
+                        color: section.pal.text_primary
+                    }
+                    RexonComboBox {
+                        id: bgCombo
+                        objectName: "showcaseBackground"
+                        Layout.fillWidth: true
+                        pal: section.pal
+                        textRole: "label"
+                        valueRole: "key"
+                        model: {
+                            let m = [{ key: "", label: qsTranslate("rexon", "No background") }];
+                            if (section.bgCustomPath !== "")
+                                m.push({ key: "custom", label: bidi.arg(qsTranslate("rexon", "Your file: %1"), section.bgCustomPath.split("/").pop()) });
+                            for (const b of (section.backgrounds || []))
+                                m.push({
+                                    key: b.id,
+                                    // An animated background gets the same badge as on its card in the
+                                    // background grid.
+                                    label: (b.mark ? b.mark + " " : "")
+                                           + (b.equipped ? bidi.arg(qsTranslate("rexon", "%1 (on your profile)"), b.name) : b.name)
+                                });
+                            return m;
+                        }
+                        selectedValue: section.bgKey
+                        onActivated: section.chooseBackground(bgCombo.currentValue)
+                    }
+                    RexonButton {
+                        objectName: "showcasePickBackground"
+                        pal: section.pal
+                        text: qsTranslate("rexon", "Your Background…")
+                        onClicked: {
+                            const p = actions.pickBackground();
+                            if (p !== "") {
+                                section.bgCustomPath = p;
+                                section.chooseBackground("custom");
+                            }
+                        }
+                    }
+                }
+                RexonText {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: section.labelWidth + 8
+                    visible: text !== ""
+                    wrapMode: Text.WordWrap
+                    color: section.pal.text_secondary
+                    text: section.bgBusy ? qsTranslate("rexon", "Loading the background…") : section.bgError
+                }
+
+                // ── Picture position ──────────────────────────────────────────
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 3
+                    columnSpacing: 8
+                    rowSpacing: 2
+                    enabled: section.srcInfo !== null
+
+                    RexonText { Layout.preferredWidth: section.labelWidth; text: qsTranslate("rexon", "Zoom:"); color: section.pal.text_primary }
+                    RexonSlider {
+                        // The label is the text before the slider, not its own.
+                        Accessible.name: qsTranslate("rexon", "Zoom:")
+                        objectName: "showcaseZoom"
+                        Layout.fillWidth: true
+                        pal: section.pal
+                        from: 1; to: 4; stepSize: 0.05
+                        value: section.zoom
+                        onMoved: section.zoom = value
+                    }
+                    RexonText { Layout.preferredWidth: 60; text: "×" + section.zoom.toFixed(2); color: section.pal.text_secondary }
+
+                    RexonText { Layout.preferredWidth: section.labelWidth; text: qsTranslate("rexon", "Horizontal position:"); color: section.pal.text_primary }
+                    RexonSlider {
+                        // The label is the text before the slider, not its own.
+                        Accessible.name: qsTranslate("rexon", "Horizontal position:")
+                        objectName: "showcasePanX"
+                        Layout.fillWidth: true
+                        pal: section.pal
+                        from: 0; to: 1; stepSize: 0.01
+                        value: section.panX
+                        onMoved: section.panX = value
+                    }
+                    RexonText { Layout.preferredWidth: 60; text: Math.round(section.panX * 100) + " %"; color: section.pal.text_secondary }
+
+                    RexonText { Layout.preferredWidth: section.labelWidth; text: qsTranslate("rexon", "Vertical position:"); color: section.pal.text_primary }
+                    RexonSlider {
+                        // The label is the text before the slider, not its own.
+                        Accessible.name: qsTranslate("rexon", "Vertical position:")
+                        objectName: "showcasePanY"
+                        Layout.fillWidth: true
+                        pal: section.pal
+                        from: 0; to: 1; stepSize: 0.01
+                        value: section.panY
+                        onMoved: section.panY = value
+                    }
+                    RexonText { Layout.preferredWidth: 60; text: Math.round(section.panY * 100) + " %"; color: section.pal.text_secondary }
+                }
+                RexonText {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: section.labelWidth + 8
+                    wrapMode: Text.WordWrap
+                    color: section.pal.text_secondary
+                    visible: section.srcInfo !== null && section.zoom <= 1.0
+                    text: qsTranslate("rexon", "The position sliders work when the picture is zoomed in.")
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    RexonText {
+                        Layout.preferredWidth: section.labelWidth
+                        wrapMode: Text.WordWrap
+                        text: qsTranslate("rexon", "Showcase lower by:")
+                        color: section.pal.text_primary
+                    }
+                    RexonSlider {
+                        // The label is the text before the slider, not its own.
+                        Accessible.name: qsTranslate("rexon", "Showcase lower by:")
+                        objectName: "showcaseShiftY"
+                        Layout.fillWidth: true
+                        pal: section.pal
+                        from: 0; to: 1200; stepSize: 2
+                        value: section.shiftY
+                        onMoved: section.shiftY = Math.round(value)
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTranslate("rexon", "Only for the preview: if other showcases stand above this one, it moves down the page.")
+                    }
+                    RexonText { Layout.preferredWidth: 60; text: section.shiftY + " px"; color: section.pal.text_secondary }
+                }
+
+                Repeater {
+                    model: section.layWarnings
+                    delegate: RexonText {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: section.warnColor
+                        text: "⚠️ " + modelData
+                    }
+                }
+
+
+
+                // ── Save ──────────────────────────────────────────────────────
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    RexonButton {
+                        objectName: "showcaseSave"
+                        pal: section.pal
+                        tone: section.sty.primaryButton
+                        enabled: section.srcInfo !== null && section.lay !== null && !section.sliceBusy
+                        text: qsTranslate("rexon", "Save Parts")
+                        onClicked: section.save()
+                    }
+                    RexonButton {
+                        objectName: "showcaseOpenFolder"
+                        pal: section.pal
+                        text: qsTranslate("rexon", "Open Folder")
+                        onClicked: actions.openFolder(section.result ? section.result.report.dir : actions.outputRoot())
+                    }
+                    RexonButton {
+                        visible: section.sliceBusy
+                        pal: section.pal
+                        text: qsTranslate("rexon", "Cancel")
+                        onClicked: actions.cancel()
+                    }
+                    RexonText {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: section.sliceError !== "" ? (section.warnColor) : section.pal.text_secondary
+                        text: section.sliceBusy
+                              ? bidi.arg(qsTranslate("rexon", "Saving… %1 %"), Math.round(section.sliceProgress * 100))
+                              : section.sliceError !== "" ? section.sliceError
+                              : section.result ? bidi.arg(qsTranslate("rexon", "Saved to %1"), section.result.report.dir)
+                              : ""
+                    }
+                }
+                Repeater {
+                    model: section.result ? section.result.files : []
+                    delegate: RexonText {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: section.pal.text_primary
+                        text: "✅ " + modelData.name + " — " + modelData.label + ", " + modelData.size + ", " + modelData.weight
+                              + (modelData.frames > 1 ? ", " + bidi.arg(qsTranslate("rexon", "frames: %1"), modelData.frames) : "")
+                    }
+                }
+                Repeater {
+                    model: section.result ? section.result.report.warnings : []
+                    delegate: RexonText {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: section.warnColor
+                        text: "⚠️ " + modelData
+                    }
+                }
+                // ── Return to a set started earlier ───────────────────────────
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    visible: section.wiz === null && section.recent.length > 0
+
+                    RexonText {
+                        height: 40
+                        verticalAlignment: Text.AlignVCenter
+                        color: section.pal.text_secondary
+                        text: qsTranslate("rexon", "Continue the upload of an earlier set:")
+                    }
+                    Repeater {
+                        model: section.recent
+                        delegate: RexonButton {
+                            required property var modelData
+                            required property int index
+                            objectName: "showcaseRecent_" + index
+                            pal: section.pal
+                            text: modelData.name
+                            onClicked: section.loadWizard(modelData.dir)
+                        }
+                    }
+                }
+
             }
 
-            // Showcase parts: each one is a window into the shared picture. The two
-            // GIF copies each run at their own pace — just as in Steam.
-            Repeater {
-                model: preview.lay.parts
-                delegate: Item {
-                    id: partBox
-                    required property var modelData
-                    x: ((preview.g.showcaseX || 495) + modelData.x - preview.vx) * preview.s
-                    y: preview.showTop * preview.s
-                    width: modelData.width * preview.s
-                    height: modelData.height * preview.s
+            ColumnLayout {
+                id: previewCol
+                Layout.fillWidth: !section.wide
+                Layout.alignment: Qt.AlignTop
+                spacing: section.sty.group.spacing
+
+                // ── Profile preview ───────────────────────────────────────────
+                RexonText {
+                    id: previewHint
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: section.pal.text_secondary
+                    text: qsTranslate("rexon", "Preview (approximate: the exact place of the showcase on the background is still to be checked against a live profile).")
+                }
+                Item {
+                    id: preview
+                    objectName: "showcasePreview"
+                    // Beside the settings: as wide as the visible height allows, so
+                    // the whole profile mock-up is seen without scrolling.
+                    Layout.fillWidth: !section.wide
+                    Layout.preferredWidth: section.wide ? section.previewWideWidth : -1
+                    Layout.preferredHeight: preview.viewHeight * preview.s
                     clip: true
+                    Accessible.role: Accessible.Graphic
+                    Accessible.name: qsTranslate("rexon", "Preview")
+
+                    // Physical zone: a snapshot of the Steam profile page. The showcase parts
+                    // are cut from one picture by its real coordinates and placed on the
+                    // profile background with manual `x` — they must not be mirrored,
+                    // otherwise the left part of the picture would move into the right cell.
+                    // For right-to-left languages the zone stays as it is.
+                    LayoutMirroring.enabled: false
+                    LayoutMirroring.childrenInherit: true
+
+                    readonly property var g: section.geo
+                    readonly property real s: width / (g.viewWidth || 1440)
+                    readonly property real vx: g.viewX || 240
+                    readonly property real showTop: (g.showcaseY || 256) + section.shiftY
+                    readonly property var lay: g.layout || ({ parts: [], frame_width: 615, frame_height: 400, crop: { x: 0, y: 0, w: 1, h: 1 } })
+                    readonly property real viewHeight: Math.max(1080, showTop + lay.frame_height + 60)
+                    // source px → preview px.
+                    readonly property real k: lay.frame_width * s / Math.max(lay.crop.w, 1)
 
                     Rectangle {
                         anchors.fill: parent
-                        visible: section.srcUrl === ""
-                        color: "transparent"
-                        border.color: section.look.muted || "#acb2b8"
-                        border.width: 1
+                        color: section.look.page || "#1b2838"
+                    }
+                    Image {
+                        x: -preview.vx * preview.s
+                        y: 0
+                        width: (preview.g.profileWidth || 1920) * preview.s
+                        height: implicitWidth > 0 ? width * implicitHeight / implicitWidth : 0
+                        source: section.bgUrl
+                        fillMode: Image.Stretch
+                        asynchronous: true
+                        smooth: true
+                        visible: section.bgUrl !== ""
+                    }
+
+                    // Profile header — a placeholder.
+                    Rectangle {
+                        x: ((preview.g.columnX || 480) - preview.vx) * preview.s
+                        y: 24 * preview.s
+                        width: (preview.g.columnWidth || 960) * preview.s
+                        height: 176 * preview.s
+                        color: section.look.plate || "#66000000"
+                        Rectangle {
+                            x: 16 * preview.s; y: 8 * preview.s
+                            width: 160 * preview.s; height: 160 * preview.s
+                            color: section.look.placeholder || "#3d4450"
+                        }
                         Text {
-                            anchors.centerIn: parent
-                            width: parent.width - 4
-                            horizontalAlignment: Text.AlignHCenter
-                            wrapMode: Text.WordWrap
-                            text: partBox.modelData.label
-                            color: section.look.muted || "#acb2b8"
-                            font.pixelSize: Math.max(7, 14 * preview.s)
+                            x: 196 * preview.s; y: 20 * preview.s
+                            text: qsTranslate("rexon", "Your profile")
+                            color: section.look.text || "white"
+                            font.pixelSize: Math.max(8, 24 * preview.s)
+                        }
+                        Rectangle {
+                            x: (960 - 300) * preview.s; y: 24 * preview.s
+                            width: 280 * preview.s; height: 40 * preview.s
+                            color: "transparent"
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: bidi.arg(qsTranslate("rexon", "Level %1"), preview.g.minLevel || 10)
+                                color: section.look.muted || "#acb2b8"
+                                font.pixelSize: Math.max(8, 20 * preview.s)
+                            }
                         }
                     }
-                    AnimatedImage {
-                        visible: section.srcUrl !== ""
-                        source: section.srcUrl
-                        playing: true
-                        smooth: true
-                        width: (section.srcInfo ? section.srcInfo.width : 0) * preview.k
-                        height: (section.srcInfo ? section.srcInfo.height : 0) * preview.k
-                        x: -preview.lay.crop.x * preview.k - partBox.modelData.x * preview.s
-                        y: -preview.lay.crop.y * preview.k
+
+                    // Showcase backing with a title.
+                    Rectangle {
+                        x: ((preview.g.showcaseX || 495) - 11 - preview.vx) * preview.s
+                        y: (preview.showTop - 44) * preview.s
+                        width: (Math.max(preview.lay.frame_width, 630) + 20) * preview.s
+                        height: (preview.lay.frame_height + 54) * preview.s
+                        color: section.look.plate || "#66000000"
+                        Rectangle {
+                            width: parent.width
+                            height: 34 * preview.s
+                            color: section.look.header || "#80000000"
+                            Text {
+                                x: 10 * preview.s
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: ((section.kinds.find(k => k.key === section.kind) || {}).label || "").toUpperCase()
+                                color: section.look.text || "white"
+                                font.pixelSize: Math.max(7, 16 * preview.s)
+                            }
+                        }
+                    }
+
+                    // Showcase parts: each one is a window into the shared picture. The two
+                    // GIF copies each run at their own pace — just as in Steam.
+                    Repeater {
+                        model: preview.lay.parts
+                        delegate: Item {
+                            id: partBox
+                            required property var modelData
+                            x: ((preview.g.showcaseX || 495) + modelData.x - preview.vx) * preview.s
+                            y: preview.showTop * preview.s
+                            width: modelData.width * preview.s
+                            height: modelData.height * preview.s
+                            clip: true
+
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: section.srcUrl === ""
+                                color: "transparent"
+                                border.color: section.look.muted || "#acb2b8"
+                                border.width: 1
+                                Text {
+                                    anchors.centerIn: parent
+                                    width: parent.width - 4
+                                    horizontalAlignment: Text.AlignHCenter
+                                    wrapMode: Text.WordWrap
+                                    text: partBox.modelData.label
+                                    color: section.look.muted || "#acb2b8"
+                                    font.pixelSize: Math.max(7, 14 * preview.s)
+                                }
+                            }
+                            AnimatedImage {
+                                visible: section.srcUrl !== ""
+                                source: section.srcUrl
+                                playing: true
+                                smooth: true
+                                width: (section.srcInfo ? section.srcInfo.width : 0) * preview.k
+                                height: (section.srcInfo ? section.srcInfo.height : 0) * preview.k
+                                x: -preview.lay.crop.x * preview.k - partBox.modelData.x * preview.s
+                                y: -preview.lay.crop.y * preview.k
+                            }
+                        }
+                    }
+
+                    Text {
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 6
+                        text: qsTranslate("rexon", "Preview")
+                        color: section.look.muted || "#acb2b8"
+                        font.pixelSize: 11
                     }
                 }
-            }
 
-            Text {
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.margins: 6
-                text: qsTranslate("rexon", "Preview")
-                color: section.look.muted || "#acb2b8"
-                font.pixelSize: 11
-            }
-        }
-
-        // ── Save ──────────────────────────────────────────────────────
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 12
-            RexonButton {
-                objectName: "showcaseSave"
-                pal: section.pal
-                tone: section.sty.primaryButton
-                enabled: section.srcInfo !== null && section.lay !== null && !section.sliceBusy
-                text: qsTranslate("rexon", "Save Parts")
-                onClicked: section.save()
-            }
-            RexonButton {
-                objectName: "showcaseOpenFolder"
-                pal: section.pal
-                text: qsTranslate("rexon", "Open Folder")
-                onClicked: actions.openFolder(section.result ? section.result.report.dir : actions.outputRoot())
-            }
-            RexonButton {
-                visible: section.sliceBusy
-                pal: section.pal
-                text: qsTranslate("rexon", "Cancel")
-                onClicked: actions.cancel()
-            }
-            RexonText {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: section.sliceError !== "" ? (section.warnColor) : section.pal.text_secondary
-                text: section.sliceBusy
-                      ? bidi.arg(qsTranslate("rexon", "Saving… %1 %"), Math.round(section.sliceProgress * 100))
-                      : section.sliceError !== "" ? section.sliceError
-                      : section.result ? bidi.arg(qsTranslate("rexon", "Saved to %1"), section.result.report.dir)
-                      : ""
-            }
-        }
-        Repeater {
-            model: section.result ? section.result.files : []
-            delegate: RexonText {
-                required property var modelData
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: section.pal.text_primary
-                text: "✅ " + modelData.name + " — " + modelData.label + ", " + modelData.size + ", " + modelData.weight
-                      + (modelData.frames > 1 ? ", " + bidi.arg(qsTranslate("rexon", "frames: %1"), modelData.frames) : "")
-            }
-        }
-        Repeater {
-            model: section.result ? section.result.report.warnings : []
-            delegate: RexonText {
-                required property var modelData
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: section.warnColor
-                text: "⚠️ " + modelData
-            }
-        }
-        // ── Return to a set started earlier ───────────────────────────
-        Flow {
-            Layout.fillWidth: true
-            spacing: 8
-            visible: section.wiz === null && section.recent.length > 0
-
-            RexonText {
-                height: 40
-                verticalAlignment: Text.AlignVCenter
-                color: section.pal.text_secondary
-                text: qsTranslate("rexon", "Continue the upload of an earlier set:")
-            }
-            Repeater {
-                model: section.recent
-                delegate: RexonButton {
-                    required property var modelData
-                    required property int index
-                    objectName: "showcaseRecent_" + index
-                    pal: section.pal
-                    text: modelData.name
-                    onClicked: section.loadWizard(modelData.dir)
-                }
             }
         }
 

@@ -140,6 +140,35 @@ pub fn bundled_emoji_font(
     (system_has_colour_emoji() != Some(true)).then_some(path)
 }
 
+/// The system colour emoji family to make a substitute of the interface font
+/// on Qt before 6.9, or `None`.
+///
+/// WHY. Qt 6.9 got an emoji font of its own (emoji sequences go to it
+/// first). Before it an emoji goes down the ordinary fallback list, where
+/// monochrome symbol fonts stand ahead of the colour one: on Debian 13
+/// (Qt 6.8.2) the gear, the monitor, the picture and the gamepad of the
+/// tab titles came out black. The substitute is asked before that list.
+///
+/// `colour_families` — families of the system's colour fonts covering
+/// emoji (fontconfig, `color=true` and U+1F600), `fontconfig_emoji` — the
+/// family fontconfig gives for its `emoji` alias. The alias wins when it is
+/// one of the colour fonts: a person who installed Twemoji or JoyPixels
+/// chose that look. Otherwise the first of the colour families by name, so
+/// the choice does not depend on the order fontconfig lists them in.
+pub fn emoji_family_to_prefer(
+    colour_families: &[String],
+    fontconfig_emoji: Option<&str>,
+) -> Option<String> {
+    if let Some(alias) = fontconfig_emoji.filter(|a| colour_families.iter().any(|f| f == a)) {
+        return Some(alias.to_string());
+    }
+    colour_families
+        .iter()
+        .filter(|f| !f.trim().is_empty())
+        .min()
+        .cloned()
+}
+
 /// What an entry point tells `QApplication` about itself. `None` — the setter is
 /// not called at all in the original (this is NOT the same as an empty string).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -843,7 +872,7 @@ pub fn crash_dialog(header: &str, crash_text: &str, log_path: Option<&str>) -> C
 /// "Report saved" with the path on the next line.
 fn msg_report_saved(path: &str) -> String {
     // TRANSLATORS: %1 is the path of the crash report file (shown on its own line).
-    trf("Report saved:\n%1", &[&path])
+    trf("Report saved:\n%1", &[&crate::utils::shown_path(path)])
 }
 
 /// What to do on the pressed button.
@@ -1240,6 +1269,33 @@ mod tests {
             bundled_emoji_font(Some("/usr/lib/rexon"), &has, &never),
             None
         );
+    }
+
+    /// Qt before 6.9: the colour family fontconfig prefers, otherwise the
+    /// first by name; nothing without a colour font.
+    #[test]
+    fn emoji_family_to_prefer_follows_fontconfig() {
+        let fams = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let both = fams(&["Twemoji", "Noto Color Emoji"]);
+        assert_eq!(
+            emoji_family_to_prefer(&both, Some("Twemoji")).as_deref(),
+            Some("Twemoji")
+        );
+        assert_eq!(
+            emoji_family_to_prefer(&both, Some("Noto Color Emoji")).as_deref(),
+            Some("Noto Color Emoji")
+        );
+        // The alias points at a monochrome font (Symbola): not taken.
+        assert_eq!(
+            emoji_family_to_prefer(&both, Some("Symbola")).as_deref(),
+            Some("Noto Color Emoji")
+        );
+        assert_eq!(
+            emoji_family_to_prefer(&both, None).as_deref(),
+            Some("Noto Color Emoji")
+        );
+        assert_eq!(emoji_family_to_prefer(&[], Some("Noto Color Emoji")), None);
+        assert_eq!(emoji_family_to_prefer(&fams(&[" "]), None), None);
     }
 
     /// The header of a real Python host report (`crash_20260907_220608.log` from

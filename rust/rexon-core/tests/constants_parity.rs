@@ -207,3 +207,35 @@ fn wallpaper_and_file_formats() {
     assert!(constants::SUPPORTED_FONT_FORMATS.contains(&".pcf.gz"));
     assert!(constants::SUPPORTED_FLASH_FORMATS.contains(&".swf"));
 }
+
+/// Every allowed extension type has a row in the format reference for authors
+/// (both languages) and is named in the in-app "Create Your Own" help. A new
+/// type is added as a matrix row and reaches `valid_types()` by itself; this
+/// keeps the documentation from being forgotten (rule #12).
+#[test]
+fn every_type_is_documented_for_authors() {
+    let docs = [
+        (
+            "docs/rxn-format.md",
+            include_str!("../../../docs/rxn-format.md"),
+        ),
+        (
+            "docs/rxn-format.ru.md",
+            include_str!("../../../docs/rxn-format.ru.md"),
+        ),
+    ];
+    let help = rexon_core::qt_extensions::create_body_html();
+    for t in constants::valid_types() {
+        for (name, text) in docs {
+            assert!(
+                text.contains(&format!("\n| `{t}` |")),
+                "{name} has no table row for the type {t}"
+            );
+        }
+        assert!(
+            help.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+                .any(|w| w == t),
+            "the \"Create Your Own\" help does not name the type {t}"
+        );
+    }
+}

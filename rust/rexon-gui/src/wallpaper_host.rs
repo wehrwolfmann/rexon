@@ -119,6 +119,13 @@ pub mod qobject {
         #[allow(clippy::missing_safety_doc)]
         unsafe fn rexon_wp_wl_surface(window: *mut QObject) -> usize;
         fn rexon_wp_xcb_connection() -> usize;
+
+        /// Hand a pointer event to the wallpaper window under the root point
+        /// `(x, y)` (X11 pixels): `kind` 0 — motion, 1 — press, 2 — release
+        /// (to the window that got the press), 3 — a wheel step `(dx, dy)` in
+        /// Qt angle units; `button` is the Qt button code. Thread-safe: queued
+        /// to Qt's main thread (`x11_clicks`).
+        fn rexon_wp_post_pointer(kind: i32, x: i32, y: i32, button: i32, dx: i32, dy: i32);
     }
 
     extern "RustQt" {
@@ -445,6 +452,410 @@ pub fn paint_x11_background(window_id: i64, rgb: u32) -> bool {
         return false;
     }
     x11_desktop::background(window_id, rgb)
+}
+
+/// Clicks on empty desktop under a see-through icons window → the wallpaper
+/// window (X11). The rule and the reasons are the core's
+/// (`rexon_core::wallpaper_mmap::click_through`); here are the X11 calls.
+///
+/// A thread of its own with its own Xlib connection: XInput2 raw button and
+/// motion events of the root window (they need no grab and do not take the
+/// click from the file manager), the pointer position and a few pixels of
+/// the icons window around it. A forwarded event goes to Qt's main thread and
+/// is delivered to the wallpaper window under the pointer as an ordinary Qt
+/// mouse event (`rexon_wp_post_pointer`), so whatever the window shows gets it
+/// through its usual path — the web page of web mode takes it, the waywallen
+/// output element sends it on to the daemon, the same as a click straight
+/// into the window.
+///
+/// Started on the first see-through icons window seen by the order check
+/// (`x11_desktop::keep_order`), only in the modes that take the pointer
+/// (`HostMode::takes_pointer`, [`x11_clicks::enable`]). No libXi, no XInput
+/// 2.1 — one log line and the wallpaper stays without clicks, as before.
+pub mod x11_clicks {
+    use std::collections::{HashMap, HashSet};
+    use std::os::raw::{c_int, c_uchar, c_uint, c_ulong};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+
+    use rexon_core::wallpaper_mmap::click_through as ct;
+    use x11_dl::{xinput2, xlib};
+
+    /// Log tag of the watcher.
+    const TAG: &str = "REXON-WPH-CLICKS";
+
+    static ENABLED: AtomicBool = AtomicBool::new(false);
+    /// See-through icons windows (client windows) from the last order check.
+    static ICONS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+    static STARTED: OnceLock<()> = OnceLock::new();
+    /// Our Xlib connection: its errors (a window gone between two requests)
+    /// are expected and silenced; other connections' go to the previous
+    /// handler.
+    static OUR_DISPLAY: AtomicUsize = AtomicUsize::new(0);
+    type ErrorHandler = unsafe extern "C" fn(*mut xlib::Display, *mut xlib::XErrorEvent) -> c_int;
+    static PREVIOUS_HANDLER: OnceLock<Option<ErrorHandler>> = OnceLock::new();
+
+    /// Pointer event kinds of `rexon_wp_post_pointer`.
+    const KIND_MOVE: i32 = 0;
+    const KIND_PRESS: i32 = 1;
+    const KIND_RELEASE: i32 = 2;
+    const KIND_WHEEL: i32 = 3;
+
+    /// The mode shows a wallpaper that takes the pointer (web, the waywallen
+    /// output: `HostMode::takes_pointer`).
+    pub fn enable() {
+        ENABLED.store(true, Ordering::Relaxed);
+    }
+
+    /// The see-through icons windows the order check found. The first
+    /// non-empty list starts the watcher.
+    pub(super) fn icons_windows(windows: Vec<u32>) {
+        let any = !windows.is_empty();
+        if let Ok(mut icons) = ICONS.lock() {
+            if *icons != windows {
+                *icons = windows;
+            }
+        }
+        if any && ENABLED.load(Ordering::Relaxed) {
+            STARTED.get_or_init(|| {
+                let spawned = std::thread::Builder::new()
+                    .name("rexon-wallpaper-clicks".into())
+                    .spawn(watch);
+                if let Err(e) = spawned {
+                    rexon_core::log_warn!(
+                        "wallpaper-host",
+                        "{TAG} the click watcher thread did not start: {e}"
+                    );
+                }
+            });
+        }
+    }
+
+    unsafe extern "C" fn on_error(
+        display: *mut xlib::Display,
+        event: *mut xlib::XErrorEvent,
+    ) -> c_int {
+        if display as usize == OUR_DISPLAY.load(Ordering::Relaxed) {
+            return 0;
+        }
+        match PREVIOUS_HANDLER.get().copied().flatten() {
+            // SAFETY: the handler Xlib had before ours, with Xlib's own arguments.
+            Some(previous) => unsafe { previous(display, event) },
+            None => 0,
+        }
+    }
+
+    struct Watcher {
+        x: xlib::Xlib,
+        dpy: *mut xlib::Display,
+        root: c_ulong,
+        /// Core pointer button map; raw events carry physical buttons.
+        map: Vec<u8>,
+        /// Buttons whose press went to the wallpaper.
+        held: HashSet<u8>,
+        /// Root children of the icons windows, as `XQueryPointer` reports them.
+        toplevels: HashMap<u32, c_ulong>,
+        last_motion: Option<Instant>,
+        last_sent: Option<(i32, i32)>,
+    }
+
+    struct Pointer {
+        child: c_ulong,
+        x: i32,
+        y: i32,
+    }
+
+    fn watch() {
+        let (x, xi) = match (xlib::Xlib::open(), xinput2::XInput2::open()) {
+            (Ok(x), Ok(xi)) => (x, xi),
+            (Err(e), _) | (_, Err(e)) => {
+                rexon_core::log_warn!(
+                    "wallpaper-host",
+                    "{TAG} libX11/libXi not available ({e}) — the wallpaper gets no clicks under the icons"
+                );
+                return;
+            }
+        };
+        // SAFETY: our own connection, used by this thread only.
+        unsafe {
+            let dpy = (x.XOpenDisplay)(std::ptr::null());
+            if dpy.is_null() {
+                rexon_core::log_warn!("wallpaper-host", "{TAG} no X11 connection of our own");
+                return;
+            }
+            OUR_DISPLAY.store(dpy as usize, Ordering::Relaxed);
+            let previous = (x.XSetErrorHandler)(Some(on_error));
+            let _ = PREVIOUS_HANDLER.set(previous);
+
+            let (mut opcode, mut event, mut error) = (0, 0, 0);
+            if (x.XQueryExtension)(
+                dpy,
+                c"XInputExtension".as_ptr(),
+                &mut opcode,
+                &mut event,
+                &mut error,
+            ) == 0
+            {
+                rexon_core::log_warn!(
+                    "wallpaper-host",
+                    "{TAG} the X server has no XInput — the wallpaper gets no clicks under the icons"
+                );
+                return;
+            }
+            // XI 2.1: raw events arrive even while the icons window holds the
+            // implicit grab of the press — otherwise the release would be lost.
+            let (mut major, mut minor) = (2, 2);
+            if (xi.XIQueryVersion)(dpy, &mut major, &mut minor) != 0 || (major, minor) < (2, 1) {
+                rexon_core::log_warn!(
+                    "wallpaper-host",
+                    "{TAG} XInput {major}.{minor} (2.1 needed) — the wallpaper gets no clicks under the icons"
+                );
+                return;
+            }
+            let root = (x.XDefaultRootWindow)(dpy);
+            let mut mask = [0 as c_uchar; 4];
+            xinput2::XISetMask(&mut mask, xinput2::XI_RawButtonPress);
+            xinput2::XISetMask(&mut mask, xinput2::XI_RawButtonRelease);
+            xinput2::XISetMask(&mut mask, xinput2::XI_RawMotion);
+            let mut events = xinput2::XIEventMask {
+                deviceid: xinput2::XIAllMasterDevices,
+                mask_len: mask.len() as c_int,
+                mask: mask.as_mut_ptr(),
+            };
+            (xi.XISelectEvents)(dpy, root, &mut events, 1);
+            (x.XFlush)(dpy);
+            rexon_core::log_info!(
+                "wallpaper-host",
+                "{TAG} clicks on empty desktop under the icons go to the wallpaper (XInput {major}.{minor})"
+            );
+
+            let mut w = Watcher {
+                map: Vec::new(),
+                x,
+                dpy,
+                root,
+                held: HashSet::new(),
+                toplevels: HashMap::new(),
+                last_motion: None,
+                last_sent: None,
+            };
+            w.read_map();
+            loop {
+                let mut ev: xlib::XEvent = std::mem::zeroed();
+                (w.x.XNextEvent)(dpy, &mut ev);
+                match ev.get_type() {
+                    xlib::MappingNotify => {
+                        w.read_map();
+                        continue;
+                    }
+                    xlib::GenericEvent => {}
+                    _ => continue,
+                }
+                let mut cookie = ev.generic_event_cookie;
+                if cookie.extension != opcode || (w.x.XGetEventData)(dpy, &mut cookie) == 0 {
+                    continue;
+                }
+                let evtype = cookie.evtype;
+                let detail = if cookie.data.is_null() {
+                    0
+                } else {
+                    (*(cookie.data as *const xinput2::XIRawEvent)).detail
+                };
+                (w.x.XFreeEventData)(dpy, &mut cookie);
+                match evtype {
+                    xinput2::XI_RawButtonPress => w.button(detail as u32, true),
+                    xinput2::XI_RawButtonRelease => w.button(detail as u32, false),
+                    xinput2::XI_RawMotion => w.motion(),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    impl Watcher {
+        fn read_map(&mut self) {
+            let mut map = [0 as c_uchar; 256];
+            // SAFETY: our connection; the buffer holds up to 256 entries.
+            let n = unsafe { (self.x.XGetPointerMapping)(self.dpy, map.as_mut_ptr(), 256) };
+            self.map = map[..n.clamp(0, 256) as usize].to_vec();
+        }
+
+        fn pointer(&self) -> Option<Pointer> {
+            let (mut root, mut child) = (0, 0);
+            let (mut rx, mut ry, mut wx, mut wy, mut mask) = (0, 0, 0, 0, 0 as c_uint);
+            // SAFETY: our connection, out parameters on the stack.
+            let same_screen = unsafe {
+                (self.x.XQueryPointer)(
+                    self.dpy, self.root, &mut root, &mut child, &mut rx, &mut ry, &mut wx, &mut wy,
+                    &mut mask,
+                )
+            };
+            (same_screen != 0).then_some(Pointer {
+                child,
+                x: rx,
+                y: ry,
+            })
+        }
+
+        /// The root child holding `window` (itself when it has no frame).
+        fn toplevel(&mut self, window: u32) -> Option<c_ulong> {
+            if let Some(t) = self.toplevels.get(&window) {
+                return Some(*t);
+            }
+            let mut current = c_ulong::from(window);
+            for _ in 0..16 {
+                let (mut root, mut parent) = (0, 0);
+                let mut children: *mut c_ulong = std::ptr::null_mut();
+                let mut count: c_uint = 0;
+                // SAFETY: our connection; the children list is freed with XFree.
+                let ok = unsafe {
+                    let ok = (self.x.XQueryTree)(
+                        self.dpy,
+                        current,
+                        &mut root,
+                        &mut parent,
+                        &mut children,
+                        &mut count,
+                    );
+                    if !children.is_null() {
+                        (self.x.XFree)(children.cast());
+                    }
+                    ok
+                };
+                if ok == 0 {
+                    return None;
+                }
+                if parent == root {
+                    self.toplevels.insert(window, current);
+                    return Some(current);
+                }
+                current = parent;
+            }
+            None
+        }
+
+        /// The see-through icons window under the pointer, if any.
+        fn icons_under(&mut self, p: &Pointer) -> Option<u32> {
+            let icons = ICONS.lock().map(|i| i.clone()).unwrap_or_default();
+            self.toplevels.retain(|w, _| icons.contains(w));
+            icons
+                .into_iter()
+                .find(|w| self.toplevel(*w) == Some(p.child))
+        }
+
+        /// Whether the icons window is fully transparent around the pointer.
+        fn transparent_at(&self, window: u32, p: &Pointer) -> bool {
+            let window = c_ulong::from(window);
+            // SAFETY: our connection; the image is destroyed by its own function.
+            unsafe {
+                let mut attrs: xlib::XWindowAttributes = std::mem::zeroed();
+                if (self.x.XGetWindowAttributes)(self.dpy, window, &mut attrs) == 0
+                    || attrs.visual.is_null()
+                    || attrs.depth != i32::from(rexon_core::wallpaper_mmap::X11_ALPHA_DEPTH)
+                {
+                    return false;
+                }
+                let visual = &*attrs.visual;
+                let alpha = ct::alpha_mask(
+                    visual.red_mask as u32,
+                    visual.green_mask as u32,
+                    visual.blue_mask as u32,
+                );
+                let (mut lx, mut ly, mut child) = (0, 0, 0);
+                if (self.x.XTranslateCoordinates)(
+                    self.dpy, self.root, window, p.x, p.y, &mut lx, &mut ly, &mut child,
+                ) == 0
+                {
+                    return false;
+                }
+                let Some((rx, ry, rw, rh)) = ct::probe_rect(
+                    lx,
+                    ly,
+                    attrs.width.max(0) as u32,
+                    attrs.height.max(0) as u32,
+                ) else {
+                    return false;
+                };
+                let image = (self.x.XGetImage)(self.dpy, window, rx, ry, rw, rh, !0, xlib::ZPixmap);
+                if image.is_null() {
+                    return false;
+                }
+                let funcs = &(*image).funcs;
+                let mut pixels = Vec::with_capacity((rw * rh) as usize);
+                if let Some(get_pixel) = funcs.get_pixel {
+                    for yy in 0..rh as c_int {
+                        for xx in 0..rw as c_int {
+                            pixels.push(get_pixel(image, xx, yy) as u32);
+                        }
+                    }
+                }
+                if let Some(destroy) = funcs.destroy_image {
+                    destroy(image);
+                }
+                ct::fully_transparent(&pixels, alpha)
+            }
+        }
+
+        fn button(&mut self, physical: u32, pressed: bool) {
+            let Some(button) = ct::logical_button(&self.map, physical) else {
+                return;
+            };
+            let Some(action) = ct::pointer_action(button) else {
+                return;
+            };
+            let held = self.held.contains(&button);
+            if !pressed && !held {
+                return;
+            }
+            let Some(p) = self.pointer() else {
+                return;
+            };
+            let icons = if pressed { self.icons_under(&p) } else { None };
+            let transparent = icons.is_some_and(|w| self.transparent_at(w, &p));
+            match ct::button_verdict(action, pressed, held, icons.is_some(), transparent) {
+                ct::ButtonVerdict::Press => {
+                    if let ct::PointerAction::Button(qt) = action {
+                        self.held.insert(button);
+                        post(KIND_PRESS, &p, qt, 0, 0);
+                    }
+                }
+                ct::ButtonVerdict::Release => {
+                    if let ct::PointerAction::Button(qt) = action {
+                        self.held.remove(&button);
+                        post(KIND_RELEASE, &p, qt, 0, 0);
+                    }
+                }
+                ct::ButtonVerdict::Wheel => {
+                    if let ct::PointerAction::Wheel { dx, dy } = action {
+                        post(KIND_WHEEL, &p, 0, dx, dy);
+                    }
+                }
+                ct::ButtonVerdict::Ignore => {}
+            }
+        }
+
+        /// Hover over the icons window, at most every `POINTER_INTERVAL_MS`.
+        fn motion(&mut self) {
+            let interval = Duration::from_millis(ct::POINTER_INTERVAL_MS);
+            if self.last_motion.is_some_and(|t| t.elapsed() < interval) {
+                return;
+            }
+            self.last_motion = Some(Instant::now());
+            let Some(p) = self.pointer() else {
+                return;
+            };
+            if self.last_sent == Some((p.x, p.y)) || self.icons_under(&p).is_none() {
+                return;
+            }
+            self.last_sent = Some((p.x, p.y));
+            post(KIND_MOVE, &p, 0, 0, 0);
+        }
+    }
+
+    fn post(kind: i32, p: &Pointer, button: i32, dx: i32, dy: i32) {
+        super::qobject::rexon_wp_post_pointer(kind, p.x, p.y, button, dx, dy);
+    }
 }
 
 /// Executor of the X11 plan on Qt's own xcb connection.
@@ -1181,6 +1592,16 @@ mod x11_desktop {
                 .collect()
         });
 
+        // The see-through icons windows cover the wallpaper and take its clicks:
+        // the click watcher forwards those on empty desktop (`x11_clicks`).
+        super::x11_clicks::icons_windows(
+            stack
+                .iter()
+                .filter(|(_, role)| *role == wm::X11StackRole::Icons { see_through: true })
+                .map(|(w, _)| *w)
+                .collect(),
+        );
+
         let described: String = stack
             .iter()
             .filter(|(_, role)| *role != wm::X11StackRole::Other)
@@ -1819,6 +2240,9 @@ pub const USAGE: &str = "\
   -w, --windowed        окно 1280×720 вместо обоев (для проверки)
       --preview         web only: full screen on top of everything, any key
                         or click closes it (screensaver preview)
+      --login=wallhaven web only: the site's sign-in page in a window; the
+                        argument is the browser profile directory, from which
+                        Rexon takes the session cookies after the window closes
   -v, --verbose         подробный вывод
       --selftest[=мс]   отчитаться о состоянии и закрыться
                         (умолчание: видео 3000, веб 6000, Flash 3000)
@@ -1837,7 +2261,8 @@ pub const USAGE: &str = "\
 Коды возврата: 0 — всё хорошо, 1 — нечего показывать, 2 — QML не поднялся,
 3 — поток кадров не пошёл; видео: 4 — звук просили, а звуковой дорожки
 в файле нет; веб: 5 — страница не загрузилась; Flash: 7 — нет видеокарты
-с Vulkan, способной рисовать обои, 8 — ролик не загрузился.";
+с Vulkan, способной рисовать обои, 8 — ролик не загрузился.
+Web sign-in window: 9 — closed without signing in.";
 
 /// Take the mode key off the command line (`--mode video|web` or
 /// `--mode=…`) and return the mode with the remaining arguments.
@@ -2181,6 +2606,7 @@ mod tests {
             host_exit::WEB_PAGE_FAILED,
             host_exit::SWF_NO_GPU,
             host_exit::SWF_MOVIE_FAILED,
+            host_exit::LOGIN_CANCELLED,
         ] {
             assert!(
                 USAGE.contains(&format!("{code} —")),

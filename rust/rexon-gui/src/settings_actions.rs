@@ -1301,6 +1301,8 @@ impl qobject::SettingsActions {
                 "themeDepsAuto": rexon_core::theme_watch::auto_home_enabled(),
                 // Theme parts only the AUR has: asked about unless an answer is remembered.
                 "themeDepsAurAsk": rexon_core::appearance_installer::live_aur_answer().is_none(),
+                // The AUR is Arch's: elsewhere the question is about nothing and is hidden.
+                "themeDepsAurShown": rexon_core::aur::offered_live(),
             }),
             file_manager_state(&de, manager.as_ref()),
             quickfix_state(&de),
@@ -2811,7 +2813,10 @@ impl qobject::SettingsActions {
     /// One of our own lines (a result, an error): shown with the steps and in
     /// "Details" (`de_progress::ProgressUpdate::step`).
     fn operation_log(self: Pin<&mut Self>, line: QString) {
-        self.operation_log_line(line, true);
+        self.operation_log_line(
+            QString::from(&rexon_core::utils::shown_text(&line.to_string())),
+            true,
+        );
     }
 
     // ── Interface language ───────────────────────────────────────────────
@@ -3384,7 +3389,8 @@ impl qobject::SettingsActions {
             return;
         };
         if let Some((line, step)) = log_line {
-            self.as_mut().operation_log_line(QString::from(&line), step);
+            self.as_mut()
+                .operation_log_line(QString::from(&rexon_core::utils::shown_text(&line)), step);
         }
         if changed {
             self.as_mut().operation_changed();

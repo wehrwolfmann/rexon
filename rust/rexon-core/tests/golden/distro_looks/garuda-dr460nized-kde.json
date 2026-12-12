@@ -2,7 +2,7 @@
   "confirm": {
     "Ask": {
       "title": "Apply “Like Garuda Linux (Dr460nized)”?",
-      "text": "The look <b>Like Garuda Linux (Dr460nized)</b> will be applied to your desktop.<br><br>What will change: global theme, colours, window frames, desktop shell theme, Qt application style, GTK theme, icons, cursors, fonts, wallpaper, panel layout, desktop behaviour.<br><br>Rexon will install the programs it needs: kvantum, beautyline, ttf-fira-sans, ttf-firacode-nerd, plasma-applet-window-buttons, kdeplasma-addons. Your system will ask for your password.<br><br>Rexon does not build AUR packages by itself. If you want the missing parts, install them yourself and apply the look again: aur/plasma6-wallpapers-blurredwallpaper aur/plasma6-applets-panel-colorizer aur/plasma6-applets-window-title<br><br>You can put everything back at any time with the “Put Back as It Was” button.",
+      "text": "The look <b>Like Garuda Linux (Dr460nized)</b> will be applied to your desktop.<br><br>What will change: global theme, colours, window frames, desktop shell theme, Qt application style, GTK theme, icons, cursors, fonts, wallpaper, panel layout, desktop behaviour.<br><br><i>Will be installed from your distribution&#39;s repositories: kvantum, beautyline, ttf-fira-sans, ttf-firacode-nerd, plasma-applet-window-buttons, kdeplasma-addons.</i><br><br><i>Will be built from AUR: plasma6-wallpapers-blurredwallpaper, plasma6-applets-panel-colorizer, plasma6-applets-window-title — this takes a few minutes.</i><br><br>You can put everything back at any time with the “Put Back as It Was” button.",
       "yes_text": "Apply",
       "no_text": "Cancel",
       "choices": [],
@@ -195,44 +195,16 @@
         }
       }
     ],
-    "aur": [
-      {
-        "role": "blurred-wallpaper",
-        "packages": [
-          "aur/plasma6-wallpapers-blurredwallpaper"
-        ],
-        "kinds": [
-          "global-look"
-        ],
-        "needed": false
-      },
-      {
-        "role": "panel-colorizer",
-        "packages": [
-          "aur/plasma6-applets-panel-colorizer"
-        ],
-        "kinds": [
-          "panel-layout"
-        ],
-        "needed": false
-      },
-      {
-        "role": "window-title",
-        "packages": [
-          "aur/plasma6-applets-window-title"
-        ],
-        "kinds": [
-          "panel-layout"
-        ],
-        "needed": false
-      }
-    ],
+    "aur": [],
     "roles": [
+      "blurred-wallpaper",
       "cover-switch",
       "fonts-fira",
       "icons-beautyline",
       "kvantum",
-      "window-buttons"
+      "panel-colorizer",
+      "window-buttons",
+      "window-title"
     ],
     "fetch": [
       {
@@ -264,7 +236,39 @@
       }
     ],
     "uses_settings": true,
-    "values": {}
+    "values": {},
+    "aur_build": [
+      {
+        "role": "blurred-wallpaper",
+        "packages": [
+          "plasma6-wallpapers-blurredwallpaper"
+        ],
+        "kinds": [
+          "global-look"
+        ],
+        "needed": false
+      },
+      {
+        "role": "panel-colorizer",
+        "packages": [
+          "plasma6-applets-panel-colorizer"
+        ],
+        "kinds": [
+          "panel-layout"
+        ],
+        "needed": false
+      },
+      {
+        "role": "window-title",
+        "packages": [
+          "plasma6-applets-window-title"
+        ],
+        "kinds": [
+          "panel-layout"
+        ],
+        "needed": false
+      }
+    ]
   },
   "calls": [
     "plasma-apply-lookandfeel -a Dr460nized --resetLayout",
@@ -300,14 +304,17 @@
     "qdbus org.kde.KWin /KWin org.kde.KWin.reconfigure"
   ],
   "missing": [],
-  "message": "“Like Garuda Linux (Dr460nized)” applied.\nRexon does not build AUR packages by itself. If you want the missing parts, install them yourself and apply the look again: aur/plasma6-wallpapers-blurredwallpaper aur/plasma6-applets-panel-colorizer aur/plasma6-applets-window-title\nSome parts (menu fonts, KRunner in the middle of the screen) take effect after you log in again.",
+  "message": "“Like Garuda Linux (Dr460nized)” applied.\nSome parts (menu fonts, KRunner in the middle of the screen) take effect after you log in again.",
   "installed": [
     "kvantum",
     "beautyline",
     "ttf-fira-sans",
     "ttf-firacode-nerd",
     "plasma-applet-window-buttons",
-    "kdeplasma-addons"
+    "kdeplasma-addons",
+    "aur/plasma6-wallpapers-blurredwallpaper",
+    "aur/plasma6-applets-panel-colorizer",
+    "aur/plasma6-applets-window-title"
   ],
   "profile": {
     ".config/": "",
@@ -325,6 +332,17 @@
     ".config/krunnerrc": "[General]\nFreeFloating=true\n",
     ".config/kscreenlockerrc": "[Greeter][Wallpaper][org.kde.image][General]\nImage=file://$HOME/.local/share/wallpapers/Maldrakor/contents/images/3840x1920.jpg\n[Greeter][Wallpaper][org.kde.image][General]\nPreviewImage=file://$HOME/.local/share/wallpapers/Maldrakor/contents/images/3840x1920.jpg\n",
     ".config/kwinrc": "[Plugins]\nblurEnabled=true\n[Plugins]\nwobblywindowsEnabled=true\n[Plugins]\nmagiclampEnabled=true\n[Plugins]\nfadeEnabled=true\n[Plugins]\ndesktopchangeosdEnabled=true\n[Plugins]\nsquashEnabled=false\n[Plugins]\nscaleEnabled=false\n[Effect-wobblywindows]\nDrag=85\n[Effect-wobblywindows]\nStiffness=10\n[Effect-wobblywindows]\nWobblynessLevel=1\n[Script-desktopchangeosd]\nPopupHideDelay=2000\n[TabBox]\nLayoutName=coverswitch\n[Windows]\nBorderlessMaximizedWindows=true\n[org.kde.kdecoration2]\nButtonsOnLeft=XAI\n[org.kde.kdecoration2]\nButtonsOnRight=\n[org.kde.kdecoration2]\nBorderSizeAuto=false\n",
+    ".config/panel-colorizer/": "",
+    ".config/panel-colorizer/presets/": "",
+    ".config/panel-colorizer/presets/Dr460nized Dock/": "",
+    ".config/panel-colorizer/presets/Dr460nized Dock/.rexon-owner": "look:garuda-dr460nized\n",
+    ".config/panel-colorizer/presets/Dr460nized Dock/settings.json": "{}",
+    ".config/panel-colorizer/presets/Dr460nized Top Panel Interaction/": "",
+    ".config/panel-colorizer/presets/Dr460nized Top Panel Interaction/.rexon-owner": "look:garuda-dr460nized\n",
+    ".config/panel-colorizer/presets/Dr460nized Top Panel Interaction/settings.json": "{}",
+    ".config/panel-colorizer/presets/Dr460nized Top Panel/": "",
+    ".config/panel-colorizer/presets/Dr460nized Top Panel/.rexon-owner": "look:garuda-dr460nized\n",
+    ".config/panel-colorizer/presets/Dr460nized Top Panel/settings.json": "{}",
     ".config/plasma-org.kde.plasma.desktop-appletsrc": "layout\n",
     ".config/plasmarc": "[Theme]\nname=Dr460nized\n",
     ".local/": "",

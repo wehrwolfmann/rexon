@@ -589,6 +589,9 @@ impl qobject::WeDeveloperModel {
             QString::from("modal_dim"),
             qstr(&ui_base::modal_dim_argb_hex()),
         );
+        // The irreversible-action button (`RexonDangerButton`) reads these keys:
+        // every page palette carries them, one helper (rule #12).
+        crate::extensions_page::insert_danger_tones(&mut out);
         out
     }
 

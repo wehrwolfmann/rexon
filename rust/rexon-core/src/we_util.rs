@@ -587,107 +587,11 @@ mod version_order_tests {
     }
 }
 
-// ── Who made the tab: waywallen built into Rexon ───────────────────────────
-//
-// A Rexon addition, waywallen has no such member. The Wallpaper Engine tab is
-// the vendored waywallen interface, and it says «waywallen», «hypengw» and
-// «Donate» as if it were a program of its own. A person reads that as «part of
-// Rexon» and «Donate supports the author of Rexon». These labels keep the
-// waywallen name and its author and add the honest context — in OUR QML only,
-// the vendored markup is not touched: the rail of `qml_ui/PageHost.qml` (the
-// line under the logo, the «About waywallen» item) and the frame around the
-// vendor «About» page, `qml_ui/AboutWaywallenPage.qml`. They reach QML as
-// `W.App` properties, so they are translated by the Rexon catalogue
-// (`po/*.po`), not by the vendored `.ts`. The frame also hides the vendor link
-// row (GitHub, Issues, Donate, Changelog): bugs of the built-in engine are
-// reported to Rexon, and the author's project gets one link in our line.
-
-/// The label texts (msgids) — one place for both the current language and a
-/// given one. `n_` marks them for the catalog extraction.
-const HOST_BADGE: &str = crate::i18n::n_("built into Rexon");
-const HOST_ABOUT_NOTE: &str =
-    crate::i18n::n_("This Rexon tab is built on waywallen, a live wallpaper manager by hypengw.");
-const REXON_ISSUES_LABEL: &str = crate::i18n::n_("Report a Rexon bug");
-// Wehrwolfmann, 29.11.2026: the built-in engine is part of the product — bugs
-// come to US (we fix them or hand the fix to the author), so the page does not
-// send people to the vendor tracker or donations. An honest mention of the
-// author and ONE link to his project stay.
-const HOST_PROJECT_NOTE: &str = crate::i18n::n_(
-    "You can suggest improvements or support the author of waywallen on the project page:",
-);
-
-/// The waywallen project page: the same address as the «GitHub» button of the
-/// vendor «About» page (`waywallen/ui/qml/page/AboutPage.qml`), which our frame
-/// hides together with the rest of the vendor link row.
-pub const WAYWALLEN_PROJECT_URL: &str = "https://github.com/waywallen";
-
-/// The author name the vendor «About» page shows as a button, and where that
-/// button leads (`waywallen/ui/qml/page/AboutPage.qml`, `m_author_button`).
-/// The vendor button opens the browser at once; our frame hides it and puts
-/// its own button in the same place, which goes through the shared ↗
-/// question (`link_policy`). The name is how the frame finds the button.
-pub const WAYWALLEN_AUTHOR: &str = "hypengw";
-pub const WAYWALLEN_AUTHOR_URL: &str = "https://github.com/hypengw";
+// ── Links to other sites ────────────────────────────────────────────────────
 
 /// A button label that leads to an external site: the label and the ↗ mark
 /// (`link_policy::EXTERNAL_MARK`), joined by a no-break space like the mark in
 /// formatted text (`link_policy::mark_external`).
 pub fn with_external_mark(label: &str) -> String {
     format!("{label}\u{a0}{}", crate::link_policy::EXTERNAL_MARK)
-}
-
-/// The project line as markup: the translated sentence (escaped) and the
-/// «GitHub» link. The ↗ mark and the question before the browser are added by
-/// the shared `RexonLinkText` (`link_policy`), not here.
-fn project_note_markup(sentence: &str) -> String {
-    format!(
-        "{} <a href=\"{WAYWALLEN_PROJECT_URL}\">GitHub</a>",
-        crate::qt_extensions::escape_html(sentence)
-    )
-}
-
-/// Small line under the waywallen logo in the tab rail and on «About».
-pub fn host_badge() -> String {
-    crate::i18n::tr(HOST_BADGE)
-}
-
-/// Line at the top of the «About waywallen» page.
-pub fn host_about_note() -> String {
-    crate::i18n::tr(HOST_ABOUT_NOTE)
-}
-
-/// Label of the «report a Rexon bug» button on the «About waywallen» page.
-pub fn rexon_issues_label() -> String {
-    crate::i18n::tr(REXON_ISSUES_LABEL)
-}
-
-/// Line under the note on «About waywallen»: where to suggest improvements or
-/// support the author — markup with the one link to the project
-/// ([`WAYWALLEN_PROJECT_URL`]).
-pub fn host_project_note() -> String {
-    project_note_markup(&crate::i18n::tr(HOST_PROJECT_NOTE))
-}
-
-/// The four labels above (badge, note, Rexon bug button, project line) in the
-/// language the tab's own setting gives (`ui_language`: a code or
-/// `"system"`): the tab switches its language without a restart, and these
-/// labels must switch with it ([`crate::i18n::tr_in_setting`]).
-pub fn host_labels_in(setting: &str) -> [String; 4] {
-    let s = Some(setting);
-    [
-        crate::i18n::tr_in_setting(s, HOST_BADGE),
-        crate::i18n::tr_in_setting(s, HOST_ABOUT_NOTE),
-        crate::i18n::tr_in_setting(s, REXON_ISSUES_LABEL),
-        project_note_markup(&crate::i18n::tr_in_setting(s, HOST_PROJECT_NOTE)),
-    ]
-}
-
-/// Where that button leads: the product tracker
-/// ([`crate::qt_app::ISSUE_TRACKER_URL`], the same one as the crash window's
-/// «Report a Problem»). Empty — no tracker is set, and the page shows no
-/// button: sending a person nowhere is worse than no button (rule #13).
-pub fn rexon_issues_url() -> String {
-    crate::qt_app::issue_tracker_url(crate::qt_app::ISSUE_TRACKER_URL)
-        .unwrap_or_default()
-        .to_string()
 }

@@ -93,6 +93,11 @@ fn active_login_screen_not_removed() {
     let keep = system::current_desktop_keep(PkgFamily::Gentoo, "", Some("lightdm"));
     let left = system::without_current_desktop(PkgFamily::Gentoo, &all, &keep, &|_| None);
     assert_eq!(left, s(&["gnome-extra/nemo"]));
+    // Fedora: the GTK greeter is the package `lightdm-gtk`
+    let all = s(&["lightdm", "lightdm-gtk", "slick-greeter", "Thunar"]);
+    let keep = system::current_desktop_keep(PkgFamily::Fedora, "", Some("lightdm"));
+    let left = system::without_current_desktop(PkgFamily::Fedora, &all, &keep, &|_| None);
+    assert_eq!(left, s(&["Thunar"]));
 }
 
 /// Arch groups are expanded on both sides: a member of the current desktop's group

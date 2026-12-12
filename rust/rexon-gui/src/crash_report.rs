@@ -634,8 +634,8 @@ ApplicationWindow {
             color: control.primary
                    ? (control.hovered ? root.accentGreenHover : root.accentGreen)
                    : (control.hovered ? root.bgCardHover : root.bgCard)
-            border.width: control.activeFocus ? 2 : 1
-            border.color: control.activeFocus ? root.accent : root.borderColor
+            border.width: control.visualFocus ? 2 : 1
+            border.color: control.visualFocus ? root.accent : root.borderColor
         }
     }
 

@@ -560,14 +560,16 @@ impl OpView {
     pub(crate) fn to_map(&self) -> QMap<QMapPair_QString_QVariant> {
         let mut m = QMap::<QMapPair_QString_QVariant>::default();
         let s = |v: &str| QVariant::from(&QString::from(v));
+        // What the window says about files: a home path from `~`.
+        let shown = |v: &str| s(&rexon_core::utils::shown_text(v));
         m.insert(QString::from("phase"), s(&self.phase));
         m.insert(QString::from("title"), s(&self.title));
-        m.insert(QString::from("text"), s(&self.text));
-        m.insert(QString::from("informative"), s(&self.informative));
-        m.insert(QString::from("status"), s(&self.status));
+        m.insert(QString::from("text"), shown(&self.text));
+        m.insert(QString::from("informative"), shown(&self.informative));
+        m.insert(QString::from("status"), shown(&self.status));
         m.insert(QString::from("bar"), QVariant::from(&self.bar));
         m.insert(QString::from("barMax"), QVariant::from(&dp::BAR_MAX));
-        m.insert(QString::from("current"), s(&self.current));
+        m.insert(QString::from("current"), shown(&self.current));
         m.insert(QString::from("closeText"), s(&self.close_text));
         m.insert(
             QString::from("closeEnabled"),
@@ -577,7 +579,7 @@ impl OpView {
             QString::from("cancellable"),
             QVariant::from(&self.cancellable),
         );
-        m.insert(QString::from("resultText"), s(&self.result_text));
+        m.insert(QString::from("resultText"), shown(&self.result_text));
         m.insert(QString::from("danger"), QVariant::from(&self.danger));
         m.insert(QString::from("failed"), QVariant::from(&self.failed));
         m.insert(QString::from("detailsText"), s(&dp::details_label()));
@@ -872,11 +874,14 @@ impl qobject::DesktopsActions {
     /// One of our own lines (a result, an error): shown with the steps and in
     /// "Details" (`de_progress::ProgressUpdate::step`).
     fn operation_log(self: Pin<&mut Self>, line: QString) {
-        self.operation_log_line(line, true);
+        self.operation_log_line(
+            QString::from(&rexon_core::utils::shown_text(&line.to_string())),
+            true,
+        );
     }
 
     fn status(&self) -> QString {
-        QString::from(&self.rust().status)
+        QString::from(&rexon_core::utils::shown_text(&self.rust().status))
     }
 
     /// The footer line and its kind. A repeat of the same info or error line
@@ -1469,7 +1474,7 @@ impl qobject::DesktopsActions {
         // SteamOS: an image desktop gets its own question (built from Valve
         // packages, rebuilt after updates), not the package one.
         let version = sx::live_release().map(|r| r.version_id);
-        let texts = qd::steamos_op_texts(texts, de_id, version.as_deref());
+        let texts = qd::steamos_op_texts(texts, de_id, version.as_deref(), sx::built_live(de_id));
         let verdict = dx::install_verdict_live(de_id);
         match dp::confirm_install_plan(Some(&verdict), &texts.confirm_html) {
             dp::ConfirmPlan::Blocked {
@@ -1691,7 +1696,9 @@ impl qobject::DesktopsActions {
                 } => {
                     let report = |stage: &str, message: &str| sink.progress(stage, message, None);
                     let applied = match plan {
-                        Some(plan) => dl::apply_live(&look, &plan, &replaces, &de, &report),
+                        Some(plan) => dl::apply_live(&look, &plan, &replaces, &de, &report, &|p| {
+                            crate::appearance_actions::aur_install_wait_short(p)
+                        }),
                         None => Err(qd::look_nothing_to_apply()),
                     };
                     look_outcome(&*sink, applied.map(|a| a.message), &mut job_result)
@@ -1815,7 +1822,8 @@ impl qobject::DesktopsActions {
             return;
         };
         if let Some((line, step)) = log_line {
-            self.as_mut().operation_log_line(QString::from(&line), step);
+            self.as_mut()
+                .operation_log_line(QString::from(&rexon_core::utils::shown_text(&line)), step);
         }
         if changed {
             self.as_mut().operation_changed();

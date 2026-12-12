@@ -204,13 +204,24 @@ pub const SYSTEM_DISPLAY_WRAPPER_QML: &str =
 
 /// QML import directories where the packaged module may lie: `$QML_IMPORT_PATH`,
 /// `$QML2_IMPORT_PATH` (absolute entries, in order), then the distribution locations
-/// of Qt 6 ([`crate::kdecoration::QML_IMPORT_DIRS`]).
-pub fn qml_import_dirs(qml_import_path: &str, qml2_import_path: &str) -> Vec<String> {
+/// of Qt 6 ([`crate::kdecoration::QML_IMPORT_DIRS`]) — only when the process runs
+/// on the distribution's Qt (`system_qt`, [`crate::self_locate::system_qt_loaded`]):
+/// the Qt of an AppImage neither searches them nor can load a module built there.
+pub fn qml_import_dirs(
+    qml_import_path: &str,
+    qml2_import_path: &str,
+    system_qt: bool,
+) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let env_dirs = qml_import_path
         .split(':')
         .chain(qml2_import_path.split(':'));
-    for dir in env_dirs.chain(crate::kdecoration::QML_IMPORT_DIRS.iter().copied()) {
+    let system_dirs: &[&str] = if system_qt {
+        crate::kdecoration::QML_IMPORT_DIRS
+    } else {
+        &[]
+    };
+    for dir in env_dirs.chain(system_dirs.iter().copied()) {
         let dir = dir.trim_end_matches('/');
         if dir.starts_with('/') && !out.iter().any(|d| d == dir) {
             out.push(dir.to_string());

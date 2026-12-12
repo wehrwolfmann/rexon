@@ -187,12 +187,12 @@
     true,
     "Тема KSplash обновлена"
   ],
-  "lnf_metadata_json": "{\n    \"KPackageStructure\": \"Plasma/LookAndFeel\",\n    \"KPlugin\": {\n        \"Id\": \"org.rexon.sessionsplash\",\n        \"Name\": \"Rexon Session Splash\",\n        \"Description\": \"Rexon startup movie poster (Steam style) — seamless handover from the KDE splash screen to the movie\",\n        \"Description[ru]\": \"Постер видеозаставки Rexon (в стиле Steam) — бесшовный переход от заставки KDE к ролику\",\n        \"Authors\": [\n            {\n                \"Name\": \"Wehrwolfmann\"\n            }\n        ],\n        \"License\": \"LGPL-2.1+\"\n    },\n    \"X-Plasma-APIVersion\": \"2\"\n}",
+  "lnf_metadata_json": "{\n    \"KPackageStructure\": \"Plasma/LookAndFeel\",\n    \"KPlugin\": {\n        \"Id\": \"org.rexon.sessionsplash\",\n        \"Name\": \"Rexon Session Splash\",\n        \"Description\": \"Rexon startup movie poster (Steam style) — seamless handover from the KDE splash screen to the movie\",\n        \"Description[ru]\": \"Постер видеозаставки Rexon (в стиле Steam) — бесшовный переход от сплэш-экрана KDE к ролику\",\n        \"Authors\": [\n            {\n                \"Name\": \"Wehrwolfmann\"\n            }\n        ],\n        \"License\": \"LGPL-2.1+\"\n    },\n    \"X-Plasma-APIVersion\": \"2\"\n}",
   "lnf_splash_qml": "import QtQuick\n\nRectangle {\n    id: root\n    color: \"black\"\n\n    property int stage\n\n    Image {\n        anchors.fill: parent\n        fillMode: Image.PreserveAspectFit\n        asynchronous: false\n        cache: false\n        source: \"images/poster.png\"\n    }\n}\n",
   "autostart_desktop_content": "[Desktop Entry]\nType=Application\nName=Rexon Session Splash\nComment=Startup movie at login (Steam style)\nComment[ru]=Видеозаставка при входе (в стиле Steam)\nExec=/usr/local/bin/rexon --session-splash\nX-KDE-autostart-phase=1\nTerminal=false\nNoDisplay=true\n",
   "autostart_install_msg": [
     true,
-    "Заставка при входе включена"
+    "Видеозаставка при входе включена"
   ],
   "kwin_empty": {
     "initial": null,
@@ -543,7 +543,7 @@
     "no_file": {
       "result": [
         false,
-        "Файл заставки не задан или не найден"
+        "Файл видеозаставки не задан или не найден"
       ]
     },
     "no_mpv": {
@@ -557,7 +557,7 @@
     "no_path": {
       "result": [
         false,
-        "Сначала выберите заставку"
+        "Сначала выберите видеозаставку"
       ]
     },
     "hybrid_ok": {
@@ -586,7 +586,7 @@
     "hybrid_disabled_leftovers": {
       "result": [
         true,
-        "Заставка при входе включена"
+        "Видеозаставка при входе включена"
       ],
       "calls": [
         "uninstall_hybrid",
@@ -596,7 +596,7 @@
     "uninstall_with_hybrid": {
       "result": [
         true,
-        "Заставка при входе отключена"
+        "Видеозаставка при входе отключена"
       ],
       "calls": [
         "uninstall_hybrid"
@@ -605,7 +605,7 @@
     "uninstall_plain": {
       "result": [
         true,
-        "Заставка при входе отключена"
+        "Видеозаставка при входе отключена"
       ]
     }
   },

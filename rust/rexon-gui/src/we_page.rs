@@ -818,6 +818,9 @@ impl qobject::WallpaperEngineModel {
             QString::from("modal_dim"),
             qstr(&ui_base::modal_dim_argb_hex()),
         );
+        // The irreversible-action button (`RexonDangerButton`) reads these keys:
+        // every page palette carries them, one helper (rule #12).
+        crate::extensions_page::insert_danger_tones(&mut out);
         out
     }
 
@@ -1154,13 +1157,14 @@ impl cxx_qt::Initialize for qobject::WallpaperEngineModel {
 mod tests {
     use super::*;
 
-    /// The full rail: seven vendored items, no parity marker.
+    /// The full rail: six vendored items (no «About»), no parity marker.
     #[test]
     fn rail_entries_full() {
         rexon_core::i18n::set_language(Some(rexon_core::i18n::SOURCE_LANGUAGE));
         let plan = ww::build_rail(true, false);
         let entries = rail_entries(&plan, false);
-        assert_eq!(entries.len(), 7);
+        assert_eq!(entries.len(), 6);
+        assert!(entries.iter().all(|e| e.id != "about_qml"));
         assert_eq!(entries[0].id, "wallpapers_qml");
         assert_eq!(entries[0].qml, "WallpaperPage.qml");
         assert_eq!(entries[0].button_label, "🖼️\nWallpapers");
@@ -1183,15 +1187,15 @@ mod tests {
     fn drift_mark_only_on_dev_item() {
         let plan = ww::build_rail(true, true);
         let entries = rail_entries(&plan, true);
-        assert_eq!(entries.len(), 8);
-        assert_eq!(plan.dev_index, Some(7));
-        assert_eq!(entries[7].id, "dev");
+        assert_eq!(entries.len(), 7);
+        assert_eq!(plan.dev_index, Some(6));
+        assert_eq!(entries[6].id, "dev");
         // "Developer" has its OWN page: there is a file name, but no vendored
         // one. Otherwise the shell would look for it in the waywallen directory.
-        assert_eq!(entries[7].qml, ww::DEV_PAGE_QML);
-        assert_eq!(plan.vendor_qml_for_index(7), None);
-        assert!(entries[7].button_label.ends_with(ww::RAIL_DRIFT_MARK));
-        for entry in &entries[..7] {
+        assert_eq!(entries[6].qml, ww::DEV_PAGE_QML);
+        assert_eq!(plan.vendor_qml_for_index(6), None);
+        assert!(entries[6].button_label.ends_with(ww::RAIL_DRIFT_MARK));
+        for entry in &entries[..6] {
             assert!(!entry.button_label.ends_with(ww::RAIL_DRIFT_MARK));
         }
     }
@@ -1202,7 +1206,7 @@ mod tests {
         rexon_core::i18n::set_language(Some(rexon_core::i18n::SOURCE_LANGUAGE));
         let plan = ww::build_rail(true, true);
         let entries = rail_entries(&plan, false);
-        assert_eq!(entries[7].button_label, "🛠️\nDev");
+        assert_eq!(entries[6].button_label, "🛠️\nDev");
     }
 
     /// The waiting watchdog must be present in the markup and be bound to the

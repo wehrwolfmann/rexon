@@ -1280,7 +1280,7 @@ fn err_install(pkg: &str) -> String {
     )
 }
 fn err_lock(timeout: u64) -> String {
-    crate::system_plan::pkg_lock_timeout_message(timeout)
+    crate::system_plan::pkg_lock_timeout_message(crate::system::PkgFamily::Arch, timeout)
 }
 
 // ── Execution ──────────────────────────────────────────────────────────
@@ -1412,7 +1412,7 @@ impl Run<'_> {
             if !told {
                 self.emit(
                     crate::system_plan::PKG_LOCK_WAIT_STAGE,
-                    &crate::system_plan::pkg_lock_wait_message(),
+                    &crate::system_plan::pkg_lock_wait_message(crate::system::PkgFamily::Arch),
                     None,
                 );
                 told = true;

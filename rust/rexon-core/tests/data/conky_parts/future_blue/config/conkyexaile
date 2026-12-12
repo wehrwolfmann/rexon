@@ -1,0 +1,17 @@
+# Excerpt of Future Blue Conky, config/conkyexaile (see ../../SOURCES.txt).
+background yes
+update_interval 1
+own_window yes
+alignment top_right
+gap_x 10
+gap_y 610
+lua_load ~/.Conky/future_blue/scripts/rings3.lua
+lua_load ~/.Conky/future_blue/scripts/bargraph2.lua
+lua_draw_hook_pre main_rings
+lua_draw_hook_post main_bars
+
+TEXT
+${voffset -3}${goto 15}${font Future:size=10}EXAILE${font}
+${if_running exaile}${voffset 6}${goto 15}${scroll 28 Track: ${exec python ~/.Conky/future_blue/scripts/conkyExaile.py --datatype=TI}, Artist: ${exec python ~/.Conky/future_blue/scripts/conkyExaile.py --datatype=AR}, Album: ${exec python ~/.Conky/future_blue/scripts/conkyExaile.py --datatype=AL}}
+${voffset 7}${goto 15}Pos: ${exec python ~/.Conky/future_blue/scripts/conkyExaile.py --datatype=PT} / ${exec python ~/.Conky/future_blue/scripts/conkyExaile.py --datatype=LE}
+${voffset 16}${alignc}Status: ${exec python ~/.Conky/future_blue/scripts/conkyExaile.py --datatype=ST}${endif}

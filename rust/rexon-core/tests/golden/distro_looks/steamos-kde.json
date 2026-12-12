@@ -2,7 +2,7 @@
   "confirm": {
     "Ask": {
       "title": "Apply “Like SteamOS”?",
-      "text": "The look <b>Like SteamOS</b> will be applied to your desktop.<br><br>What will change: global theme, colours, desktop shell theme, GTK theme, icons, cursors, desktop behaviour.<br><br>Rexon will install the programs it needs: breeze-icons. Your system will ask for your password.<br><br>You can put everything back at any time with the “Put Back as It Was” button.",
+      "text": "The look <b>Like SteamOS</b> will be applied to your desktop.<br><br>What will change: global theme, colours, desktop shell theme, GTK theme, icons, cursors, desktop behaviour.<br><br><i>Will be installed from your distribution&#39;s repositories: breeze-icons.</i><br><br>You can put everything back at any time with the “Put Back as It Was” button.",
       "yes_text": "Apply",
       "no_text": "Cancel",
       "choices": [

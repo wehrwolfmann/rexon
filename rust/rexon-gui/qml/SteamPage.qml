@@ -921,6 +921,10 @@ Item {
                                             RexonButton {
                                                 pal: root.pal
                                                 tone: root.st.primaryButton
+                                                objectName: "startupMovieWatch"
+                                                // No movie on the large card — nothing to play: a
+                                                // press only printed a refusal (LMDE check 08.12.2026).
+                                                enabled: page.hero.present === true
                                                 text: page.svTestText
                                                 ToolTip.text: page.svTestTooltip
                                                 ToolTip.visible: hovered
@@ -1102,8 +1106,22 @@ Item {
                                     width / (page.svCardWidth + root.st.card.gap)))
                                 cellWidth: Math.max(page.svCardWidth + root.st.card.gap,
                                                     Math.floor(width / columns))
+                                // A title too long for one line of its card gets a second one:
+                                // the whole row grows by a line then, so the cards keep one
+                                // height. Room: the card without its margins and the star.
+                                readonly property int titleRoom: cellWidth - root.st.card.gap
+                                                                 - 2 * root.st.card.margin - 24
+                                // Measured over the titles of the model itself (`svTitles`, renewed
+                                // with every change of the showcase), as the «🌙 Screensaver» grid
+                                // does: no delegate or probe has to exist first.
+                                readonly property bool twoLineTitles: page.svTitles.some(
+                                    t => titleMetrics.advanceWidth(t) > showcase.titleRoom)
                                 cellHeight: page.svThumbHeight + 78
+                                            + (twoLineTitles ? Math.ceil(titleMetrics.height) : 0)
                                 model: page
+
+                                // The font of the card titles (RexonText's, the application one).
+                                FontMetrics { id: titleMetrics }
 
                                 // The card itself is shared with the «🌙 Screensaver» sub-tab
                                 // (`SteamMediaCard.qml`).
@@ -1127,7 +1145,7 @@ Item {
                                     sty: root.st
                                     thumbWidth: page.svThumbWidth
                                     thumbHeight: page.svThumbHeight
-                                    titleElideWidth: root.st.svTitleElideWidth
+                                    titleLines: showcase.twoLineTitles ? 2 : 1
                                     placeholder: page.svThumbPlaceholder
                                     badgeTooltip: page.sourceTextFor(card.path)
                                     starTooltip: page.svCardStarTooltip
@@ -1321,6 +1339,15 @@ Item {
                                             id: bgCard
                                             required property var modelData
 
+                                            // A card is a named list item for a screen reader and the
+                                            // robot, as the startup movie cards are: its Press opens the
+                                            // large view, like a click on the picture ("Apply" is its own
+                                            // button inside).
+                                            Accessible.role: Accessible.ListItem
+                                            Accessible.name: bgCard.modelData.name
+                                            Accessible.description: bgCard.modelData.sub
+                                            Accessible.onPressAction: root.openBackgroundViewer(bgCard.modelData.id)
+
                                             width: bgGridBox.cardWidth
                                             implicitHeight: bgCardCol.implicitHeight
                                                             + root.st.card.margin * 2
@@ -1394,9 +1421,11 @@ Item {
                                                     }
                                                 }
 
-                                                // Icon and name as two labels, not one: in the original ONLY the name is
-                                                // elided (to the thumbnail width), while the icon stands before the
-                                                // elision and is always visible.
+                                                // Icon and name as two labels, not one: ONLY the name is elided, while
+                                                // the icon stands before the elision and is always visible. The name
+                                                // takes the whole width of the card, not of the thumbnail: a wide window
+                                                // shows it whole; a card really too narrow cuts it, and the tool tip
+                                                // says it whole.
                                                 RowLayout {
                                                     Layout.fillWidth: true
                                                     spacing: 0
@@ -1405,13 +1434,13 @@ Item {
                                                         color: root.colText
                                                     }
                                                     RexonText {
+                                                        id: bgNameText
                                                         Layout.fillWidth: true
-                                                        Layout.maximumWidth: page.bgThumbWidth
                                                         text: bgCard.modelData.name
                                                         color: root.colText
                                                         elide: Text.ElideRight
                                                         ToolTip.text: bgCard.modelData.name
-                                                        ToolTip.visible: bgNameHover.hovered
+                                                        ToolTip.visible: bgNameHover.hovered && bgNameText.truncated
                                                         HoverHandler { id: bgNameHover }
                                                     }
                                                 }
@@ -1419,11 +1448,14 @@ Item {
                                                 // An empty line is drawn anyway: otherwise the cards of a row end up with
                                                 // different heights.
                                                 RexonText {
+                                                    id: bgSubText
                                                     Layout.fillWidth: true
-                                                    Layout.maximumWidth: page.bgThumbWidth
                                                     text: bgCard.modelData.sub
                                                     color: root.colTextSecondary
                                                     elide: Text.ElideRight
+                                                    ToolTip.text: bgCard.modelData.sub
+                                                    ToolTip.visible: bgSubHover.hovered && bgSubText.truncated
+                                                    HoverHandler { id: bgSubHover }
                                                 }
 
                                                 RexonButton {
@@ -1497,6 +1529,7 @@ Item {
 
                     SteamShowcaseSection {
                         width: showcaseScroll.availableWidth
+                        fitHeight: showcaseScroll.availableHeight
                         pal: root.pal
                         sty: root.st
                         warnColor: page.goldColor

@@ -678,6 +678,21 @@ const STYLE_SUFFIXES: &[&str] = &[
 
 // ── 3. Cyrillic terms ──────────────────────────────────────────────────────
 
+/// The sentence names font styles: «bold» or «regular» next to another
+/// style word or to «font» — not «regular updates», «a bold design».
+fn font_styles_named(source: &str) -> bool {
+    let words: Vec<&str> = source
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let has = |w: &str| words.contains(&w);
+    let styles = ["regular", "bold", "italic", "oblique", "italics"]
+        .iter()
+        .filter(|w| has(w))
+        .count();
+    styles >= 2 || has("font") || has("fonts") || has("typeface")
+}
+
 fn compositor_gate(_: &str) -> bool {
     true
 }
@@ -715,6 +730,53 @@ fn screen_layout(source: &str) -> bool {
 /// the word Russian users write. Applied after the engine together with
 /// [`crate::translator::TERM_FIXES`] (one mechanism, one order).
 pub const GLOSSARY_TERM_FIXES: &[TermFix] = &[
+    // redact — «скрыть» (hide a private detail on a screenshot), not
+    // «отредактировать»: «screenshots redacted my location» → «скриншоты
+    // отредактировали мое местоположение» (OCS 2366693, 06.12.2026).
+    TermFix {
+        src: "en",
+        tgt: "ru",
+        source_words: &["redact"],
+        gate: compositor_gate,
+        forms: &[
+            TermForm::Word("отредактировал", "скрыл"),
+            TermForm::Word("отредактировала", "скрыла"),
+            TermForm::Word("отредактировало", "скрыло"),
+            TermForm::Word("отредактировали", "скрыли"),
+            TermForm::Word("отредактирован", "скрыт"),
+            TermForm::Word("отредактирована", "скрыта"),
+            TermForm::Word("отредактировано", "скрыто"),
+            TermForm::Word("отредактированы", "скрыты"),
+            TermForm::ParticipleStem("отредактированн", "скрыт"),
+        ],
+        collapse_repeats: false,
+    },
+    // Font styles named in prose — «(regular, bold, italic, bold italic)»
+    // → «(обычный, смелый, курсивный, смелый курсив)» (OCS 2360555,
+    // 06.12.2026). Style VALUES («Bold Italic 12 pt») never get here: they
+    // have a ready form ([`crate::translator_terms`]). «Жирный» has the
+    // same endings as «смелый», so the engine's form is kept.
+    TermFix {
+        src: "en",
+        tgt: "ru",
+        source_words: &["bold"],
+        gate: font_styles_named,
+        forms: &[
+            TermForm::Phrase("смелый курс", "жирный курсив"),
+            TermForm::Phrase("смелый курсив", "жирный курсив"),
+            TermForm::Phrase("смелый итальянский", "жирный курсив"),
+            TermForm::ParticipleStem("смел", "жирн"),
+        ],
+        collapse_repeats: false,
+    },
+    TermFix {
+        src: "en",
+        tgt: "ru",
+        source_words: &["regular"],
+        gate: font_styles_named,
+        forms: &[TermForm::ParticipleStem("регулярн", "обычн")],
+        collapse_repeats: false,
+    },
     // applet — «апплет». The engine heard «appetite»: «Conky — это аппетит
     // для мониторинга рабочего стола» (OCS 2349781, 29.11.2026).
     TermFix {
@@ -1454,6 +1516,44 @@ const NEAR_WORDS: usize = 6;
 /// (pt, es, it alike); «le temps qu'il fait» → «the time it is». The weather
 /// word the model knows («clima», «meteo», «météo») gives «weather».
 pub const SOURCE_PHRASE_FIXES: &[SourcePhraseFix] = &[
+    // «I'm not a fontsmith» → «Я не фотерсмит» (OCS 2360555, 06.12.2026);
+    // «font designer» the en→ru model gives as «дизайнер шрифтов».
+    SourcePhraseFix {
+        src: "en",
+        from: "fontsmith",
+        to: "font designer",
+        after_one_of: &[],
+        joined_by: &[],
+        context: &[],
+        unless: &[],
+        not_followed_by: &[],
+    },
+    SourcePhraseFix {
+        src: "en",
+        from: "fontsmiths",
+        to: "font designers",
+        after_one_of: &[],
+        joined_by: &[],
+        context: &[],
+        unless: &[],
+        not_followed_by: &[],
+    },
+    // «Send files to telegram» (Cinnamon Spices, a Caja action, 06.12.2026):
+    // the lower-case messenger is «телеграм» to the en→ru model, the
+    // capitalized one stays «Telegram». Next to files, bots, chats and
+    // sending it is the messenger, not a cable.
+    SourcePhraseFix {
+        src: "en",
+        from: "telegram",
+        to: "Telegram",
+        after_one_of: &[],
+        joined_by: &[],
+        context: &[
+            "file", "send", "shar", "upload", "bot", "chat", "channel", "messag", "notif",
+        ],
+        unless: &[],
+        not_followed_by: &[],
+    },
     SourcePhraseFix {
         src: "pt",
         from: "o tempo",

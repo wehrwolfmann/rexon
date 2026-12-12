@@ -100,6 +100,24 @@ pub struct ProfileBackgroundItem {
     pub preview: String,
     pub animated: bool,
     pub equipped: bool,
+    /// The original (not localized) name Steam keeps next to the translated
+    /// one: `name` of an owned/equipped item, `market_hash_name` without the
+    /// appid of an inventory one. Empty — Steam gave none. Shown instead of
+    /// `name` when the list was cached in another language
+    /// ([`crate::qt_steam::parse_inventory_cache`]).
+    pub original_name: String,
+}
+
+/// The original name of a public inventory item: `market_hash_name` is
+/// `<appid>-<English name>` whatever the response language.
+pub fn inventory_original_name(market_hash_name: &str) -> String {
+    let t = market_hash_name.trim();
+    match t.split_once('-') {
+        Some((appid, rest)) if !appid.is_empty() && appid.bytes().all(|b| b.is_ascii_digit()) => {
+            rest.trim().to_string()
+        }
+        _ => t.to_string(),
+    }
 }
 
 /// String field of an object: "" if the key is missing/`null`/not a string.
@@ -158,7 +176,13 @@ fn equipped_id(v: Option<&Value>) -> String {
 /// `data` is the payload already `json.loads`-ed (Python extracts it from the
 /// VDF with a regex and un-escapes it). No `profile_background`/neither
 /// `movie_*` nor `image_*` → `None` (the UI falls back to the public inventory).
-pub fn parse_equipped_background(data: &Value) -> Option<ProfileBackgroundItem> {
+/// `localized_titles` — the cached `item_title` (the Steam client language)
+/// speaks the interface language ([`crate::qt_steam::cached_titles_localized`]);
+/// otherwise the original `name` names the background.
+pub fn parse_equipped_background(
+    data: &Value,
+    localized_titles: bool,
+) -> Option<ProfileBackgroundItem> {
     // bg = data.get("profile_background") or {} — an object or empty.
     let null = Value::Null;
     let bg = match data.get("profile_background") {
@@ -189,18 +213,12 @@ pub fn parse_equipped_background(data: &Value) -> Option<ProfileBackgroundItem> 
         return None;
     }
 
-    let name = {
-        let n = s(bg, "name");
-        if !n.is_empty() {
-            n.to_string()
-        } else {
-            let t = s(bg, "item_title");
-            if !t.is_empty() {
-                t.to_string()
-            } else {
-                default_equipped_name()
-            }
-        }
+    let name =
+        crate::qt_steam::item_display_name(s(bg, "name"), s(bg, "item_title"), localized_titles);
+    let name = if name.is_empty() {
+        default_equipped_name()
+    } else {
+        name
     };
     let url = format!("{COMMUNITY_IMG_BASE}{}", rel.trim_start_matches('/'));
     let preview = if !image.is_empty() {
@@ -217,6 +235,7 @@ pub fn parse_equipped_background(data: &Value) -> Option<ProfileBackgroundItem> 
         preview,
         animated: !movie.is_empty(),
         equipped: true,
+        original_name: s(bg, "name").trim().to_string(),
     })
 }
 
@@ -321,6 +340,7 @@ pub fn parse_inventory_backgrounds(
             preview: img,
             animated: false,
             equipped: eq_id == Some(cid.as_str()),
+            original_name: inventory_original_name(s(d, "market_hash_name")),
         };
         if by_cid.insert(cid.clone(), item).is_none() {
             order.push(cid);

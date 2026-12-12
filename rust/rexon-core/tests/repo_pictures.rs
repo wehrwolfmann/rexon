@@ -518,6 +518,100 @@ fn github_limit_falls_back_to_the_readme_and_waits() {
     );
 }
 
+/// A list of wallpapers is trusted for a week, and past
+/// that it still serves while GitHub cannot be asked (the limit is used up):
+/// the tile keeps its wallpaper instead of falling back to the README.
+#[test]
+fn a_week_old_list_serves_while_github_refuses() {
+    let cache = temp_cache("stale");
+    let repo = Repo::from_spec("github.com/pop-os/system76-wallpapers").unwrap();
+    let mut aur = FakeNet::default();
+    let mut gh = FakeNet::default().ok(&tree_url(&repo), &data("github_system76-wallpapers.json"));
+    let mut forge = FakeNet::default();
+    let mut pause = || {};
+    let first = {
+        let mut f = Fetchers {
+            aur: &mut aur,
+            github: &mut gh,
+            forge: &mut forge,
+            pause: &mut pause,
+        };
+        resolve(&mut f, &cache, &repo.marker(), NOW, Purpose::Tile)
+    };
+    assert_eq!(first.len(), MAX_GALLERY);
+    // Six days later: still from the cache, no request.
+    let mut gh2 = FakeNet::default().fail(&tree_url(&repo), 403);
+    let later = {
+        let mut f = Fetchers {
+            aur: &mut aur,
+            github: &mut gh2,
+            forge: &mut forge,
+            pause: &mut pause,
+        };
+        let six_days = resolve(
+            &mut f,
+            &cache,
+            &repo.marker(),
+            NOW + 6 * 86_400,
+            Purpose::Tile,
+        );
+        assert_eq!(six_days, first);
+        // Past the week GitHub refuses: the old list, not the README.
+        resolve(
+            &mut f,
+            &cache,
+            &repo.marker(),
+            NOW + CACHE_TTL_SECS + 60,
+            Purpose::Tile,
+        )
+    };
+    assert_eq!(later, first);
+    assert_eq!(gh2.asked.len(), 1);
+    assert!(
+        forge.asked.is_empty(),
+        "no README fallback: {:?}",
+        forge.asked
+    );
+}
+
+/// A tag or a commit never changes: its list is trusted for a month.
+#[test]
+fn a_tag_is_trusted_for_a_month() {
+    assert!(is_pinned_ref("v0.9.0"));
+    assert!(is_pinned_ref("0.7"));
+    assert!(is_pinned_ref("3f2a9c1"));
+    assert!(!is_pinned_ref("master"));
+    assert!(!is_pinned_ref(""));
+    let cache = temp_cache("pinned");
+    let repo = Repo::from_spec("github.com/Antergos/wallpapers-extra@0.7").unwrap();
+    let mut aur = FakeNet::default();
+    let mut gh = FakeNet::default().ok(
+        &tree_url(&repo),
+        &data("github_antergos-wallpapers_0.7.json"),
+    );
+    let mut forge = FakeNet::default();
+    let mut pause = || {};
+    {
+        let mut f = Fetchers {
+            aur: &mut aur,
+            github: &mut gh,
+            forge: &mut forge,
+            pause: &mut pause,
+        };
+        let first = resolve(&mut f, &cache, &repo.marker(), NOW, Purpose::Tile);
+        assert!(!first.is_empty());
+        let later = resolve(
+            &mut f,
+            &cache,
+            &repo.marker(),
+            NOW + CACHE_TTL_SECS + 60,
+            Purpose::Tile,
+        );
+        assert_eq!(later, first);
+    }
+    assert_eq!(gh.asked.len(), 1);
+}
+
 /// The tile budget: no more than GITHUB_TILE_BUDGET trees an hour for tiles,
 /// the rest of the hourly limit stays for the cards the person opens and for
 /// the source check.
@@ -632,6 +726,60 @@ fn archive_only_package_gives_nothing_and_asks_once() {
     assert_eq!(aur.asked.len(), 1);
 }
 
+/// After "Show pictures" the tile of an archive-only set shows the first
+/// picture taken out of the archive, the same day without asking the AUR site
+/// again (the `.SRCINFO` is kept); before it — nothing.
+#[test]
+fn archive_set_tile_takes_the_kept_pictures() {
+    use rexon_core::archive_pictures::{set_dir, SetIndex};
+    let cache = temp_cache("archive-tile");
+    let root = format!(
+        "{}/archive",
+        std::path::Path::new(&cache).parent().unwrap().display()
+    );
+    let mut aur = FakeNet::default().ok(
+        &srcinfo_url("ubuntu-wallpapers"),
+        &data("ubuntu-wallpapers.SRCINFO"),
+    );
+    let mut gh = FakeNet::default();
+    let mut forge = FakeNet::default();
+    let mut pause = || {};
+    let mut f = Fetchers {
+        aur: &mut aur,
+        github: &mut gh,
+        forge: &mut forge,
+        pause: &mut pause,
+    };
+    let marker = aur_source_marker(SourceWant::Pictures, "ubuntu-wallpapers");
+    assert!(kept_archive_pictures(&mut f, &cache, &root, &marker, NOW).is_none());
+    // What `archive_pictures::fetch_pictures` leaves behind.
+    let url = archive_source(&mut f, &cache, "ubuntu-wallpapers", NOW).unwrap();
+    let dir = set_dir(&root, "ubuntu-wallpapers", &url);
+    std::fs::create_dir_all(&dir).unwrap();
+    for n in ["01.jpg", "02.jpg"] {
+        std::fs::write(format!("{dir}/{n}"), b"x").unwrap();
+    }
+    let idx = SetIndex {
+        url: url.clone(),
+        pictures: vec!["01.jpg".into(), "02.jpg".into()],
+        made_at: NOW,
+        used_at: NOW,
+        ..SetIndex::default()
+    };
+    std::fs::write(
+        format!("{dir}/index.json"),
+        serde_json::to_string(&idx).unwrap(),
+    )
+    .unwrap();
+    let got = kept_archive_pictures(&mut f, &cache, &root, &marker, NOW + 60).unwrap();
+    assert_eq!(got.first(), Some(&format!("{dir}/01.jpg")));
+    // Only a set's pictures marker: the README one and a repository are not.
+    let readme = aur_source_marker(SourceWant::Readme, "ubuntu-wallpapers");
+    assert!(kept_archive_pictures(&mut f, &cache, &root, &readme, NOW).is_none());
+    drop(f);
+    assert_eq!(aur.asked.len(), 1, "the .SRCINFO is asked once");
+}
+
 /// The site's bot protection answers HTML instead of `.SRCINFO`: a failure,
 /// asked again after FAIL_TTL_SECS, not after a day.
 #[test]
@@ -710,4 +858,132 @@ fn live_owner_list() {
             println!("    {u}");
         }
     }
+}
+
+// ── The card gallery: the first frame a picture, the second a collage ─────
+
+#[test]
+fn the_collage_takes_the_pictures_after_the_first() {
+    let pics: Vec<String> = (0..6).map(|i| format!("p{i}")).collect();
+    assert_eq!(collage_members(&pics), &pics[1..5]);
+    assert_eq!(collage_members(&pics[..3]), &pics[1..3]);
+    assert!(collage_members(&pics[..1]).is_empty());
+}
+
+#[test]
+fn the_collage_is_a_2x2_frame_of_the_other_wallpapers() {
+    let dir = std::env::temp_dir().join(format!("rexon-collage-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let colours = [
+        [200u8, 30, 30],
+        [30, 200, 30],
+        [30, 30, 200],
+        [220, 220, 40],
+    ];
+    let members: Vec<String> = colours
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let p = dir.join(format!("{i}.png"));
+            // Different proportions: each is cut to its cell from the middle.
+            let (w, h) = if i % 2 == 0 { (1600, 900) } else { (800, 1200) };
+            image::RgbImage::from_pixel(w, h, image::Rgb(*c))
+                .save(&p)
+                .unwrap();
+            p.to_string_lossy().into_owned()
+        })
+        .collect();
+    let name = collage_name(&members);
+    assert!(is_collage(&format!("/x/{name}")));
+    assert_eq!(
+        name,
+        collage_name(&members),
+        "the same pictures, the same file"
+    );
+    assert_ne!(name, collage_name(&members[..3]));
+    let out = dir.join(&name).to_string_lossy().into_owned();
+    make_collage(&members, &out).unwrap();
+    let img = image::open(&out).unwrap().to_rgb8();
+    assert_eq!(img.dimensions(), (COLLAGE_WIDTH, COLLAGE_HEIGHT));
+    for (i, c) in colours.iter().enumerate() {
+        let (x, y, w, h) = collage_cell(i);
+        let px = img.get_pixel(x + w / 2, y + h / 2).0;
+        for k in 0..3 {
+            assert!(
+                (i32::from(px[k]) - i32::from(c[k])).abs() < 24,
+                "cell {i}: {px:?} vs {c:?}"
+            );
+        }
+    }
+    // The gap between the cells is the background, not a picture.
+    let gap = img.get_pixel(COLLAGE_WIDTH / 2, 100).0;
+    assert!(gap.iter().all(|&v| v < 60), "{gap:?}");
+    // Three pictures: the fourth cell stays dark; none readable — an error.
+    let out3 = dir.join("three.jpg").to_string_lossy().into_owned();
+    make_collage(&members[..3], &out3).unwrap();
+    let img3 = image::open(&out3).unwrap().to_rgb8();
+    let (x, y, w, h) = collage_cell(3);
+    assert!(img3
+        .get_pixel(x + w / 2, y + h / 2)
+        .0
+        .iter()
+        .all(|&v| v < 60));
+    assert!(make_collage(&["/no/such.png".to_string()], &out3).is_err());
+}
+
+/// A collage is made once and reused (its file time is "last shown"); the
+/// collages of the preview folder are kept within their size and age by the
+/// archive cache's rule, and nothing else in the folder is touched.
+#[test]
+fn collages_are_reused_and_kept_within_limits() {
+    let dir = std::env::temp_dir().join(format!("rexon-collage-prune-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let d = dir.to_string_lossy().into_owned();
+    let pic = format!("{d}/wall.png");
+    image::RgbImage::from_pixel(64, 36, image::Rgb([200, 40, 40]))
+        .save(&pic)
+        .unwrap();
+    let members = vec![pic.clone(), pic.clone()];
+    let mtime = |p: &str| {
+        std::fs::metadata(p)
+            .unwrap()
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64
+    };
+    let out = collage_for(&members, &d, NOW).unwrap();
+    assert!(is_collage(&out));
+    assert_eq!(mtime(&out), NOW);
+    assert_eq!(collage_for(&members, &d, NOW + 50).unwrap(), out);
+    assert_eq!(mtime(&out), NOW + 50, "shown again");
+
+    // A forgotten collage, two big ones over the limit, a store preview.
+    let put = |name: &str, bytes: u64, at: i64| {
+        let p = format!("{d}/{name}");
+        let f = std::fs::File::create(&p).unwrap();
+        f.set_len(bytes).unwrap();
+        f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at as u64))
+            .unwrap();
+        p
+    };
+    let half = COLLAGE_CACHE_MAX_BYTES / 2 + 1;
+    let old = put(
+        "collage-0000000000000001.jpg",
+        10,
+        NOW - COLLAGE_CACHE_MAX_AGE_SECS - 1,
+    );
+    let older = put("collage-0000000000000002.jpg", half, NOW - 200);
+    let newer = put("collage-0000000000000003.jpg", half, NOW - 100);
+    let store = put("0123abcd.jpg", 10, NOW - COLLAGE_CACHE_MAX_AGE_SECS - 1);
+    prune_collages(&d, NOW, &out);
+    let exists = |p: &str| std::path::Path::new(p).exists();
+    assert!(!exists(&old), "forgotten");
+    assert!(!exists(&older), "least recently shown");
+    assert!(exists(&newer) && exists(&out));
+    assert!(exists(&store), "a store preview is not a collage");
+    let _ = std::fs::remove_dir_all(&dir);
 }

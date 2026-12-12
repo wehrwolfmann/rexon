@@ -1923,6 +1923,12 @@ pub trait ConditionalNet {
         last_modified: &str,
         timeout_secs: u64,
     ) -> Result<CondReply, crate::net::NetError>;
+
+    /// The request limit headers of the last answer (`x-ratelimit-*`, GitHub),
+    /// a refusal included; `None` — the server gave none.
+    fn rate_limit(&self) -> Option<crate::github_api::RateInfo> {
+        None
+    }
 }
 
 /// How the index refresh ended.
@@ -2088,6 +2094,12 @@ pub struct UreqConditional {
     /// Ask for a compressed response (`Accept-Encoding: gzip`) and decompress it:
     /// GitHub's theme repository tree weighs ~9 MB, compressed — ~1.2 MB.
     gzip: bool,
+    /// Headers besides `User-Agent` and the validators (GitHub's `Accept`).
+    headers: Vec<(String, String)>,
+    /// The limit headers of the last answer.
+    rate: Option<crate::github_api::RateInfo>,
+    /// Cuts a request in progress (`crate::net::CancelToken`).
+    cancel: crate::net::CancelToken,
 }
 
 impl Default for UreqConditional {
@@ -2102,6 +2114,9 @@ impl UreqConditional {
             agent: None,
             limit: MAX_INDEX_BYTES,
             gzip: false,
+            headers: Vec::new(),
+            rate: None,
+            cancel: crate::net::CancelToken::new(),
         }
     }
 
@@ -2111,7 +2126,23 @@ impl UreqConditional {
             agent: None,
             limit,
             gzip: true,
+            headers: Vec::new(),
+            rate: None,
+            cancel: crate::net::CancelToken::new(),
         }
+    }
+
+    /// Headers besides `User-Agent` (as "name, value" pairs).
+    pub fn with_headers(mut self, headers: Vec<(String, String)>) -> Self {
+        self.headers = headers;
+        self
+    }
+
+    /// A request in progress stops as soon as `token` is triggered.
+    pub fn with_cancel(mut self, token: crate::net::CancelToken) -> Self {
+        self.cancel = token;
+        self.agent = None;
+        self
     }
 
     fn agent(&mut self, timeout_secs: u64) -> ureq::Agent {
@@ -2135,7 +2166,7 @@ impl UreqConditional {
                     .build(),
             )
             .build();
-        let agent = ureq::Agent::new_with_config(config);
+        let agent = crate::net::cancellable_agent(config, self.cancel.clone());
         self.agent = Some((timeout_secs, agent.clone()));
         agent
     }
@@ -2152,10 +2183,45 @@ impl ConditionalNet for UreqConditional {
     ) -> Result<CondReply, crate::net::NetError> {
         use crate::net::NetError;
         use std::io::Read;
+        if let Some(r) = crate::net::replay_conditional(url, etag) {
+            let (code, headers, body) = r?;
+            let header = |name: &str| {
+                headers
+                    .iter()
+                    .find(|(k, _)| k == name)
+                    .map(|(_, v)| v.trim().to_string())
+                    .unwrap_or_default()
+            };
+            self.rate = match (
+                header("x-ratelimit-remaining").parse::<i64>(),
+                header("x-ratelimit-reset").parse::<i64>(),
+            ) {
+                (Ok(remaining), Ok(reset_at)) => Some(crate::github_api::RateInfo {
+                    remaining,
+                    reset_at,
+                }),
+                _ => None,
+            };
+            return match code {
+                304 => Ok(CondReply::NotModified),
+                200..=299 => Ok(CondReply::Body {
+                    body,
+                    etag: header("etag"),
+                    last_modified: header("last-modified"),
+                }),
+                _ => Err(NetError::Status {
+                    code,
+                    reason: String::new(),
+                }),
+            };
+        }
         let mut req = self
             .agent(timeout_secs)
             .get(url)
             .header("User-Agent", user_agent);
+        for (name, value) in &self.headers {
+            req = req.header(name, value);
+        }
         if !etag.is_empty() {
             req = req.header("If-None-Match", etag);
         }
@@ -2169,6 +2235,19 @@ impl ConditionalNet for UreqConditional {
             detail: format!("<urlopen error {e}>"),
         })?;
         let code = resp.status().as_u16();
+        let number = |name: &str| {
+            resp.headers()
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.trim().parse::<i64>().ok())
+        };
+        self.rate = match (number("x-ratelimit-remaining"), number("x-ratelimit-reset")) {
+            (Some(remaining), Some(reset_at)) => Some(crate::github_api::RateInfo {
+                remaining,
+                reset_at,
+            }),
+            _ => None,
+        };
         if code == 304 {
             return Ok(CondReply::NotModified);
         }
@@ -2206,6 +2285,10 @@ impl ConditionalNet for UreqConditional {
             etag,
             last_modified,
         })
+    }
+
+    fn rate_limit(&self) -> Option<crate::github_api::RateInfo> {
+        self.rate
     }
 }
 
@@ -6535,8 +6618,15 @@ pub fn refresh_parts(
 pub fn live_refresh_parts(force: bool) -> PartsRefresh {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/".to_string());
     let path = parts_cache_path(std::env::var("XDG_CACHE_HOME").ok().as_deref(), &home);
+    // The tree is a GitHub API answer: it keeps to the shared request limit
+    // (`github_api`) — while the hour's requests are used up, the kept tree is
+    // shown without asking.
     refresh_parts(
-        &mut UreqConditional::gzip_up_to(MAX_TREE_BYTES),
+        &mut crate::github_api::Limited::new(
+            UreqConditional::gzip_up_to(MAX_TREE_BYTES)
+                .with_headers(crate::aur_trust::github_api_headers()),
+            &crate::github_api::live_cache_path(),
+        ),
         Path::new(&path),
         force,
         now_secs(),

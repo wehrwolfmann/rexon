@@ -154,6 +154,88 @@ pub fn response_error_text(status: i32, message: &str) -> String {
     }
 }
 
+// ── A daemon error, said for a person ───────────────────────────────────
+//
+// Rule #13: the robot (06.12.2026) saw the tab show the daemon's own words —
+// «spawn failed: recv Ready: peer closed connection; renderer=weweb-renderer
+// … BrowserHost::Init failed». Every refused request comes through
+// `take_response`, so a known kind of failure is put in words HERE, once for
+// all queries: what happened and what to do. The raw text goes to the log and
+// stays behind the toast's «Copy» (`error_details`). An unknown kind is shown
+// as the daemon said it — a guess would be worse than the raw words.
+
+/// A web wallpaper whose browser could not start in an X11 session — the web
+/// engine of open-wallpaper-engine before its X11 support.
+const WEB_ENGINE_NOT_ON_X11: &str = crate::i18n::n_(
+    "The web wallpaper did not start: the web wallpaper engine does not work in this X11 \
+     session. Scene, video and picture wallpapers are not affected.",
+);
+/// Any other renderer that died while starting.
+const RENDERER_DID_NOT_START: &str = crate::i18n::n_(
+    "The wallpaper did not start: its engine quit while starting. Try another wallpaper; \
+     if every wallpaper of this kind fails, update the wallpaper engine.",
+);
+
+/// The kind of a daemon error the tab can say in words (msgid), or `None`.
+/// `x11` — the session is X11.
+pub fn human_daemon_error(raw: &str, x11: bool) -> Option<&'static str> {
+    if !raw.contains("spawn failed") {
+        return None;
+    }
+    let renderer = raw
+        .split("renderer=")
+        .nth(1)
+        .and_then(|rest| rest.split([' ', ';', ',']).next())
+        .unwrap_or_default();
+    if x11 && renderer.contains("web") && raw.contains("BrowserHost::Init") {
+        return Some(WEB_ENGINE_NOT_ON_X11);
+    }
+    Some(RENDERER_DID_NOT_START)
+}
+
+/// Raw texts behind the words the person saw, newest last (a few: a toast
+/// lives until it is closed, and several can be open).
+static DETAILS: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+const DETAILS_KEPT: usize = 16;
+
+/// The text of a refused request for the screen: words for a known kind
+/// ([`human_daemon_error`]), the raw text logged and kept for «Copy»;
+/// otherwise the raw text itself.
+pub fn daemon_error_for_person(raw: &str) -> String {
+    let env = |name: &str| std::env::var(name).unwrap_or_default();
+    let x11 = !crate::wallpaper_backend::is_wayland_session(
+        &env("XDG_SESSION_TYPE"),
+        &env("WAYLAND_DISPLAY"),
+    ) && !env("DISPLAY").is_empty();
+    let Some(msgid) = human_daemon_error(raw, x11) else {
+        return raw.to_string();
+    };
+    crate::log_warn!("wallpaper-engine", "daemon refused a request: {raw}");
+    let text = crate::i18n::tr(msgid);
+    if let Ok(mut details) = DETAILS.lock() {
+        details.retain(|(shown, _)| *shown != text);
+        details.push((text.clone(), raw.to_string()));
+        let extra = details.len().saturating_sub(DETAILS_KEPT);
+        details.drain(..extra);
+    }
+    text
+}
+
+/// What «Copy» of an error toast gives: the daemon's own text behind the
+/// words shown, or the shown text itself.
+pub fn error_details(shown: &str) -> String {
+    DETAILS
+        .lock()
+        .ok()
+        .and_then(|d| {
+            d.iter()
+                .rev()
+                .find(|(s, _)| s == shown)
+                .map(|(_, raw)| raw.clone())
+        })
+        .unwrap_or_else(|| shown.to_string())
+}
+
 /// The base's `setError`: a bindable property, signal only on change.
 pub fn set_error(st: &mut QueryState, text: &str) -> Vec<QuerySignal> {
     if st.error == text {
@@ -232,7 +314,7 @@ pub(crate) fn take_response(
         return Err(prost::DecodeError::new("кадр сервера без ответа"));
     };
     if rsp.status != pb::Status::Ok as i32 {
-        let text = response_error_text(rsp.status, &rsp.message);
+        let text = daemon_error_for_person(&response_error_text(rsp.status, &rsp.message));
         let mut out = set_error(st, &text);
         out.extend(set_status(st, STATUS_ERROR));
         return Ok((None, out));

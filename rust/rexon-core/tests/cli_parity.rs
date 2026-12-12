@@ -108,7 +108,7 @@ fn every_service_flag_has_exit_code() {
     // machine at all.
     assert_eq!(
         app::route(&argv(&["--recover-kde"])),
-        app::Route::RecoverKde,
+        app::Route::Recover,
         "--recover-kde обязан оставаться маршрутом с кодом возврата"
     );
     // Only WINDOW routes are safe to run: they have no side effects,

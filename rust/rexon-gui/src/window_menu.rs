@@ -70,6 +70,9 @@ pub mod qobject {
         // ── Label of the menu button itself ("☰").
         #[qproperty(QString, button_text, cxx_name = "buttonText",
                     READ = button_text, CONSTANT)]
+        // ── Its spoken name for a screen reader ("Menu", translated).
+        #[qproperty(QString, button_name, cxx_name = "buttonName",
+                    READ = button_name, CONSTANT)]
         type WindowMenuModel = super::WindowMenuModelRust;
     }
 
@@ -84,6 +87,12 @@ pub mod qobject {
             title: QString,
             message: QString,
         );
+
+        /// The list of the uninstall window gathered by
+        /// `uninstallPromptStart` is ready: `uninstallPrompt()` returns it at once.
+        #[qsignal]
+        #[cxx_name = "uninstallPromptReady"]
+        fn uninstall_prompt_ready(self: Pin<&mut WindowMenuModel>);
 
         /// Removing the packages replacing parts of Plasma has finished: the same
         /// structure as `uninstallFinished`.
@@ -103,6 +112,8 @@ pub mod qobject {
         fn items(self: &WindowMenuModel) -> QList_QVariant;
         #[cxx_name = "buttonText"]
         fn button_text(self: &WindowMenuModel) -> QString;
+        #[cxx_name = "buttonName"]
+        fn button_name(self: &WindowMenuModel) -> QString;
     }
 
     extern "RustQt" {
@@ -176,6 +187,15 @@ pub mod qobject {
         #[cxx_name = "uninstallPrompt"]
         fn uninstall_prompt(self: &WindowMenuModel) -> QMap_QString_QVariant;
 
+        /// The uninstall window without waiting: the same keys, `informative`
+        /// says the list is being checked, `ready` is false. The list is gathered
+        /// in the background; `uninstallPromptReady` tells when
+        /// `uninstallPrompt()` has it. On LMDE 7 asking dpkg on the main thread
+        /// froze the window for 3.7 s on the first open (08.12.2026).
+        #[qinvokable]
+        #[cxx_name = "uninstallPromptStart"]
+        fn uninstall_prompt_start(self: Pin<&mut WindowMenuModel>) -> QMap_QString_QVariant;
+
         /// Start uninstalling in the background. `false` means it is already
         /// running.
         #[qinvokable]
@@ -222,6 +242,11 @@ pub struct WindowMenuModelRust {
     /// between the question and the removal could remove something other than
     /// what the user saw.
     shown_forks: Mutex<Vec<String>>,
+    /// The uninstall list gathered in the background by `uninstallPromptStart`,
+    /// taken by the next `uninstallPrompt()`.
+    prompt_listing: Arc<Mutex<Option<iexec::UninstallListing>>>,
+    /// The background gathering is running.
+    prompt_busy: Arc<AtomicBool>,
 }
 
 fn qstr(s: &str) -> QVariant {
@@ -258,6 +283,10 @@ impl qobject::WindowMenuModel {
 
     fn button_text(&self) -> QString {
         QString::from(wm::MENU_BUTTON)
+    }
+
+    fn button_name(&self) -> QString {
+        QString::from(&wm::menu_button_name())
     }
 
     fn is_enabled(&self, id: &QString) -> bool {
@@ -429,29 +458,39 @@ impl qobject::WindowMenuModel {
     // ── "Uninstall Rexon" ─────────────────────────────────────────────────
 
     fn uninstall_prompt(&self) -> QMap<QMapPair_QString_QVariant> {
-        let io = LiveInstallIo::new();
-        let listing = iexec::uninstall_files(&io, &live_uninstall_request(&io, false));
-        let mut list = QList::<QVariant>::default();
-        for f in &listing.removed(false) {
-            list.append(qstr(f));
+        let cached = self
+            .rust()
+            .prompt_listing
+            .lock()
+            .ok()
+            .and_then(|mut l| l.take());
+        let listing = cached.unwrap_or_else(gather_uninstall_listing);
+        prompt_map(Some(&listing))
+    }
+
+    fn uninstall_prompt_start(mut self: Pin<&mut Self>) -> QMap<QMapPair_QString_QVariant> {
+        let rust = self.as_ref().get_ref().rust();
+        let (slot, busy) = (rust.prompt_listing.clone(), rust.prompt_busy.clone());
+        if let Ok(mut l) = slot.lock() {
+            *l = None;
         }
-        map(&[
-            ("title", qstr(&wm::uninstall_title())),
-            ("text", qstr(&wm::uninstall_text())),
-            (
-                "informative",
-                qstr(&wm::uninstall_informative(
-                    &listing.program,
-                    &listing.user_data,
-                    &listing.kept_fixes,
-                )),
-            ),
-            ("files", QVariant::from(&list)),
-            ("keepLabel", qstr(&wm::uninstall_keep_label())),
-            ("deleteLabel", qstr(&wm::uninstall_delete_label())),
-            ("cancelLabel", qstr(&wm::uninstall_cancel_label())),
-            ("defaultId", qstr(wm::UNINSTALL_DEFAULT_ID)),
-        ])
+        if !busy.swap(true, Ordering::SeqCst) {
+            let handle = self.as_mut().qt_thread();
+            std::thread::spawn(move || {
+                let listing = gather_uninstall_listing();
+                if let Ok(mut l) = slot.lock() {
+                    *l = Some(listing);
+                }
+                busy.store(false, Ordering::SeqCst);
+                let queued = handle.queue(|mut object| object.as_mut().uninstall_prompt_ready());
+                if let Err(e) = queued {
+                    if !matches!(e, ThreadingQueueError::ObjectDestroyed) {
+                        rexon_core::log_warn!("uninstall", "uninstall list not delivered: {e:?}");
+                    }
+                }
+            });
+        }
+        prompt_map(None)
     }
 
     fn busy(&self) -> bool {
@@ -528,6 +567,40 @@ fn spawn_detached(argv: &[String]) -> Result<(), String> {
 // ============================================================================
 // Uninstalling: live facts for the core executor
 // ============================================================================
+
+/// What the uninstall window lists on this machine (package manager and
+/// file system queries: seconds on Debian, so callers on the main thread go
+/// through `uninstallPromptStart`).
+fn gather_uninstall_listing() -> iexec::UninstallListing {
+    let io = LiveInstallIo::new();
+    iexec::uninstall_files(&io, &live_uninstall_request(&io, false))
+}
+
+/// The uninstall window's keys; without `listing` the body says the list is
+/// being checked and `ready` is false.
+fn prompt_map(listing: Option<&iexec::UninstallListing>) -> QMap<QMapPair_QString_QVariant> {
+    let mut list = QList::<QVariant>::default();
+    let informative = match listing {
+        Some(l) => {
+            for f in &l.removed(false) {
+                list.append(qstr(f));
+            }
+            wm::uninstall_informative(&l.program, &l.user_data, &l.kept_fixes)
+        }
+        None => wm::uninstall_checking_text(),
+    };
+    map(&[
+        ("title", qstr(&wm::uninstall_title())),
+        ("text", qstr(&wm::uninstall_text())),
+        ("informative", qstr(&informative)),
+        ("files", QVariant::from(&list)),
+        ("ready", QVariant::from(&listing.is_some())),
+        ("keepLabel", qstr(&wm::uninstall_keep_label())),
+        ("deleteLabel", qstr(&wm::uninstall_delete_label())),
+        ("cancelLabel", qstr(&wm::uninstall_cancel_label())),
+        ("defaultId", qstr(wm::UNINSTALL_DEFAULT_ID)),
+    ])
+}
 
 /// The interface language as the installer's pair (`Lang`) — the same as
 /// the catalogue's.

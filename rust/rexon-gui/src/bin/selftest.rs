@@ -253,6 +253,7 @@ fn prepare_fake_steam() -> Result<(), String> {
             preview: format!("http://127.0.0.1:9/preview-{id}.jpg"),
             animated,
             equipped: false,
+            original_name: String::new(),
         };
     let items = [
         item("1", "Night", "Portal 2", "night.jpg", false),
@@ -265,7 +266,8 @@ fn prepare_fake_steam() -> Result<(), String> {
     if let Some(dir) = std::path::Path::new(&cache).parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    std::fs::write(&cache, qs::inventory_cache_json(&sid, &items, 0)).map_err(|e| e.to_string())?;
+    let text = qs::inventory_cache_json(&sid, &items, 0, qs::steam_language());
+    std::fs::write(&cache, text).map_err(|e| e.to_string())?;
 
     // A set for the showcase upload helper: two parts, none uploaded. There are
     // no pictures themselves — the helper does not need them for the steps.

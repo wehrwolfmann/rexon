@@ -1,0 +1,20 @@
+# Excerpt of Future Blue Conky, config/conkyrc4 (see ../../SOURCES.txt).
+background yes
+update_interval 1
+own_window yes
+alignment top_right
+gap_x 10
+gap_y 470
+lua_load ~/.Conky/future_blue/scripts/bargraph.lua
+lua_draw_hook_pre main_bars
+
+TEXT
+${voffset -3}${goto 15}${font Future:size=10}SYSTEM - BATTERY ${font}
+${voffset 4}${goto 15}Kernel: ${kernel}
+${voffset 1}${goto 15}ESSID: ${wireless_essid wlan0} (${wireless_link_qual wlan0}%)
+${voffset 1}${goto 15}Processes: ${running_processes} / ${processes}
+${voffset 1}${goto 15}ACPI: ${color A3D1ED}${acpitemp}ºC   ${color}HDD: ${color A3D1ED}${hddtemp}ºC   ${color}CPU: ${color A3D1ED}${hwmon temp 1}ºC${color}
+${voffset 1}${goto 15}Battery: ${battery BAT1}
+${voffset 1}${goto 15}AC adaptor ${acpiacadapter}
+
+

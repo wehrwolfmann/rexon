@@ -50,7 +50,7 @@
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
@@ -61,6 +61,7 @@ use crate::de_progress::{self, InstallVerdict};
 use crate::defaults as dfl;
 use crate::distro_compat as dc;
 use crate::i18n::{ntr, tr, trf};
+use crate::packagekit::{self as pk, PkCall, PkOp, PkTransport, PkgBackend};
 use crate::privilege::op::{PkgSource, PrivOp};
 use crate::system::{self, DistroDetector, PkgFamily};
 use crate::system_exec::{RunOut, SystemExec, SystemIo};
@@ -240,7 +241,7 @@ fn panel_backup_failed_see_details(de: &str) -> String {
     )
 }
 
-pub(crate) fn install_intro(main: usize, aur: usize) -> String {
+pub fn install_intro(main: usize, aur: usize) -> String {
     let head = ntr(
         "📦 Installing: %n package",
         "📦 Installing: %n packages",
@@ -257,7 +258,7 @@ pub(crate) fn install_intro(main: usize, aur: usize) -> String {
 /// Intro of «Check / Repair»: the desktop is already installed, the package
 /// manager will only verify the set and add what is missing, so «Install»
 /// would be untrue here.
-pub(crate) fn check_intro(main: usize, aur: usize) -> String {
+pub fn check_intro(main: usize, aur: usize) -> String {
     let head = ntr(
         "🔍 Checking: %n package",
         "🔍 Checking: %n packages",
@@ -287,6 +288,58 @@ fn main_installed_counted(requested: usize, installed: u64) -> String {
          and dependencies: %2",
         &[&requested, &installed],
     )
+}
+
+/// Result of the main step when the set's state was known before it
+/// ([`set_counts`]): what was checked, what was missing, what pacman installed
+/// for it. The person asked for one count that adds up (06.12.2026): "checked
+/// 52, missing 8, installed 21 (13 of them dependencies)".
+pub fn main_installed_summary(set: usize, missing: usize, installed: u64) -> String {
+    let deps = installed.saturating_sub(missing as u64);
+    if missing < set {
+        if deps > 0 {
+            trf(
+                // TRANSLATORS: %1 how many packages the desktop's set has, %2 how many
+                // of them were missing, %3 how many pacman installed, %4 how many of
+                // those are dependencies.
+                "✅ Checked %1, missing %2, installed %3 (%4 of them dependencies)",
+                &[&set, &missing, &installed, &deps],
+            )
+        } else {
+            // TRANSLATORS: %1 how many packages the set has, %2 how many were
+            // missing, %3 how many pacman installed.
+            trf(
+                "✅ Checked %1, missing %2, installed %3",
+                &[&set, &missing, &installed],
+            )
+        }
+    } else if deps > 0 {
+        trf(
+            // TRANSLATORS: %1 how many packages of the desktop's set were installed,
+            // %2 how many with dependencies.
+            "✅ Main packages installed: %1 of the set, %2 with dependencies",
+            &[&missing, &installed],
+        )
+    } else {
+        // TRANSLATORS: %1 how many packages of the desktop's set were installed.
+        trf("✅ Main packages installed: %1", &[&installed])
+    }
+}
+
+/// The set's size and how many of it are missing, from the trial transaction:
+/// the members (groups expanded) and which of them it installs anew.
+/// `None`: the preview has no set (nothing was asked).
+fn set_counts(p: &plan::InstallPreview) -> Option<(usize, usize)> {
+    // A refused trial says nothing about what is installed.
+    if p.members.is_empty() || !p.blocked.is_empty() {
+        return None;
+    }
+    let missing = p
+        .members
+        .iter()
+        .filter(|m| p.new_packages.contains(m))
+        .count();
+    Some((p.members.len(), missing))
 }
 
 /// Result of «Check / Repair»: nothing was needed.
@@ -331,10 +384,26 @@ fn default_restored_line(label: &str) -> String {
     trf("%1: your choice is back", &[&label])
 }
 
-/// Our own "open with" lists are written for the desktops `names`.
+/// Our own "open with" lists are written for the desktops `names`: only
+/// desktops with a set of programs of their own get one.
 fn mimeapps_written_message(names: &str) -> String {
     // TRANSLATORS: %1 is a comma-separated list of desktop environment names.
-    trf("✅ File associations saved for: %1", &[&names])
+    trf(
+        "✅ Desktops with their own apps open files with them: %1",
+        &[&names],
+    )
+}
+
+/// The installed desktops `names` have no programs of their own (the tiling
+/// ones, Wayfire): without this line the person reads the list above as
+/// "Hyprland was forgotten".
+fn mimeapps_common_message(names: &str) -> String {
+    // TRANSLATORS: %1 is a comma-separated list of desktop environment names
+    // (Sway, Hyprland, niri…) that come without apps of their own.
+    trf(
+        "ℹ️ No apps of their own: %1 — files open there with your common default apps",
+        &[&names],
+    )
 }
 
 /// Default application log lines → what to show the person in the window:
@@ -412,6 +481,19 @@ fn dm_enabled(unit: &str) -> String {
 
 fn dm_enable_failed(unit: &str, why: &str) -> String {
     trf("Couldn't enable login screen %1: %2", &[&unit, &why])
+}
+
+/// Inside a snap the login screen is not enabled (see `login_screen`).
+fn snap_dm_message(unit: Option<&str>) -> String {
+    match unit {
+        Some(unit) => trf(
+            "Rexon installed from the Snap Store can't turn on the login screen. To choose the new desktop when you sign in, turn on the login screen with your system's tools (in a terminal: “sudo systemctl enable %1”).",
+            &[&unit],
+        ),
+        None => tr(
+            "Rexon installed from the Snap Store can't turn on a login screen. If this computer starts without one, turn one on with your system's tools.",
+        ),
+    }
 }
 
 fn switcher_message(display: &str) -> String {
@@ -587,6 +669,14 @@ fn config_backup_failed(e: &str) -> String {
     trf("The settings copy wasn't saved: %1", &[&e])
 }
 
+fn steamos_session_failed(display: &str, why: &str) -> String {
+    // TRANSLATORS: SteamOS. %1 is a desktop name, %2 the reason from steamosctl.
+    trf(
+        "SteamOS didn't make %1 the Desktop Mode desktop, so Rexon didn't log out: %2",
+        &[&display, &why],
+    )
+}
+
 fn logout_timeout(cmd: &str) -> String {
     // TRANSLATORS: %1 is a command name.
     trf("%1: didn't respond in time", &[&cmd])
@@ -654,11 +744,25 @@ pub trait DeOpsIo: SystemIo {
             .map(|p| p.to_string())
             .collect()
     }
+    /// Whether the package manager lock file `path` is busy. The fake
+    /// executors keep "the file exists" (their locks are files they plant);
+    /// the live one asks the core how this kind of file is busy
+    /// (`system_plan::lock_busy_live`): dpkg's and rpm's files always exist.
+    fn pkg_lock_busy(&self, path: &str) -> bool {
+        self.exists(path)
+    }
     /// Carry the variables from `~/.config/environment.d` to sessions that do not
     /// read that directory (`compositor_autostart::sync_session_env`). A fake
     /// executor does not touch the live profile: by default it does nothing; the
     /// live one calls the real sync.
     fn sync_session_env(&self) {}
+    /// The PackageKit service ([`crate::packagekit`]): `None` means this
+    /// executor has none (the fakes by default; the live one without a system
+    /// bus). Whether it is USED is the core's decision
+    /// ([`pk::choose_backend`]), asked through [`DeOpsExec`].
+    fn packagekit(&self) -> Option<&dyn PkTransport> {
+        None
+    }
 }
 
 /// Where the executor sends progress. Called from the worker thread AND from
@@ -714,10 +818,19 @@ type Step<T> = Result<T, Stop>;
 struct Emitter {
     sink: Arc<dyn DeOpSink>,
     error_seen: Arc<AtomicBool>,
+    /// A step header waiting for the first line under it ([`Emitter::hold`]).
+    held: Arc<Mutex<Option<HeldLine>>>,
 }
+
+/// `(stage, message, fraction)` of a held step header.
+type HeldLine = (String, String, Option<f64>);
 
 impl Emitter {
     fn emit(&self, stage: &str, message: &str, fraction: Option<f64>) {
+        let held = self.held.lock().ok().and_then(|mut h| h.take());
+        if let Some((s, m, f)) = held {
+            self.sink.progress(&s, &m, f);
+        }
         if stage == de_progress::STAGE_ERROR {
             self.error_seen.store(true, Ordering::SeqCst);
         }
@@ -728,6 +841,23 @@ impl Emitter {
     /// the core (`install_de_fraction`): a port of the `_pkg_cb` closure.
     fn pkg(&self, stage: &str, message: &str) {
         self.emit(stage, message, plan::install_de_fraction(stage, message));
+    }
+
+    /// A step header that is shown only if the step says something under it:
+    /// a step with nothing to do leaves no "⚙️ Login screen" over an "already
+    /// set up" line, nor a bare "🔧 Post-install setup" (06.12.2026). The
+    /// next line of any step brings it out; [`Emitter::drop_held`] forgets it.
+    fn hold(&self, stage: &str, message: &str, fraction: Option<f64>) {
+        if let Ok(mut h) = self.held.lock() {
+            *h = Some((stage.to_string(), message.to_string(), fraction));
+        }
+    }
+
+    /// The held header was not needed: the step said nothing.
+    fn drop_held(&self) {
+        if let Ok(mut h) = self.held.lock() {
+            *h = None;
+        }
     }
 
     fn pkg_callback(&self) -> Arc<dyn Fn(&str, &str) + Send + Sync> {
@@ -773,6 +903,24 @@ fn log_conflict_skips(p: &plan::InstallPreview) {
 // Executor
 // ============================================================================
 
+/// The desktops whose panels are copied before an install: installed (all
+/// their programs are on `PATH`, `have`) and with a copy Rexon knows how to
+/// take (`supported`). A desktop that is not there is not tried, so a person
+/// without Deepin never reads that its panel copy failed.
+fn panel_copy_desktops(
+    have: &dyn Fn(&str) -> bool,
+    supported: &dyn Fn(&str) -> bool,
+) -> Vec<&'static str> {
+    system::DE_META
+        .iter()
+        .filter(|meta| {
+            let bins = system::de_installed_binaries(meta.id);
+            !bins.is_empty() && bins.iter().all(|b| have(b)) && supported(meta.id)
+        })
+        .map(|meta| meta.id)
+        .collect()
+}
+
 /// Order of desktop operation steps on top of [`DeOpsIo`].
 pub struct DeOpsExec<'a, IO: DeOpsIo + ?Sized> {
     io: &'a IO,
@@ -786,6 +934,13 @@ pub struct DeOpsExec<'a, IO: DeOpsIo + ?Sized> {
     main_nothing_to_do: Cell<bool>,
     /// How many packages the main step's transaction had (`Packages (N)`).
     main_transaction: Cell<Option<u64>>,
+    /// The desktop's set as the trial transaction saw it: how many packages it
+    /// has with its groups expanded, and how many of them are missing
+    /// ([`set_counts`]). `None`: not asked (not Arch, no answer).
+    main_set: Cell<Option<(usize, usize)>>,
+    /// Who installs and removes packages on this machine, decided once per
+    /// operation ([`DeOpsExec::pkg_backend`]).
+    backend: Cell<Option<PkgBackend>>,
 }
 
 impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
@@ -796,12 +951,15 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
             out: Emitter {
                 sink,
                 error_seen: Arc::new(AtomicBool::new(false)),
+                held: Arc::new(Mutex::new(None)),
             },
             cancel,
             cancellable: Cell::new(None),
             restart_needed: Cell::new(false),
             main_nothing_to_do: Cell::new(false),
             main_transaction: Cell::new(None),
+            main_set: Cell::new(None),
+            backend: Cell::new(None),
         }
     }
 
@@ -942,10 +1100,7 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
     }
 
     fn detector(&self) -> DistroDetector {
-        DistroDetector::from_os_release_files(
-            self.io.read_text("/etc/os-release").as_deref(),
-            self.io.read_text("/usr/lib/os-release").as_deref(),
-        )
+        self.io.os_release_detector()
     }
 
     /// Whether we are on SteamOS: the same detection that decides on the install
@@ -1089,6 +1244,11 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
         let display = meta.display_name;
         self.set_cancellable(true);
 
+        // 0. Inside a snap without the service nothing below can work, and
+        //    without it the host's distribution is not even known: the
+        //    compatibility verdict would blame the wrong thing.
+        self.snap_needs_service()?;
+
         // 1. Compatibility BEFORE any action.
         let verdict = self.install_verdict(de_id);
         if !verdict.allowed {
@@ -1178,6 +1338,7 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
             .as_ref()
             .map(|p| p.deps_only.clone())
             .unwrap_or_default();
+        self.main_set.set(preview.as_ref().and_then(set_counts));
         // Replacement with consent: only what the probe found conflicting and what
         // the person agreed to replace; other names from `replace` are not used.
         let replace: Vec<String> = match &preview {
@@ -1218,6 +1379,10 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
         };
         self.checkpoint()?;
 
+        // Whether there was a login screen before the packages: after them, one
+        // that the DE helper has just enabled is not "already set up".
+        let dm_before = self.sys.display_manager_present();
+
         // 2. Defaults snapshot and panel copy, before the package manager.
         self.emit("snapshot", &snapshot_message(), Some(0.02));
         if let Err(e) = self.defaults_snapshot() {
@@ -1239,10 +1404,13 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
             .collect();
         self.main_nothing_to_do.set(false);
         self.main_transaction.set(None);
+        // The set as the person counts it: a group is its packages, not one name
+        // ("Checking: 4 packages" for Xfce with 50 of them, 06.12.2026).
+        let set_size = self.main_set.get().map_or(main_pkgs.len(), |(set, _)| set);
         let intro = if checking {
-            check_intro(main_pkgs.len(), aur_pkgs.len())
+            check_intro(set_size, aur_pkgs.len())
         } else {
-            install_intro(main_pkgs.len(), aur_pkgs.len())
+            install_intro(set_size, aur_pkgs.len())
         };
         self.emit("install", &intro, Some(0.05));
         let aur_for_batch: Vec<String> = if aur_helper.is_some() {
@@ -1271,58 +1439,21 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
         // install): system changes follow anyway.
         self.set_cancellable(false);
 
-        // 4. Post-install.
-        self.emit("post_install", &post_install_message(), Some(0.85));
+        // 4. Post-install: the header only over what was done (most desktops
+        //    have nothing here).
+        self.out
+            .hold("post_install", &post_install_message(), Some(0.85));
         let (post_ok, post_msg) = self.run_post_install(de_id, family, aur_helper.as_deref());
         if !post_ok {
             self.warn(&post_install_failed(&post_msg));
         }
+        self.out.drop_held();
 
-        // 5. The login screen from the desktop's package list (if the helper has
-        //    not already enabled it in the same authorization session).
-        // If the login screen is already installed: one "already configured" line
-        // instead of a header and two repeats (step 6 then stays silent).
-        let dm_said = !used_de_helper && self.sys.display_manager_present();
-        if dm_said {
-            self.emit(
-                "dm_enable",
-                &dm_already(&self.sys.active_login_manager()),
-                Some(0.90),
-            );
-        } else {
-            self.emit("dm_enable", &dm_step_message(), Some(0.90));
-        }
-        if !used_de_helper && !dm_said {
-            {
-                let mut all = main_pkgs.clone();
-                all.extend(aur_pkgs.iter().cloned());
-                if let Some((unit, cmd)) = plan::dm_enable_step(
-                    family,
-                    &all,
-                    false,
-                    self.sys.pkg_helper_available(),
-                    false,
-                ) {
-                    // The window's privilege session; without it, the old plan command.
-                    let op = PrivOp::EnableDm {
-                        family,
-                        unit: unit.clone(),
-                    };
-                    let r = self
-                        .io
-                        .run_priv(&op, &[], None)
-                        .unwrap_or_else(|| self.io.run(&cmd.argv, cmd.timeout_secs, cmd.lang_c));
-                    if r.rc() == Some(0) {
-                        self.emit("dm_enable", &dm_enabled(&unit), None);
-                    } else {
-                        self.warn(&dm_enable_failed(&unit, &run_why(&r)));
-                    }
-                }
-            }
-        }
-
-        // 6. Foolproof guard: there must be an enabled login screen.
-        self.ensure_display_manager(family, dm_said);
+        // 5. The login screen. One line when it is already there, whoever set it
+        //    up ("⚙️ Login screen" over "⚙️ Login screen already set up —
+        //    skipping" said one thing twice, 06.12.2026); the header stays only
+        //    over the lines of enabling or installing one.
+        self.login_screen(family, &main_pkgs, &aur_pkgs, used_de_helper, dm_before);
 
         // 7. Default applications for the new desktop.
         self.emit("switcher", &switcher_message(display), Some(0.93));
@@ -1332,8 +1463,9 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
         self.io
             .bridge_notify(&BridgeEvent::DeInstalled(de_id.to_string()));
 
-        // 8. Restore the protected defaults the install overwrote.
-        self.emit("restore", &restore_message(), Some(0.96));
+        // 8. Restore the protected defaults the install overwrote. Nothing to
+        //    restore: one line, not "Restoring…" over "in place".
+        self.out.hold("restore", &restore_message(), Some(0.96));
         match self.defaults_restore() {
             Ok(results) => {
                 let mut restored = 0;
@@ -1348,7 +1480,8 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
                     }
                 }
                 if restored == 0 {
-                    self.note(&format!("  {}", defaults_kept_message()));
+                    self.out.drop_held();
+                    self.emit("restore", &defaults_kept_message(), Some(0.96));
                 }
             }
             Err(e) => self.warn(&restore_failed(&e)),
@@ -1407,6 +1540,7 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
             return Err(Stop::Failed(unknown_de_message(de_id)));
         };
         let display = meta.display_name;
+        self.snap_needs_service()?;
         let family = self.sys.family();
         let Some(variants) = system::session_variants(de_id, family) else {
             return Err(Stop::Failed(unknown_de_message(de_id)));
@@ -1442,6 +1576,7 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
             .as_ref()
             .map(|p| p.deps_only.clone())
             .unwrap_or_default();
+        self.main_set.set(preview.as_ref().and_then(set_counts));
         let main_pkgs = match preview {
             Some(p) if !p.installable() => {
                 let text = crate::qt_desktops::packages_notice(&p);
@@ -1554,6 +1689,7 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
 
         // From here on default applications change and the session is closed.
         self.point_of_no_return()?;
+        self.steamos_default_session(target, meta.display_name)?;
         self.set_shell_mode(target, shell)?;
         self.emit("switcher", &switcher_message(meta.display_name), Some(0.60));
         let (_, lines) = self.io.app_defaults_switch(target);
@@ -1565,6 +1701,52 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
 
         self.emit("done", &logout_message(), Some(1.0));
         self.logout_session()
+    }
+
+    /// SteamOS (Steam Deck and Steam Machine): which desktop a logout leads
+    /// to is steamos-manager's business. In Desktop Mode SDDM logs into the
+    /// one-time login steamos-manager wrote (`zzt-steamos-temp-login.conf`),
+    /// otherwise into Game Mode — never into the desktop the card names. So
+    /// first the Desktop Mode session (`set-default-desktop-session`), then
+    /// `switch-to-desktop-mode`: it rewrites the one-time login with that
+    /// session (from Plasma it also ends the session itself; from a sysext
+    /// desktop it does not, the usual logout follows). Without this "Switch"
+    /// from XFCE to KDE Plasma brought XFCE back (SteamOS 3.8.14, 11.12.2026).
+    /// When steamosctl refuses or does not answer, no logout. Elsewhere —
+    /// nothing.
+    fn steamos_default_session(&self, target: &str, display: &str) -> Step<()> {
+        if !self.on_steamos() {
+            return Ok(());
+        }
+        let Some(session) = crate::steamos_sysext::session_for(target) else {
+            return Ok(());
+        };
+        for args in [
+            &["set-default-desktop-session", session.as_str()][..],
+            &["switch-to-desktop-mode"][..],
+        ] {
+            let argv: Vec<String> = std::iter::once("steamosctl")
+                .chain(args.iter().copied())
+                .map(str::to_string)
+                .collect();
+            let r = self.io.run(
+                &argv,
+                Some(crate::steamos_sysext::STEAMOSCTL_TIMEOUT_SECS),
+                true,
+            );
+            if r.outcome == RunOutcome::Ok {
+                continue;
+            }
+            let why = match r.outcome {
+                RunOutcome::Timeout => logout_timeout("steamosctl"),
+                RunOutcome::Error => logout_not_started("steamosctl"),
+                _ => r.stderr.trim().to_string(),
+            };
+            let text = steamos_session_failed(display, &why);
+            self.emit(de_progress::STAGE_ERROR, &text, None);
+            return Err(Stop::Failed(text));
+        }
+        Ok(())
     }
 
     /// Port of `logout_session`: the commands per environment come from the core
@@ -1616,6 +1798,7 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
             self.emit(de_progress::STAGE_ERROR, &reason, None);
             return Err(Stop::Failed(reason));
         }
+        self.snap_needs_service()?;
         let family = self.sys.family();
         let packages = system::get_packages(de_id, family);
         // The Wayland session bundle (lxqt-wayland-session and similar ones from
@@ -1654,7 +1837,7 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
         }
         self.set_cancellable(true);
         self.emit("remove", &removing_message(meta.display_name), Some(0.10));
-        let (ok, message) = self.pkg_remove(family, &all)?;
+        let (ok, message) = self.pkg_remove(family, &all, &keep)?;
         if !ok {
             self.emit(de_progress::STAGE_ERROR, &message, None);
             return Err(Stop::Failed(message));
@@ -1679,7 +1862,28 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
         (r.rc() == Some(0)).then_some(r.stdout)
     }
 
-    fn pkg_remove(&self, family: PkgFamily, packages: &[String]) -> Step<(bool, String)> {
+    /// `keep`: packages the removal must not take with it (the current
+    /// desktop and its login screen); the PackageKit way checks the packages
+    /// the service would remove as dependents against it.
+    fn pkg_remove(
+        &self,
+        family: PkgFamily,
+        packages: &[String],
+        keep: &[String],
+    ) -> Step<(bool, String)> {
+        if let Some(service) = self.packagekit() {
+            let groups = pk::group_names(packages);
+            if groups.is_empty() {
+                return self.pk_remove(service, packages, keep);
+            }
+            if self.in_snap() {
+                return Ok((false, pk::groups_unsupported_message(&groups)));
+            }
+            crate::log_info!(
+                "desktops",
+                "PackageKit cannot remove groups {groups:?}: the native way"
+            );
+        }
         let group = |p: &str| self.group_members_output(family, p);
         let meta = |p: &str| self.sys.pkg_meta_stdout(p, family);
         let installed = |p: &str| self.sys.is_pkg_installed(p);
@@ -1775,6 +1979,27 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
         de_id: &str,
     ) -> Step<bool> {
         let steamos = detector.is_steamos();
+        // The PackageKit way (`crate::packagekit`): Fedora, openSUSE, Debian
+        // family and Snap, when the service answers; never Arch outside a Snap.
+        if !steamos && family != PkgFamily::Nix && !packages.is_empty() {
+            if let Some(service) = self.packagekit() {
+                let groups = pk::group_names(packages);
+                if groups.is_empty() {
+                    if !aur_packages.is_empty() {
+                        self.warn(&pk::aur_unavailable_message(aur_packages));
+                    }
+                    self.pk_install(service, packages, true)?;
+                    return Ok(false);
+                }
+                if self.in_snap() {
+                    return Err(Stop::Failed(pk::groups_unsupported_message(&groups)));
+                }
+                crate::log_info!(
+                    "desktops",
+                    "PackageKit cannot install groups {groups:?}: the native way"
+                );
+            }
+        }
         let prefix = if steamos {
             "rexon_steamos_"
         } else {
@@ -1984,10 +2209,13 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
                             cleanup();
                             return Err(stop);
                         }
-                        self.out.pkg(
-                            "install",
-                            &plan::pkg_install_start_message(packages.len(), steamos),
-                        );
+                        let start = match self.main_set.get() {
+                            Some((set, missing)) => {
+                                plan::pkg_install_missing_message(missing, set, steamos)
+                            }
+                            None => plan::pkg_install_start_message(packages.len(), steamos),
+                        };
+                        self.out.pkg("install", &start);
                         // Someone else (a background PackageKit, the person's own
                         // terminal) may take the database lock between our wait and
                         // pacman's start: pacman then changes nothing, so we wait for the
@@ -2130,6 +2358,13 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
             // number there is the set's names (groups), not what was installed.
             if stage == "done_main" && self.main_nothing_to_do.get() {
                 self.out.pkg(stage, &main_already_installed());
+            } else if let (true, Some((set, missing)), Some(n)) = (
+                stage == "done_main",
+                self.main_set.get(),
+                self.main_transaction.get(),
+            ) {
+                self.out
+                    .pkg(stage, &main_installed_summary(set, missing, n));
             } else if let Some(n) = self
                 .main_transaction
                 .get()
@@ -2142,6 +2377,379 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
             }
         }
         (out.ok, out.message)
+    }
+
+    // ── The PackageKit way (`crate::packagekit`) ─────────────────────────
+
+    /// Who installs and removes packages here: the core's decision, once per
+    /// operation, logged. The bus is asked only where the answer matters.
+    fn pkg_backend(&self) -> PkgBackend {
+        if let Some(b) = self.backend.get() {
+            return b;
+        }
+        let family = self.sys.family();
+        let snap = self.in_snap();
+        let b = pk::choose_backend(family, snap, &|| {
+            self.io.packagekit().is_some_and(|service| service.probe())
+        });
+        crate::log_info!("desktops", "{}", pk::backend_log_line(b, family, snap));
+        self.backend.set(Some(b));
+        b
+    }
+
+    /// The service, when the core chose it.
+    fn packagekit(&self) -> Option<&'a dyn PkTransport> {
+        if self.pkg_backend() != PkgBackend::PackageKit {
+            return None;
+        }
+        self.io.packagekit()
+    }
+
+    fn in_snap(&self) -> bool {
+        self.io.in_snap()
+    }
+
+    /// Inside a snap the service is the only way to the packages: without it,
+    /// a refusal that names the cause BEFORE any side effect (no defaults
+    /// snapshot, no panel copies), instead of a `pkexec` the snap cannot run.
+    fn snap_needs_service(&self) -> Step<()> {
+        if !self.in_snap() || self.packagekit().is_some() {
+            return Ok(());
+        }
+        let argv: Vec<String> = [
+            "snapctl",
+            "is-connected",
+            crate::self_locate::SNAP_PACKAGEKIT_PLUG,
+        ]
+        .iter()
+        .map(|a| a.to_string())
+        .collect();
+        let rc = self.io.run(&argv, Some(10), true).rc();
+        crate::log_info!("desktops", "snap without PackageKit; plug check: {rc:?}");
+        let text = pk::snap_unavailable_message(rc);
+        self.emit(de_progress::STAGE_ERROR, &text, None);
+        Err(Stop::Failed(text))
+    }
+
+    /// The password was not given: the same words as the native way, which
+    /// knows whether a password window runs at all (`plan::batch_main_result`).
+    fn pk_auth_failure(&self, packages: &[String]) -> String {
+        let refused = RunOut {
+            outcome: RunOutcome::Failed,
+            returncode: Some(126),
+            stdout: String::new(),
+            stderr: "Not authorized".to_string(),
+        };
+        let family = self.sys.family();
+        self.batch_main_result(Some(&refused), true, packages, false, family)
+            .1
+    }
+
+    /// A failed transaction → the stop with words for the person.
+    fn pk_failed(&self, op: PkOp, r: &pk::TxResult, packages: &[String]) -> Stop {
+        if r.not_authorized() {
+            return Stop::Failed(self.pk_auth_failure(packages));
+        }
+        Stop::Failed(pk::failure_message(op, r))
+    }
+
+    /// Install `packages` through the service: refresh the lists, resolve the
+    /// names, simulate (no password; refuses before it if packages would be
+    /// removed), then the real transaction with its progress in the window.
+    /// `main`: the desktop's own set (counts and result lines of the main
+    /// step); otherwise a quiet helper install (the login screen guard).
+    fn pk_install(&self, service: &dyn PkTransport, packages: &[String], main: bool) -> Step<()> {
+        let emit_line = |(stage, message, fraction): pk::ProgressLine| {
+            self.emit(&stage, &message, fraction);
+        };
+        if main {
+            self.note(&format!("  {}", pk::install_via_service_message()));
+            // 1. The lists, as `apt-get update` / `dnf makecache` of the native
+            //    way. A failure is a warning: the lists on the machine may do.
+            self.out
+                .pkg("update", &tr("📥 Updating the package database…"));
+            let mut progress =
+                pk::Progress::new(PkOp::Install, None).with_password(service.may_ask_password());
+            let r = pk::run_tx(
+                service,
+                &PkCall::RefreshCache { force: false },
+                Some(&mut progress),
+                // Its percentage would move the bar back later: lines only.
+                &mut |line: pk::ProgressLine| {
+                    if !line.1.is_empty() {
+                        emit_line((line.0, line.1, None));
+                    }
+                },
+            );
+            if r.not_authorized() {
+                return Err(Stop::Failed(self.pk_auth_failure(packages)));
+            }
+            if !r.ok() {
+                crate::log_warn!("desktops", "{}", pk::technical_line(&r));
+                self.warn(&pk::refresh_failed_message());
+            }
+            self.checkpoint()?;
+        }
+
+        // 2. Names → package ids. Installed names are not sent (`--needed`).
+        let r = pk::run_tx(
+            service,
+            &PkCall::Resolve {
+                filter: pk::bits(&[pk::filter::NEWEST, pk::filter::ARCH]),
+                names: packages.to_vec(),
+            },
+            None,
+            &mut |_| {},
+        );
+        if !r.ok() {
+            return Err(self.pk_failed(PkOp::Install, &r, packages));
+        }
+        let res = pk::resolve_pick(packages, &r.packages);
+        if !res.missing.is_empty() {
+            return Err(Stop::Failed(pk::missing_packages_message(&res.missing)));
+        }
+        if res.install_ids.is_empty() {
+            if main {
+                self.main_nothing_to_do.set(true);
+                self.pk_main_done(packages);
+            }
+            return Ok(());
+        }
+        self.checkpoint()?;
+
+        // 3. Simulation: what the transaction would do, before the password.
+        let only_trusted = pk::bits(&[pk::tx_flag::ONLY_TRUSTED]);
+        let r = pk::run_tx(
+            service,
+            &PkCall::Install {
+                flags: only_trusted | pk::bits(&[pk::tx_flag::SIMULATE]),
+                ids: res.install_ids.clone(),
+            },
+            None,
+            &mut |_| {},
+        );
+        if !r.ok() {
+            return Err(self.pk_failed(PkOp::Install, &r, packages));
+        }
+        let sim = pk::plan_from_simulation(&r.packages);
+        if !sim.removes.is_empty() {
+            crate::log_warn!("desktops", "PackageKit would remove {:?}", sim.removes);
+            return Err(Stop::Failed(pk::would_remove_message(&sim.removes)));
+        }
+        if !sim.obsoletes.is_empty() {
+            crate::log_info!("desktops", "PackageKit replaces {:?}", sim.obsoletes);
+        }
+        let total = (!sim.installs.is_empty()).then_some(sim.installs.len());
+        if main {
+            if let Some(n) = total {
+                self.main_transaction.set(Some(n as u64));
+                self.emit("summary", &plan::pkg_total_message(n as u64), None);
+            }
+        }
+
+        // 4. The real transaction: from here the system changes.
+        self.point_of_no_return()?;
+        if main {
+            let start = match self.main_set.get() {
+                Some((set, missing)) => plan::pkg_install_missing_message(missing, set, false),
+                None => plan::pkg_install_start_message(packages.len(), false),
+            };
+            self.out.pkg("install", &start);
+        }
+        let mut progress =
+            pk::Progress::new(PkOp::Install, total).with_password(service.may_ask_password());
+        let r = pk::run_tx(
+            service,
+            &PkCall::Install {
+                flags: only_trusted,
+                ids: res.install_ids,
+            },
+            main.then_some(&mut progress),
+            &mut |line| emit_line(line),
+        );
+        if r.reboot {
+            self.restart_needed.set(true);
+        }
+        if !r.ok() {
+            return Err(self.pk_failed(PkOp::Install, &r, packages));
+        }
+        if main {
+            self.pk_main_done(packages);
+        }
+        Ok(())
+    }
+
+    /// The main step's result lines, the same as after the native manager.
+    fn pk_main_done(&self, packages: &[String]) {
+        let done = RunOut {
+            outcome: RunOutcome::Ok,
+            returncode: Some(0),
+            stdout: String::new(),
+            stderr: String::new(),
+        };
+        let family = self.sys.family();
+        let _ = self.batch_main_result(Some(&done), true, packages, false, family);
+    }
+
+    /// Remove `packages` through the service: only installed ones, never a
+    /// vital one; the simulation shows what else would go as a dependent, and
+    /// the removal is refused before the password if that touches a vital
+    /// package or the current desktop (`keep`). → `(ok, message)` as
+    /// [`Self::pkg_remove`].
+    fn pk_remove(
+        &self,
+        service: &dyn PkTransport,
+        packages: &[String],
+        keep: &[String],
+    ) -> Step<(bool, String)> {
+        self.note(&format!("  {}", pk::remove_via_service_message()));
+        let r = pk::run_tx(
+            service,
+            &PkCall::Resolve {
+                filter: pk::bits(&[pk::filter::INSTALLED]),
+                names: packages.to_vec(),
+            },
+            None,
+            &mut |_| {},
+        );
+        if !r.ok() {
+            return Ok((false, pk::failure_message(PkOp::Remove, &r)));
+        }
+        let res = pk::resolve_pick(packages, &r.packages);
+        let installed: Vec<(String, String)> = res
+            .installed
+            .iter()
+            .cloned()
+            .zip(res.installed_ids.iter().cloned())
+            .filter(|(name, _)| !plan::is_vital_package(name))
+            .collect();
+        if installed.is_empty() {
+            return Ok((true, pk::nothing_to_remove_message()));
+        }
+        self.checkpoint()?;
+
+        // A package another installed program depends on stays (the
+        // `Required By` check of the pacman way). Without it apt removes the
+        // dependents too: on LMDE removing Sway's mate-polkit took Cinnamon
+        // itself away. A backend without `RequiredBy` gets `allow_deps` off
+        // instead: then the service refuses rather than removing dependents.
+        let mut checked = true;
+        let mut requirers: std::collections::HashMap<String, Vec<String>> =
+            std::collections::HashMap::new();
+        for (name, id) in &installed {
+            let r = pk::run_tx(
+                service,
+                &PkCall::RequiredBy {
+                    filter: pk::bits(&[pk::filter::INSTALLED]),
+                    ids: vec![id.clone()],
+                    recursive: false,
+                },
+                None,
+                &mut |_| {},
+            );
+            if !r.ok() {
+                crate::log_info!(
+                    "desktops",
+                    "PackageKit required-by: {}",
+                    pk::technical_line(&r)
+                );
+                checked = false;
+                break;
+            }
+            let names = r.packages.iter().map(|(_, id)| pk::id_name(id)).collect();
+            requirers.insert(name.clone(), names);
+        }
+        let (removable, skipped) = if checked {
+            pk::removable_by_requirers(&installed, &|n| {
+                requirers.get(n).cloned().unwrap_or_default()
+            })
+        } else {
+            (installed.clone(), Vec::new())
+        };
+        let bullets: Vec<String> = skipped
+            .iter()
+            .map(|(p, by)| {
+                let head: Vec<&str> = by.iter().take(3).map(String::as_str).collect();
+                format!(
+                    "  • {}",
+                    trf("%1 (required by: %2)", &[p, &head.join(", ")])
+                )
+            })
+            .collect();
+        if removable.is_empty() {
+            return Ok((
+                false,
+                trf(
+                    "All of this desktop's packages are needed by other installed programs:\n%1",
+                    &[&bullets.join("\n")],
+                ),
+            ));
+        }
+        let ids: Vec<String> = removable.iter().map(|(_, id)| id.clone()).collect();
+        if !bullets.is_empty() {
+            self.warn(&trf(
+                "Skipped (needed by other desktops):\n%1",
+                &[&bullets.join("\n")],
+            ));
+        }
+
+        // `autoremove` off, as with `apt-get remove` / `dnf remove` of the
+        // native way (dnf still drops the dependencies nobody needs any more).
+        let call = |flags: u64| PkCall::Remove {
+            flags,
+            ids: ids.clone(),
+            allow_deps: checked,
+            autoremove: false,
+        };
+        let r = pk::run_tx(
+            service,
+            &call(pk::bits(&[pk::tx_flag::SIMULATE])),
+            None,
+            &mut |_| {},
+        );
+        if !r.ok() {
+            return Ok((false, pk::failure_message(PkOp::Remove, &r)));
+        }
+        let sim = pk::plan_from_simulation(&r.packages);
+        let extra: Vec<String> = sim
+            .removes
+            .iter()
+            .filter(|p| !packages.contains(p))
+            .cloned()
+            .collect();
+        let blocked: Vec<String> = extra
+            .iter()
+            .filter(|p| plan::is_vital_package(p) || keep.contains(p))
+            .cloned()
+            .collect();
+        if !blocked.is_empty() {
+            return Ok((false, pk::remove_vital_message(&blocked)));
+        }
+        if !extra.is_empty() {
+            self.warn(&pk::remove_extra_message(&extra));
+        }
+
+        self.point_of_no_return()?;
+        let mut progress =
+            pk::Progress::new(PkOp::Remove, Some(sim.removes.len()).filter(|n| *n > 0))
+                .with_password(service.may_ask_password());
+        let r = pk::run_tx(service, &call(0), Some(&mut progress), &mut |(
+            stage,
+            message,
+            fraction,
+        )| {
+            self.emit(&stage, &message, fraction)
+        });
+        if r.reboot {
+            self.restart_needed.set(true);
+        }
+        if !r.ok() {
+            if r.not_authorized() {
+                return Ok((false, plan::password_retry_message()));
+            }
+            return Ok((false, pk::failure_message(PkOp::Remove, &r)));
+        }
+        Ok((true, tr("Removed")))
     }
 
     /// Whether a password window (polkit agent) is running for our session: we
@@ -2247,8 +2855,10 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
         let mut notified = false;
         loop {
             self.checkpoint()?;
-            let locked = !paths.is_empty() && paths.iter().any(|p| self.io.exists(p));
+            let family = self.sys.family();
+            let locked = !paths.is_empty() && paths.iter().any(|p| self.io.pkg_lock_busy(p));
             match plan::lock_wait_step(
+                family,
                 locked,
                 self.io.elapsed_secs() - start,
                 timeout_secs,
@@ -2322,6 +2932,69 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
         false
     }
 
+    /// The login screen after a desktop install: enabling the one of the set
+    /// (unless the DE helper did it in the same authorization session), then
+    /// the foolproof guard ([`Self::ensure_display_manager`]). `dm_before`:
+    /// there was one before the packages.
+    fn login_screen(
+        &self,
+        family: PkgFamily,
+        main_pkgs: &[String],
+        aur_pkgs: &[String],
+        used_de_helper: bool,
+        dm_before: bool,
+    ) {
+        if self.sys.display_manager_present() {
+            let manager = self.sys.active_login_manager();
+            let line = if used_de_helper && !dm_before {
+                dm_enabled(&manager)
+            } else {
+                dm_already(&manager)
+            };
+            self.emit("dm_enable", &line, Some(0.90));
+            return;
+        }
+        self.out.hold("dm_enable", &dm_step_message(), Some(0.90));
+        if self.in_snap() {
+            // Enabling a unit needs root, which a snap has no way to get; the
+            // service installs packages, it does not enable units. Said once,
+            // with the unit to enable, instead of two failed steps.
+            let mut all = main_pkgs.to_vec();
+            all.extend(aur_pkgs.iter().cloned());
+            let unit = plan::dm_enable_step(family, &all, false, false, false).map(|(u, _)| u);
+            self.warn(&snap_dm_message(unit.as_deref()));
+            self.out.drop_held();
+            return;
+        }
+        let mut enabled = false;
+        if !used_de_helper {
+            let mut all = main_pkgs.to_vec();
+            all.extend(aur_pkgs.iter().cloned());
+            if let Some((unit, cmd)) =
+                plan::dm_enable_step(family, &all, false, self.sys.pkg_helper_available(), false)
+            {
+                // The window's privilege session; without it, the old plan command.
+                let op = PrivOp::EnableDm {
+                    family,
+                    unit: unit.clone(),
+                };
+                let r = self
+                    .io
+                    .run_priv(&op, &[], None)
+                    .unwrap_or_else(|| self.io.run(&cmd.argv, cmd.timeout_secs, cmd.lang_c));
+                if r.rc() == Some(0) {
+                    self.emit("dm_enable", &dm_enabled(&unit), None);
+                    enabled = true;
+                } else {
+                    self.warn(&dm_enable_failed(&unit, &run_why(&r)));
+                }
+            }
+        }
+        // The foolproof guard: there must be an enabled login screen.
+        self.ensure_display_manager(family, enabled);
+        self.out.drop_held();
+    }
+
     /// Port of `ensure_display_manager`: the decision is [`plan::ensure_dm_plan`].
     /// Does not break the install: the login screen is a best effort on top of
     /// the already installed desktop, but every failure is said out loud.
@@ -2356,19 +3029,28 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
                 ..
             } => {
                 self.emit("dm_ensure", &message, Some(fraction));
-                // The window's privilege session; without it, the old plan commands.
-                let op = PrivOp::PkgInstall {
-                    family,
-                    packages: vec![package.clone()],
-                    source: PkgSource::DisplayManager,
-                };
-                let r = self.io.run_priv(&op, &[], None).unwrap_or_else(|| {
-                    self.io
-                        .run(&install.argv, install.timeout_secs, install.lang_c)
-                });
-                if r.rc() != Some(0) {
-                    self.warn(&ensure_dm_install_failed(&package, &run_why(&r)));
-                    return;
+                if let Some(service) = self.packagekit() {
+                    if let Err(Stop::Failed(why)) =
+                        self.pk_install(service, std::slice::from_ref(&package), false)
+                    {
+                        self.warn(&ensure_dm_install_failed(&package, &why));
+                        return;
+                    }
+                } else {
+                    // The window's privilege session; without it, the old plan commands.
+                    let op = PrivOp::PkgInstall {
+                        family,
+                        packages: vec![package.clone()],
+                        source: PkgSource::DisplayManager,
+                    };
+                    let r = self.io.run_priv(&op, &[], None).unwrap_or_else(|| {
+                        self.io
+                            .run(&install.argv, install.timeout_secs, install.lang_c)
+                    });
+                    if r.rc() != Some(0) {
+                        self.warn(&ensure_dm_install_failed(&package, &run_why(&r)));
+                        return;
+                    }
                 }
                 // The guard installs and enables SDDM specifically (`plan::ensure_dm_plan`).
                 let op = PrivOp::EnableDm {
@@ -2399,7 +3081,9 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
     /// Same for sway, Hyprland and niri: the locker is installed, but their
     /// stock configs lack the key and/or idle locking. The lock runs before
     /// the layout: it may create the user's sway config (`include` of the
-    /// system one), and the layout then goes into that file.
+    /// system one), and the layout then goes into that file. All five bare
+    /// compositors also get a polkit agent started at login
+    /// ([`Self::post_install_polkit_agent`]).
     fn run_post_install(
         &self,
         de_id: &str,
@@ -2414,6 +3098,7 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
             "sway" | "hyprland" | "niri" => self.post_install_tiling_lock(de_id),
             _ => (true, String::new()),
         };
+        self.post_install_polkit_agent(de_id);
         self.post_install_lock_look(de_id);
         // A layout failure is a warning, not a failure: the desktop is already installed.
         let keyboard = crate::keyboard_layout::ensure_after_install(self.io, de_id, &self.home());
@@ -2435,9 +3120,8 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
     fn post_install_river(&self) -> (bool, String) {
         let path = plan::river_init_path(&self.io.env("XDG_CONFIG_HOME"), &self.home());
         if self.io.exists(&path) {
-            let line = plan::river_init_kept(&path);
-            self.post(&line);
-            return (true, line);
+            self.post(&plan::river_init_kept(&path));
+            return self.post_install_river_lock(&path);
         }
         let dir = path.rsplit_once('/').map(|(d, _)| d).unwrap_or(".");
         let written = self.io.make_dirs(dir).and_then(|()| {
@@ -2454,6 +3138,78 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
                 let line = plan::river_init_failed(&path, &e);
                 (false, line)
             }
+        }
+    }
+
+    /// Screen lock in a River init that was already there
+    /// ([`plan::river_lock_edit`]): the starter init has it, someone else's
+    /// (or an older starter one) may not.
+    fn post_install_river_lock(&self, path: &str) -> (bool, String) {
+        let missing: Vec<&str> = ["swaylock", "swayidle"]
+            .into_iter()
+            .filter(|p| !self.io.which(p))
+            .collect();
+        if !missing.is_empty() {
+            let line = plan::lock_setup_no_program("River", &missing.join(", "));
+            self.post(&line);
+            return (true, line);
+        }
+        let current = self.io.read_text(path).unwrap_or_default();
+        let idle_elsewhere = plan::idle_service_paths(&self.config_home(), "swayidle")
+            .iter()
+            .any(|p| self.io.exists(p));
+        self.write_lock_setup(
+            "River",
+            "Super+Shift+Esc",
+            path,
+            plan::river_lock_edit(&current, idle_elsewhere),
+        )
+    }
+
+    /// The administrator password window (a polkit agent) on the bare
+    /// compositors ([`plan::needs_polkit_agent`]): its launch goes into the
+    /// same config the layout and the lock use, unless the person already
+    /// starts one there or through a user unit. Without it every pkexec
+    /// fails with "No authentication agent found". Never a failed install:
+    /// a warning at most.
+    fn post_install_polkit_agent(&self, de_id: &str) {
+        if !plan::needs_polkit_agent(de_id) {
+            return;
+        }
+        let Some(cfg) = crate::keyboard_layout::load_config(self.io, de_id, &self.home()) else {
+            return;
+        };
+        let desktop = cfg.desk.display_name();
+        let Some(agent) = plan::preferred_polkit_agent(&|p| self.io.is_file(p)) else {
+            self.warn(&plan::polkit_agent_missing(desktop));
+            return;
+        };
+        let Some(main) = cfg.text.as_deref() else {
+            self.post(&plan::polkit_agent_no_config(desktop, &cfg.path));
+            return;
+        };
+        let config_home = self.config_home();
+        let unit = plan::POLKIT_AGENT_UNITS.iter().any(|u| {
+            plan::idle_service_paths(&config_home, u)
+                .iter()
+                .any(|p| self.io.exists(p))
+        });
+        let edit = if unit {
+            None
+        } else {
+            plan::polkit_agent_edit(cfg.desk, main, &cfg.included, agent)
+        };
+        let Some(text) = edit else {
+            self.post(&plan::polkit_agent_kept(desktop, &cfg.path));
+            return;
+        };
+        match self
+            .io
+            .make_dirs(&cfg.dir())
+            .and_then(|()| self.io.write_file_mode(&cfg.path, &text, cfg.mode()))
+        {
+            Ok(()) => self.post(&plan::polkit_agent_written(desktop, &cfg.path)),
+            Err(e) => self.warn(&plan::polkit_agent_failed(desktop, &cfg.path, &e)),
         }
     }
 
@@ -3345,9 +4101,23 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
         // To the window, one line with the desktops by name; id, "created/updated",
         // the entry count and the path go to the Rexon log.
         let mut written: Vec<&str> = Vec::new();
+        let display = |de_id: &str| -> String {
+            system::DE_META
+                .iter()
+                .find(|m| m.id == de_id)
+                .map(|m| m.display_name.to_string())
+                .unwrap_or_else(|| de_id.to_string())
+        };
+        let mut common_names: Vec<String> = Vec::new();
         let mut writes = outcome.writes.iter().zip(outcome.valid_counts.iter());
         for (de_id, action) in &outcome.results {
             match action.as_str() {
+                "empty" => {
+                    let name = display(de_id);
+                    if !common_names.contains(&name) {
+                        common_names.push(name);
+                    }
+                }
                 "skipped" => {
                     crate::log_info!("desktops", "mimeapps {de_id}: no installed applications")
                 }
@@ -3394,14 +4164,20 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
                 }
             }
         }
-        if written.is_empty() {
-            Vec::new()
-        } else {
-            vec![format!(
+        let mut lines = Vec::new();
+        if !written.is_empty() {
+            lines.push(format!(
                 "  {}",
                 mimeapps_written_message(&written.join(", "))
-            )]
+            ));
+            if !common_names.is_empty() {
+                lines.push(format!(
+                    "  {}",
+                    mimeapps_common_message(&common_names.join(", "))
+                ));
+            }
         }
+        lines
     }
 }
 
@@ -4843,6 +5619,9 @@ pub struct LiveDeOpsIo {
     /// Own lock files instead of the system ones (`None`: the system ones by
     /// family, the pacman lock from the real `DBPath`).
     lock_paths: Option<Vec<String>>,
+    /// The PackageKit client, connected on first need (never on Arch outside
+    /// a Snap: the core does not ask there).
+    packagekit: std::sync::OnceLock<Option<pk::LivePackageKit>>,
 }
 
 impl LiveDeOpsIo {
@@ -4851,6 +5630,7 @@ impl LiveDeOpsIo {
             base: crate::system_exec::LiveSystemIo,
             start: std::time::Instant::now(),
             lock_paths: None,
+            packagekit: std::sync::OnceLock::new(),
         }
     }
 
@@ -4920,6 +5700,15 @@ impl SystemIo for LiveDeOpsIo {
     fn env(&self, name: &str) -> String {
         self.base.env(name)
     }
+    fn in_snap(&self) -> bool {
+        self.base.in_snap()
+    }
+    fn pkg_installed_by_service(&self, package: &str) -> Option<bool> {
+        self.base.pkg_installed_by_service(package)
+    }
+    fn host_os_release_by_service(&self) -> Option<String> {
+        self.base.host_os_release_by_service()
+    }
     fn which_path(&self, name: &str) -> Option<String> {
         self.base.which_path(name)
     }
@@ -4932,6 +5721,13 @@ impl SystemIo for LiveDeOpsIo {
 }
 
 impl DeOpsIo for LiveDeOpsIo {
+    fn packagekit(&self) -> Option<&dyn PkTransport> {
+        self.packagekit
+            .get_or_init(pk::LivePackageKit::connect)
+            .as_ref()
+            .map(|c| c as &dyn PkTransport)
+    }
+
     fn sync_session_env(&self) {
         let _ = crate::compositor_autostart::sync_session_env_live();
     }
@@ -4942,6 +5738,10 @@ impl DeOpsIo for LiveDeOpsIo {
             // The pacman lock comes from the real `DBPath`, not a hardcoded path.
             None => plan::lock_paths_live(family),
         }
+    }
+
+    fn pkg_lock_busy(&self, path: &str) -> bool {
+        plan::lock_busy_live(path)
     }
 
     fn run_to_file(&self, argv: &[String], timeout_secs: Option<u64>, log_path: &str) -> RunOut {
@@ -5054,16 +5854,9 @@ impl DeOpsIo for LiveDeOpsIo {
 
     fn panel_snapshots(&self, reason: &str) -> Vec<(String, Result<(), String>)> {
         let mut out = Vec::new();
-        for meta in system::DE_META {
-            let bins = system::de_installed_binaries(meta.id);
-            if bins.is_empty()
-                || !bins.iter().all(|b| system::binary_in_path(b))
-                || !backup::panel_supported_live(meta.id)
-            {
-                continue;
-            }
-            let outcome = backup::panel_save_live(meta.id, reason).map(|_| ());
-            out.push((meta.id.to_string(), outcome));
+        for de in panel_copy_desktops(&system::binary_in_path, &backup::panel_supported_live) {
+            let outcome = backup::panel_save_live(de, reason).map(|_| ());
+            out.push((de.to_string(), outcome));
         }
         if out.iter().any(|(_, o)| o.is_ok()) {
             let bridge = crate::rexon_bridge::RexonBridge::new_default();
@@ -5198,6 +5991,8 @@ pub(crate) mod tests {
         pub session: Option<RunOut>,
         /// Operations that went to the session helper.
         pub priv_ops: RefCell<Vec<PrivOp>>,
+        /// A scripted PackageKit service (`None`: no system bus).
+        pub pk: Option<crate::packagekit::tests::FakePk>,
     }
 
     impl FakeIo {
@@ -5226,7 +6021,23 @@ pub(crate) mod tests {
                 cancel_on_sleep: None,
                 session: None,
                 priv_ops: RefCell::new(Vec::new()),
+                pk: None,
             }
+        }
+
+        /// A Fedora machine (dnf, rpm) with the same "healthy" answers.
+        pub(crate) fn fedora(pk: Option<crate::packagekit::tests::FakePk>) -> Self {
+            let mut io = FakeIo::arch(Box::new(fedora_healthy));
+            io.files.borrow_mut().insert(
+                "/etc/os-release".to_string(),
+                "ID=fedora\nNAME=\"Fedora Linux\"\nVERSION_ID=43\n".to_string(),
+            );
+            io.bins = ["dnf", "rpm", "pkexec", "systemctl", "xdg-mime", "pgrep"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            io.pk = pk;
+            io
         }
 
         fn note(&self, s: String) {
@@ -5307,6 +6118,9 @@ pub(crate) mod tests {
     }
 
     impl DeOpsIo for FakeIo {
+        fn packagekit(&self) -> Option<&dyn PkTransport> {
+            self.pk.as_ref().map(|p| p as &dyn PkTransport)
+        }
         fn run_to_file(&self, argv: &[String], timeout: Option<u64>, log: &str) -> RunOut {
             let r = self.run(argv, timeout, false);
             // The builder output goes to its log, as with the live executor. Only for
@@ -5465,6 +6279,538 @@ pub(crate) mod tests {
         (outcome, rec)
     }
 
+    /// [`healthy`] on Fedora: nothing of the set is installed (`rpm -q`).
+    pub(crate) fn fedora_healthy(argv: &[String]) -> RunOut {
+        let a: Vec<&str> = argv.iter().map(String::as_str).collect();
+        match a.as_slice() {
+            ["rpm", "-q", p] => out(1, "", &format!("package {p} is not installed")),
+            _ => healthy(argv),
+        }
+    }
+
+    mod packagekit_way {
+        use super::*;
+        use crate::packagekit::tests::{
+            failed, finished_ok, is_real_install, is_real_remove, is_resolve, is_sim_install,
+            is_sim_remove, pkg, FakePk,
+        };
+        use crate::packagekit::{error, info, status, PkEvent};
+
+        fn fedora_set(de: &str) -> Vec<String> {
+            system::get_packages(de, PkgFamily::Fedora)
+        }
+
+        fn id(name: &str, repo: &str) -> String {
+            format!("{name};1.0-1.fc43;x86_64;{repo}")
+        }
+
+        /// A service that knows every package of `names`: resolves them as
+        /// available, simulates and installs them.
+        fn service_for(names: &[String]) -> FakePk {
+            let resolved: Vec<PkEvent> = names
+                .iter()
+                .map(|n| pkg(info::AVAILABLE, &id(n, "fedora")))
+                .chain([finished_ok()])
+                .collect();
+            let sim: Vec<PkEvent> = names
+                .iter()
+                .map(|n| pkg(info::INSTALLING, &id(n, "fedora")))
+                .chain([
+                    pkg(info::INSTALLING, &id("wlroots", "fedora")),
+                    finished_ok(),
+                ])
+                .collect();
+            let mut real = vec![
+                PkEvent::Status(status::WAITING_FOR_AUTH),
+                PkEvent::Percentage(10),
+            ];
+            real.extend(
+                names
+                    .iter()
+                    .map(|n| pkg(info::INSTALLING, &id(n, "fedora"))),
+            );
+            real.push(PkEvent::Percentage(100));
+            real.push(finished_ok());
+            FakePk::new(true)
+                .on(is_resolve, resolved)
+                .on(is_sim_install, sim)
+                .on(is_real_install, real)
+        }
+
+        fn ran_native_install(io: &FakeIo) -> bool {
+            io.runs().iter().any(|r| r.starts_with("pkexec"))
+        }
+
+        #[test]
+        fn arch_never_asks_the_service() {
+            let mut io = FakeIo::arch(Box::new(healthy));
+            io.pk = Some(FakePk::new(true));
+            let (outcome, _) = run_install(&io, "xfce", CancelToken::new());
+            assert!(outcome.ok, "{outcome:?}");
+            assert!(io.pk.as_ref().unwrap().calls().is_empty());
+            assert!(ran_native_install(&io), "{:#?}", io.runs());
+        }
+
+        #[test]
+        fn fedora_with_the_service_installs_through_it() {
+            let set = fedora_set("sway");
+            assert!(crate::packagekit::group_names(&set).is_empty());
+            let io = FakeIo::fedora(Some(service_for(&set)));
+            let (outcome, rec) = run_install(&io, "sway", CancelToken::new());
+            assert!(outcome.ok, "{outcome:?}");
+            assert!(!ran_native_install(&io), "{:#?}", io.runs());
+            let calls = io.pk.as_ref().unwrap().calls();
+            let kinds: Vec<&str> = calls.iter().map(|c| c.role()).collect();
+            assert_eq!(
+                kinds,
+                vec![
+                    "refresh-cache",
+                    "resolve",
+                    "install-packages (simulate)",
+                    "install-packages"
+                ]
+            );
+            // The progress went to the same window: the password wait, the
+            // package lines with the transaction's count, the bar, the result.
+            let all: Vec<String> = rec
+                .events
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|e| e.1.clone())
+                .collect();
+            assert!(
+                all.contains(&crate::packagekit::waiting_auth_message()),
+                "{all:#?}"
+            );
+            let pkgs = rec.messages(de_progress::STAGE_PKG_INSTALL);
+            let total = set.len() + 1;
+            assert!(
+                pkgs.iter().any(|m| m.contains(&format!("(1/{total})"))),
+                "{pkgs:#?}"
+            );
+            assert_eq!(rec.count("done_main"), 1);
+            assert!(rec
+                .events
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|e| e.0 == "install" && e.2 == Some(0.65)));
+        }
+
+        #[test]
+        fn fedora_without_the_service_stays_native() {
+            let io = FakeIo::fedora(Some(FakePk::new(false)));
+            let (outcome, _) = run_install(&io, "sway", CancelToken::new());
+            assert!(outcome.ok, "{outcome:?}");
+            assert!(ran_native_install(&io), "{:#?}", io.runs());
+            assert!(io.pk.as_ref().unwrap().calls().is_empty());
+        }
+
+        #[test]
+        fn fedora_without_a_bus_stays_native() {
+            let io = FakeIo::fedora(None);
+            let (outcome, _) = run_install(&io, "sway", CancelToken::new());
+            assert!(outcome.ok, "{outcome:?}");
+            assert!(ran_native_install(&io));
+        }
+
+        #[test]
+        fn comps_groups_go_the_native_way_outside_a_snap() {
+            let set = fedora_set("kde");
+            assert!(!crate::packagekit::group_names(&set).is_empty());
+            let io = FakeIo::fedora(Some(service_for(&set)));
+            let (outcome, _) = run_install(&io, "kde", CancelToken::new());
+            assert!(outcome.ok, "{outcome:?}");
+            assert!(ran_native_install(&io));
+            assert!(io.pk.as_ref().unwrap().calls().is_empty());
+        }
+
+        #[test]
+        fn comps_groups_in_a_snap_are_a_clear_refusal() {
+            let set = fedora_set("kde");
+            let mut io = FakeIo::fedora(Some(service_for(&set)));
+            io.env.insert("SNAP".into(), "/snap/rexon/1".into());
+            let (outcome, _) = run_install(&io, "kde", CancelToken::new());
+            assert!(!outcome.ok);
+            assert!(!ran_native_install(&io));
+            let groups = crate::packagekit::group_names(&set);
+            assert!(outcome
+                .message
+                .contains(&crate::packagekit::groups_unsupported_message(&groups)));
+        }
+
+        #[test]
+        fn snap_uses_the_service() {
+            let set = system::get_packages("sway", PkgFamily::Debian);
+            let mut io = FakeIo::fedora(Some(service_for(&set)));
+            // Inside a snap the host's os-release is read from the host's tree.
+            io.files.borrow_mut().insert(
+                "/var/lib/snapd/hostfs/etc/os-release".to_string(),
+                "ID=debian\nVERSION_ID=13\n".to_string(),
+            );
+            io.env.insert("SNAP".into(), "/snap/rexon/1".into());
+            let (outcome, _) = run_install(&io, "sway", CancelToken::new());
+            assert!(outcome.ok, "{outcome:?}");
+            assert!(!ran_native_install(&io));
+            assert!(io.pk.as_ref().unwrap().calls().iter().any(is_real_install));
+        }
+
+        /// A snap on a Debian host, with `snapctl is-connected` answering `plug_rc`.
+        fn snap_io(pk: Option<FakePk>, plug_rc: i32) -> FakeIo {
+            let mut io = FakeIo::fedora(pk);
+            io.responder = Box::new(move |argv: &[String]| {
+                if argv.first().map(String::as_str) == Some("snapctl") {
+                    return out(plug_rc, "", "");
+                }
+                fedora_healthy(argv)
+            });
+            io.files.borrow_mut().insert(
+                "/var/lib/snapd/hostfs/etc/os-release".to_string(),
+                "ID=debian\nVERSION_ID=13\n".to_string(),
+            );
+            io.env.insert("SNAP".into(), "/snap/rexon/1".into());
+            io
+        }
+
+        fn ran_privileged(io: &FakeIo) -> bool {
+            io.runs()
+                .iter()
+                .any(|r| r.starts_with("pkexec") || r.starts_with("sudo"))
+        }
+
+        #[test]
+        fn snap_without_the_plug_says_how_to_allow_it_before_anything() {
+            let io = snap_io(None, 1);
+            let (outcome, rec) = run_install(&io, "sway", CancelToken::new());
+            assert!(!outcome.ok);
+            assert!(
+                outcome
+                    .message
+                    .contains(&crate::packagekit::snap_not_connected_message()),
+                "{outcome:?}"
+            );
+            assert!(io
+                .runs()
+                .iter()
+                .any(|r| r == "snapctl is-connected packagekit-control"));
+            assert!(!ran_privileged(&io), "{:#?}", io.runs());
+            assert!(!ran_native_install(&io));
+            // Refused before the defaults snapshot and the panel copies.
+            assert!(
+                !rec.stages().iter().any(|s| s == "snapshot"),
+                "{:?}",
+                rec.stages()
+            );
+        }
+
+        #[test]
+        fn snap_with_the_plug_but_no_service_names_the_service() {
+            let io = snap_io(Some(FakePk::new(false)), 0);
+            let (outcome, _) = run_install(&io, "sway", CancelToken::new());
+            assert!(!outcome.ok);
+            assert!(
+                outcome
+                    .message
+                    .contains(&crate::packagekit::snap_no_service_message()),
+                "{outcome:?}"
+            );
+            assert!(!ran_privileged(&io), "{:#?}", io.runs());
+        }
+
+        #[test]
+        fn snap_removal_without_the_plug_is_refused_too() {
+            let io = snap_io(None, 1);
+            let rec = Arc::new(Recorder::default());
+            let sink: Arc<dyn DeOpSink> = rec.clone();
+            let outcome = DeOpsExec::new(&io, sink, CancelToken::new()).remove_de("sway", "kde");
+            assert!(!outcome.ok);
+            assert!(outcome
+                .message
+                .contains(&crate::packagekit::snap_not_connected_message()));
+            assert!(!ran_privileged(&io), "{:#?}", io.runs());
+        }
+
+        /// The whole install inside a snap never reaches for `pkexec`: packages
+        /// through the service, the login screen only explained.
+        #[test]
+        fn snap_install_runs_nothing_privileged() {
+            let set = system::get_packages("sway", PkgFamily::Debian);
+            let io = snap_io(Some(service_for(&set)), 0);
+            let (outcome, rec) = run_install(&io, "sway", CancelToken::new());
+            assert!(outcome.ok, "{outcome:?}");
+            assert!(!ran_privileged(&io), "{:#?}", io.runs());
+            let texts: Vec<String> = rec
+                .events
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|e| e.1.clone())
+                .collect();
+            assert!(!texts.iter().any(|t| t.contains("pkexec")), "{texts:#?}");
+        }
+
+        #[test]
+        fn snap_login_screen_text_names_the_unit() {
+            assert!(snap_dm_message(Some("sddm")).contains("sudo systemctl enable sddm"));
+            assert!(!snap_dm_message(None).contains("systemctl"));
+        }
+
+        #[test]
+        fn a_conflict_is_a_clear_copyable_error() {
+            let set = fedora_set("sway");
+            let mut fake = service_for(&set);
+            fake.script.retain(|(p, _)| {
+                !p(&PkCall::Install {
+                    flags: 0,
+                    ids: vec![],
+                })
+            });
+            let fake = fake.on(is_sim_install, vec![finished_ok()]).on(
+                is_real_install,
+                failed(error::FILE_CONFLICTS, "file /usr/bin/foot conflicts"),
+            );
+            let io = FakeIo::fedora(Some(fake));
+            let (outcome, rec) = run_install(&io, "sway", CancelToken::new());
+            assert!(!outcome.ok);
+            assert!(
+                outcome
+                    .message
+                    .contains("PackageKit install-packages: file-conflicts (35): file /usr/bin/foot conflicts"),
+                "{}",
+                outcome.message
+            );
+            assert_eq!(rec.count(de_progress::STAGE_ERROR), 1);
+        }
+
+        #[test]
+        fn a_simulated_removal_refuses_before_the_password() {
+            let set = fedora_set("sway");
+            let resolved: Vec<PkEvent> = set
+                .iter()
+                .map(|n| pkg(info::AVAILABLE, &id(n, "fedora")))
+                .chain([finished_ok()])
+                .collect();
+            let fake = FakePk::new(true).on(is_resolve, resolved).on(
+                is_sim_install,
+                vec![
+                    pkg(info::INSTALLING, &id("sway", "fedora")),
+                    pkg(info::REMOVING, &id("i3", "installed")),
+                    finished_ok(),
+                ],
+            );
+            let io = FakeIo::fedora(Some(fake));
+            let (outcome, rec) = run_install(&io, "sway", CancelToken::new());
+            assert!(!outcome.ok);
+            assert!(outcome
+                .message
+                .contains(&crate::packagekit::would_remove_message(
+                    &["i3".to_string()]
+                )));
+            assert!(!io.pk.as_ref().unwrap().calls().iter().any(is_real_install));
+            // Refused before the defaults snapshot was even restored: no
+            // package line, no result line of the main step.
+            assert_eq!(rec.count("done_main"), 0);
+        }
+
+        #[test]
+        fn a_refused_password_reads_like_the_native_way() {
+            let set = fedora_set("sway");
+            let mut fake = service_for(&set);
+            fake.script.retain(|(p, _)| {
+                !p(&PkCall::Install {
+                    flags: 0,
+                    ids: vec![],
+                })
+            });
+            let fake = fake.on(is_sim_install, vec![finished_ok()]).on(
+                is_real_install,
+                failed(error::NOT_AUTHORIZED, "auth failed"),
+            );
+            let io = FakeIo::fedora(Some(fake));
+            let (outcome, _) = run_install(&io, "sway", CancelToken::new());
+            assert!(!outcome.ok);
+            assert!(
+                !outcome.message.contains("PackageKit"),
+                "{}",
+                outcome.message
+            );
+            assert!(outcome.message.contains("password"), "{}", outcome.message);
+        }
+
+        #[test]
+        fn everything_installed_is_nothing_to_do() {
+            let set = fedora_set("sway");
+            let resolved: Vec<PkEvent> = set
+                .iter()
+                .map(|n| pkg(info::INSTALLED, &id(n, "installed")))
+                .chain([finished_ok()])
+                .collect();
+            let io = FakeIo::fedora(Some(FakePk::new(true).on(is_resolve, resolved)));
+            let (outcome, rec) = run_install(&io, "sway", CancelToken::new());
+            assert!(outcome.ok, "{outcome:?}");
+            assert!(!io.pk.as_ref().unwrap().calls().iter().any(is_real_install));
+            assert_eq!(rec.messages("done_main"), vec![main_already_installed()]);
+        }
+
+        fn remove_service(names: &[String], extra: &[&str]) -> FakePk {
+            let resolved: Vec<PkEvent> = names
+                .iter()
+                .map(|n| pkg(info::INSTALLED, &id(n, "installed")))
+                .chain([finished_ok()])
+                .collect();
+            let sim: Vec<PkEvent> = names
+                .iter()
+                .map(String::as_str)
+                .chain(extra.iter().copied())
+                .map(|n| pkg(info::REMOVING, &id(n, "installed")))
+                .chain([finished_ok()])
+                .collect();
+            FakePk::new(true)
+                .on(is_resolve, resolved)
+                .on(is_sim_remove, sim)
+                .on(
+                    is_real_remove,
+                    vec![PkEvent::Percentage(100), finished_ok()],
+                )
+        }
+
+        fn run_remove(io: &FakeIo, de: &str) -> (DeOpOutcome, Arc<Recorder>) {
+            let rec = Arc::new(Recorder::default());
+            let sink: Arc<dyn DeOpSink> = rec.clone();
+            let outcome = DeOpsExec::new(io, sink, CancelToken::new()).remove_de(de, "kde");
+            (outcome, rec)
+        }
+
+        #[test]
+        fn removal_goes_through_the_service() {
+            let set = fedora_set("sway");
+            let io = FakeIo::fedora(Some(remove_service(&set, &[])));
+            let (outcome, _) = run_remove(&io, "sway");
+            assert!(outcome.ok, "{outcome:?}");
+            let calls = io.pk.as_ref().unwrap().calls();
+            assert!(calls.iter().any(is_real_remove), "{calls:#?}");
+            assert!(!ran_native_install(&io), "{:#?}", io.runs());
+        }
+
+        #[test]
+        fn removal_that_takes_a_vital_package_is_refused() {
+            let set = fedora_set("sway");
+            let io = FakeIo::fedora(Some(remove_service(&set, &["systemd"])));
+            let (outcome, _) = run_remove(&io, "sway");
+            assert!(!outcome.ok);
+            assert!(outcome.message.contains("systemd"), "{}", outcome.message);
+            assert!(!io.pk.as_ref().unwrap().calls().iter().any(is_real_remove));
+        }
+
+        fn asks_required_by(name: &'static str) -> impl Fn(&PkCall) -> bool + Send + Sync {
+            move |c| {
+                matches!(c, PkCall::RequiredBy { ids, .. }
+                    if ids.iter().any(|i| crate::packagekit::id_name(i) == name))
+            }
+        }
+
+        fn real_remove_call(io: &FakeIo) -> PkCall {
+            let calls = io.pk.as_ref().unwrap().calls();
+            calls
+                .iter()
+                .find(|c| is_real_remove(c))
+                .cloned()
+                .unwrap_or_else(|| panic!("{calls:#?}"))
+        }
+
+        /// A package another program needs stays, as with pacman's
+        /// `Required By`: apt would take the dependent desktop along.
+        #[test]
+        fn removal_keeps_what_another_program_needs() {
+            let set = fedora_set("sway");
+            let pk = remove_service(&set, &[]).on(
+                asks_required_by("mate-polkit"),
+                vec![
+                    pkg(info::INSTALLED, &id("cinnamon", "installed")),
+                    finished_ok(),
+                ],
+            );
+            let io = FakeIo::fedora(Some(pk));
+            let (outcome, rec) = run_remove(&io, "sway");
+            assert!(outcome.ok, "{outcome:?}");
+            let warnings = rec.messages(de_progress::STAGE_WARNING);
+            assert!(
+                warnings
+                    .iter()
+                    .any(|w| w.contains("mate-polkit") && w.contains("cinnamon")),
+                "{warnings:?}"
+            );
+            let PkCall::Remove {
+                ids, allow_deps, ..
+            } = real_remove_call(&io)
+            else {
+                unreachable!()
+            };
+            assert!(allow_deps);
+            assert!(ids.iter().any(|i| i.starts_with("sway;")), "{ids:?}");
+            assert!(
+                !ids.iter().any(|i| i.starts_with("mate-polkit;")),
+                "{ids:?}"
+            );
+        }
+
+        #[test]
+        fn removal_where_everything_is_needed_elsewhere_is_refused() {
+            let set = fedora_set("sway");
+            let mut pk = remove_service(&set, &[]);
+            for name in &set {
+                let name: &'static str = Box::leak(name.clone().into_boxed_str());
+                pk = pk.on(
+                    asks_required_by(name),
+                    vec![
+                        pkg(info::INSTALLED, &id("other-desktop", "installed")),
+                        finished_ok(),
+                    ],
+                );
+            }
+            let io = FakeIo::fedora(Some(pk));
+            let (outcome, _) = run_remove(&io, "sway");
+            assert!(!outcome.ok);
+            assert!(
+                outcome.message.contains("other-desktop"),
+                "{}",
+                outcome.message
+            );
+            assert!(!io.pk.as_ref().unwrap().calls().iter().any(is_real_remove));
+        }
+
+        /// A backend without `RequiredBy`: dependents are not allowed to go,
+        /// the service refuses instead of removing them.
+        #[test]
+        fn removal_without_required_by_keeps_dependents() {
+            let set = fedora_set("sway");
+            let pk = remove_service(&set, &[]).on(
+                |c| matches!(c, PkCall::RequiredBy { .. }),
+                failed(error::NOT_SUPPORTED, "not supported"),
+            );
+            let io = FakeIo::fedora(Some(pk));
+            let (outcome, _) = run_remove(&io, "sway");
+            assert!(outcome.ok, "{outcome:?}");
+            let PkCall::Remove { allow_deps, .. } = real_remove_call(&io) else {
+                unreachable!()
+            };
+            assert!(!allow_deps);
+        }
+
+        #[test]
+        fn removal_extras_are_said_before_they_go() {
+            let set = fedora_set("sway");
+            let io = FakeIo::fedora(Some(remove_service(&set, &["sway-contrib"])));
+            let (outcome, rec) = run_remove(&io, "sway");
+            assert!(outcome.ok, "{outcome:?}");
+            assert!(rec
+                .messages(de_progress::STAGE_WARNING)
+                .iter()
+                .any(|w| w.contains("sway-contrib")));
+        }
+    }
+
     /// Panel copies of all installed desktops are taken before the package
     /// manager, from any session (not only Plasma), and a failed copy is a
     /// warning that does not stop the installation.
@@ -5496,6 +6842,71 @@ pub(crate) mod tests {
             "{warnings:#?}"
         );
         assert_eq!(rec.messages("panel_backup"), vec![panel_backup_message()]);
+    }
+
+    /// A desktop that is not installed gets no panel copy, so a person without
+    /// Deepin never reads "the panel copy of Deepin wasn't saved"; an installed
+    /// one does (06.12.2026: the warning on the stand came from the Deepin of
+    /// the machine itself, reached without a system bus).
+    #[test]
+    fn panel_copies_only_of_installed_desktops() {
+        let mate = system::de_installed_binaries("mate");
+        let dde = system::de_installed_binaries("deepin");
+        assert!(!dde.is_empty());
+        let only_mate = |b: &str| mate.contains(&b);
+        let with_deepin = |b: &str| mate.contains(&b) || dde.contains(&b);
+        let any = |_: &str| true;
+        let got = panel_copy_desktops(&only_mate, &any);
+        assert!(got.contains(&"mate"), "{got:?}");
+        assert!(!got.contains(&"deepin"), "{got:?}");
+        let got = panel_copy_desktops(&with_deepin, &any);
+        assert!(got.contains(&"deepin"), "{got:?}");
+        assert!(panel_copy_desktops(&with_deepin, &|_: &str| false).is_empty());
+    }
+
+    /// A step with nothing to do says one line or nothing, never a header over
+    /// "already set up — skipping" (06.12.2026): the login screen is there,
+    /// nothing to restore, no post-install actions for Xfce.
+    #[test]
+    fn steps_with_nothing_to_do_have_no_bare_header() {
+        crate::i18n::set_language(Some(crate::i18n::SOURCE_LANGUAGE));
+        let io = FakeIo::arch(Box::new(healthy));
+        let (outcome, rec) = run_install(&io, "xfce", CancelToken::new());
+        assert!(outcome.ok, "{outcome:?}");
+        let dm: Vec<String> = rec
+            .messages("dm_enable")
+            .into_iter()
+            .chain(rec.messages("dm_ensure"))
+            .collect();
+        assert_eq!(dm, vec![dm_already("sddm")], "{dm:#?}");
+        assert!(
+            rec.messages("post_install").is_empty(),
+            "{:#?}",
+            rec.stages()
+        );
+        assert_eq!(rec.messages("restore"), vec![defaults_kept_message()]);
+    }
+
+    /// No login screen: the header stays over what is done about it.
+    #[test]
+    fn login_screen_header_over_the_install() {
+        crate::i18n::set_language(Some(crate::i18n::SOURCE_LANGUAGE));
+        let io = FakeIo::arch(Box::new(|argv: &[String]| {
+            let a: Vec<&str> = argv.iter().map(String::as_str).collect();
+            match a.as_slice() {
+                ["systemctl", "is-enabled", ..] => out(1, "disabled\n", ""),
+                _ => healthy(argv),
+            }
+        }));
+        let (outcome, rec) = run_install(&io, "niri", CancelToken::new());
+        assert!(outcome.ok, "{outcome:?}");
+        assert_eq!(rec.messages("dm_enable"), vec![dm_step_message()]);
+        let ensure = rec.messages("dm_ensure");
+        assert!(
+            ensure.iter().any(|m| m.contains("SDDM installed")),
+            "{ensure:#?}"
+        );
+        assert!(!ensure.iter().any(|m| m.contains("already")), "{ensure:#?}");
     }
 
     /// Success: the lock is checked BEFORE the password, one main step, temporary
@@ -5536,6 +6947,97 @@ pub(crate) mod tests {
                 < run
         );
         assert!(io.index_of("bridge: DeInstalled(\"xfce\")").is_some());
+    }
+
+    /// «Check / Repair» counts the set as the person does: a group is its
+    /// packages, the start says how many of them are missing, the result adds
+    /// up ("checked 9, missing 2, installed 3 (1 of them dependencies)"). On
+    /// 06.12.2026 Xfce said "Checking: 4 packages" (the names, a group counted
+    /// once), "Installing 4 packages…" and "requested: 4, installed: 21".
+    #[test]
+    fn check_repair_counts_the_set_with_its_groups() {
+        crate::i18n::set_language(Some(crate::i18n::SOURCE_LANGUAGE));
+        const INSTALLED: &[&str] = &[
+            "exo",
+            "thunar",
+            "xfwm4",
+            "xfce4-session",
+            "mousepad",
+            "lightdm",
+            "lightdm-gtk-greeter",
+        ];
+        const LOG: &str = "warning: mousepad-0.6.3-1 is up to date -- skipping
+resolving dependencies...
+
+Package (3)               New Version  Net Change  Download Size
+
+extra/xfce4-eyes-plugin   4.6.2-1        0.11 MiB       0.05 MiB
+extra/xfce4-mpc-plugin    0.5.5-1        0.25 MiB       0.11 MiB
+extra/libmpd              11.8.17-6      0.67 MiB       0.29 MiB
+
+:: Processing package changes...
+installing xfce4-eyes-plugin...
+";
+        let io = FakeIo::arch(Box::new(|argv: &[String]| {
+            let a: Vec<&str> = argv.iter().map(String::as_str).collect();
+            match a.as_slice() {
+                ["pacman", "-Sg", ..] => out(
+                    0,
+                    "xfce4 exo\nxfce4 thunar\nxfce4 xfwm4\nxfce4 xfce4-session\n\
+                     xfce4-goodies mousepad\nxfce4-goodies xfce4-eyes-plugin\n\
+                     xfce4-goodies xfce4-mpc-plugin\n",
+                    "",
+                ),
+                // A real trial lists the dependencies too.
+                ["pacman", "-Sp", ..] => {
+                    out(0, "xfce4-eyes-plugin\nxfce4-mpc-plugin\nlibmpd\n", "")
+                }
+                ["pacman", "-Qq"] => out(0, &INSTALLED.join("\n"), ""),
+                ["pacman", "-Q", p] if INSTALLED.contains(p) => out(0, &format!("{p} 1.0-1\n"), ""),
+                ["pkexec", ..] => out(0, LOG, ""),
+                _ => healthy(argv),
+            }
+        }));
+        let (outcome, rec) = run_install(&io, "xfce", CancelToken::new());
+        assert!(outcome.ok, "{outcome:?}");
+        let install = rec.messages("install");
+        let aur = system::get_aur_packages("xfce", PkgFamily::Arch).len();
+        assert_eq!(install.first(), Some(&check_intro(9, aur)), "{install:#?}");
+        assert!(
+            install.contains(&plan::pkg_install_missing_message(2, 9, false)),
+            "{install:#?}"
+        );
+        assert_eq!(
+            plan::pkg_install_missing_message(2, 9, false),
+            "📦 2 of 9 packages are missing — installing them"
+        );
+        assert_eq!(
+            rec.messages("done_main"),
+            vec!["✅ Checked 9, missing 2, installed 3 (1 of them dependencies)".to_string()],
+            "{:#?}",
+            rec.events
+        );
+    }
+
+    #[test]
+    fn main_result_adds_up() {
+        crate::i18n::set_language(Some(crate::i18n::SOURCE_LANGUAGE));
+        assert_eq!(
+            main_installed_summary(29, 2, 2),
+            "✅ Checked 29, missing 2, installed 2"
+        );
+        assert_eq!(
+            main_installed_summary(52, 8, 21),
+            "✅ Checked 52, missing 8, installed 21 (13 of them dependencies)"
+        );
+        assert_eq!(
+            main_installed_summary(29, 29, 31),
+            "✅ Main packages installed: 29 of the set, 31 with dependencies"
+        );
+        assert_eq!(
+            main_installed_summary(29, 29, 29),
+            "✅ Main packages installed: 29"
+        );
     }
 
     /// What is marked as AUR in the database but is in the machine's
@@ -5714,7 +7216,7 @@ pub(crate) mod tests {
         }));
         let (outcome, _) = run_install(&io, "xfce", CancelToken::new());
         assert!(
-            outcome.message.contains("polkit-gnome"),
+            outcome.message.contains("mate-polkit"),
             "{}",
             outcome.message
         );
@@ -5733,7 +7235,7 @@ pub(crate) mod tests {
         assert!(!outcome.ok);
         assert_eq!(
             outcome.message,
-            plan::pkg_lock_timeout_message(plan::PKG_LOCK_TIMEOUT_SECS)
+            plan::pkg_lock_timeout_message(PkgFamily::Arch, plan::PKG_LOCK_TIMEOUT_SECS)
         );
         assert!(!io.runs().iter().any(|r| r.starts_with("pkexec")));
         assert_eq!(
@@ -6595,6 +8097,190 @@ pub(crate) mod tests {
         assert_eq!(io.files.borrow().get(init).map(String::as_str), Some(mine));
     }
 
+    /// River with an init that was already there (river-classic's example
+    /// ends with `exec rivertile`): the lock and the password window go in
+    /// before that line; a second run adds nothing.
+    #[test]
+    fn river_existing_init_gets_lock_and_polkit_agent() {
+        crate::i18n::set_language(Some(crate::i18n::SOURCE_LANGUAGE));
+        let agent = "/usr/lib/mate-polkit/polkit-mate-authentication-agent-1";
+        let init = "/home/t/.config/river/init";
+        let example = "#!/bin/sh\nriverctl keyboard-layout de\nriverctl map normal Super Return spawn foot\nexec rivertile\n";
+        let mut io = FakeIo::arch(Box::new(healthy));
+        io.bins.extend(["swaylock", "swayidle"].map(String::from));
+        io.files.borrow_mut().insert(agent.into(), String::new());
+        io.files.borrow_mut().insert(init.into(), example.into());
+        let (outcome, rec) = run_install(&io, "river", CancelToken::new());
+        assert!(outcome.ok, "{outcome:?}");
+        let out = io.files.borrow().get(init).cloned().unwrap_or_default();
+        assert!(out.ends_with("exec rivertile\n"), "{out}");
+        assert!(
+            out.contains("riverctl map normal Super+Shift Escape spawn 'swaylock -f'\n")
+                && out.contains(&format!("riverctl spawn \"{}\"\n", plan::SWAYIDLE_LOCK))
+                && out.contains(&format!("riverctl spawn {agent}\n")),
+            "{out}"
+        );
+        let post = rec.messages("post");
+        assert!(
+            post.iter().any(|m| m.contains("screen lock set up")),
+            "{post:#?}"
+        );
+        assert!(
+            post.iter()
+                .any(|m| m.contains("password window now starts")),
+            "{post:#?}"
+        );
+
+        let (outcome, _) = run_install(&io, "river", CancelToken::new());
+        assert!(outcome.ok, "{outcome:?}");
+        assert_eq!(io.files.borrow().get(init), Some(&out));
+    }
+
+    /// The file associations line names only desktops with their own apps,
+    /// and the next line says plainly which installed ones have none (the
+    /// tiling ones): otherwise "saved for: KDE Plasma" read as "Sway forgotten".
+    #[test]
+    fn mime_lines_name_desktops_without_own_apps() {
+        crate::i18n::set_language(Some(crate::i18n::SOURCE_LANGUAGE));
+        let kde_pkg = system::get_check_binary("kde").unwrap_or("kde").to_string();
+        let io = FakeIo::arch(Box::new(move |argv: &[String]| {
+            let a: Vec<&str> = argv.iter().map(String::as_str).collect();
+            match a.as_slice() {
+                ["pacman", "-Q", p, ..] if *p == kde_pkg => out(0, &format!("{p} 1-1\n"), ""),
+                _ => healthy(argv),
+            }
+        }));
+        io.files.borrow_mut().insert(
+            "/usr/share/applications/org.kde.dolphin.desktop".into(),
+            String::new(),
+        );
+        let (outcome, rec) = run_install(&io, "sway", CancelToken::new());
+        assert!(outcome.ok, "{outcome:?}");
+        let notes = rec.messages(de_progress::STAGE_NOTE);
+        let name = |id: &str| {
+            system::DE_META
+                .iter()
+                .find(|m| m.id == id)
+                .map(|m| m.display_name)
+                .unwrap()
+        };
+        assert!(
+            notes
+                .iter()
+                .any(|m| m.contains(&mimeapps_written_message(name("kde")))),
+            "{notes:#?}"
+        );
+        assert!(
+            notes
+                .iter()
+                .any(|m| m.contains(&mimeapps_common_message(name("sway")))),
+            "{notes:#?}"
+        );
+    }
+
+    /// The five bare compositors start a polkit agent at login (without it
+    /// every pkexec fails); an agent the person already starts, or a shell
+    /// with its own, is left alone; no agent program — a warning.
+    #[test]
+    fn bare_compositors_start_a_polkit_agent() {
+        crate::i18n::set_language(Some(crate::i18n::SOURCE_LANGUAGE));
+        let agent = "/usr/lib/mate-polkit/polkit-mate-authentication-agent-1";
+        let machine = || {
+            let io = FakeIo::arch(Box::new(healthy));
+            {
+                let mut f = io.files.borrow_mut();
+                f.insert(agent.into(), String::new());
+                f.insert("/etc/sway/config".into(), "set $mod Mod4\n".into());
+                f.insert(
+                    "/usr/share/hypr/hyprland.lua".into(),
+                    "local mainMod = \"SUPER\"\n".into(),
+                );
+                f.insert(
+                    "/usr/share/doc/niri/default-config.kdl".into(),
+                    "spawn-at-startup \"waybar\"\n".into(),
+                );
+            }
+            io
+        };
+        for (de, path, line) in [
+            (
+                "sway",
+                "/home/t/.config/sway/config",
+                format!("exec {agent}\n"),
+            ),
+            (
+                "hyprland",
+                "/home/t/.config/hypr/hyprland.lua",
+                format!("    hl.exec_cmd(\"{agent}\")\n"),
+            ),
+            (
+                "niri",
+                "/home/t/.config/niri/config.kdl",
+                format!("spawn-at-startup \"{agent}\"\n"),
+            ),
+            (
+                "wayfire",
+                "/home/t/.config/wayfire.ini",
+                format!("polkit_agent = {agent}\n"),
+            ),
+        ] {
+            let io = machine();
+            let (outcome, _) = run_install(&io, de, CancelToken::new());
+            assert!(outcome.ok, "{de}: {outcome:?}");
+            let text = io.files.borrow().get(path).cloned().unwrap_or_default();
+            assert!(text.contains(&line), "{de}: {text}");
+            assert_eq!(text.matches(agent).count(), 1, "{de}: {text}");
+        }
+
+        // The person's own agent in the sway config: the file stays as it was.
+        let mine = "include /etc/sway/config\nexec /usr/bin/lxqt-policykit-agent\ninput * xkb_layout de\nbindsym Mod4+l exec swaylock\nexec swayidle\n";
+        let io = machine();
+        io.files
+            .borrow_mut()
+            .insert("/home/t/.config/sway/config".into(), mine.into());
+        let (outcome, rec) = run_install(&io, "sway", CancelToken::new());
+        assert!(outcome.ok, "{outcome:?}");
+        assert_eq!(
+            io.files
+                .borrow()
+                .get("/home/t/.config/sway/config")
+                .map(String::as_str),
+            Some(mine)
+        );
+        assert!(
+            rec.messages("post")
+                .iter()
+                .any(|m| m.contains("password window already starts")),
+            "{:#?}",
+            rec.messages("post")
+        );
+
+        // No agent program on the machine: a warning, the install still succeeds.
+        let io = FakeIo::arch(Box::new(healthy));
+        io.files
+            .borrow_mut()
+            .insert("/etc/sway/config".into(), "set $mod Mod4\n".into());
+        let (outcome, rec) = run_install(&io, "sway", CancelToken::new());
+        assert!(outcome.ok, "{outcome:?}");
+        assert!(
+            rec.messages(de_progress::STAGE_WARNING)
+                .iter()
+                .any(|m| m.contains("mate-polkit")),
+            "{:#?}",
+            rec.messages(de_progress::STAGE_WARNING)
+        );
+
+        // A full desktop starts its own agent: Rexon writes nothing.
+        let io = machine();
+        let (outcome, _) = run_install(&io, "mate", CancelToken::new());
+        assert!(outcome.ok, "{outcome:?}");
+        assert!(!io
+            .files
+            .borrow()
+            .values()
+            .any(|t| t.contains("polkit-mate-authentication-agent-1")));
+    }
+
     /// LXQt: «Lock» gets a locker in both sessions (commands in `session.conf`);
     /// the person's own command is not touched.
     #[test]
@@ -7089,6 +8775,120 @@ pub(crate) mod tests {
         );
         assert!(!runs.iter().any(|r| r.starts_with("loginctl")));
         assert_eq!(rec.messages("done"), vec![logout_message()]);
+    }
+
+    fn steamos(io: FakeIo) -> FakeIo {
+        io.files.borrow_mut().insert(
+            "/etc/os-release".to_string(),
+            "ID=steamos\nID_LIKE=arch\nVERSION_ID=3.8.14\nVARIANT_ID=steamdeck\n".to_string(),
+        );
+        io
+    }
+
+    /// SteamOS: the Desktop Mode session is set through steamosctl BEFORE the
+    /// logout — otherwise the same desktop comes back (SteamOS 3.8.14 in a VM,
+    /// 11.12.2026: XFCE → "Switch" to KDE Plasma → XFCE again).
+    #[test]
+    fn steamos_switch_sets_the_desktop_mode_session_then_logs_out() {
+        for (target, current, session, kind) in [
+            ("kde", "xfce", "plasma.desktop", "XFCE"),
+            ("xfce", "kde", "rexon-xfce.desktop", "KDE"),
+        ] {
+            let mut io = steamos(FakeIo::arch(Box::new(healthy)));
+            io.env.insert("XDG_CURRENT_DESKTOP".into(), kind.into());
+            io.env.insert("XDG_SESSION_ID".into(), "3".into());
+            let (outcome, _) = run_switch(&io, target, current);
+            assert!(outcome.ok, "{outcome:?}");
+            let set = io
+                .index_of(&format!(
+                    "run: steamosctl set-default-desktop-session {session}"
+                ))
+                .unwrap_or_else(|| panic!("{:#?}", io.calls.borrow()));
+            let mode = io
+                .index_of("run: steamosctl switch-to-desktop-mode")
+                .unwrap_or_else(|| panic!("{:#?}", io.calls.borrow()));
+            assert!(set < mode, "{:#?}", io.calls.borrow());
+            let first_logout = io
+                .calls
+                .borrow()
+                .iter()
+                .position(|c| {
+                    [
+                        "run: dbus-send",
+                        "run: xfce4-session-logout",
+                        "run: loginctl",
+                    ]
+                    .iter()
+                    .any(|p| c.starts_with(p))
+                })
+                .unwrap();
+            assert!(mode < first_logout, "{:#?}", io.calls.borrow());
+        }
+    }
+
+    /// steamosctl refuses: no logout (the person would get the same desktop
+    /// back), and the reason is shown.
+    #[test]
+    fn steamos_switch_without_steamosctl_does_not_log_out() {
+        let mut io = steamos(FakeIo::arch(Box::new(|argv: &[String]| {
+            if argv.first().map(String::as_str) == Some("steamosctl") {
+                out(1, "", "Invalid desktop session")
+            } else {
+                healthy(argv)
+            }
+        })));
+        io.env.insert("XDG_CURRENT_DESKTOP".into(), "XFCE".into());
+        let (outcome, rec) = run_switch(&io, "kde", "xfce");
+        assert!(!outcome.ok);
+        assert_eq!(
+            outcome.message,
+            steamos_session_failed("KDE Plasma", "Invalid desktop session")
+        );
+        assert_eq!(rec.count(de_progress::STAGE_ERROR), 1);
+        let runs = io.runs();
+        assert!(
+            !runs.iter().any(|r| r.starts_with("dbus-send")
+                || r.starts_with("xfce4-session-logout")
+                || r.starts_with("loginctl")),
+            "{runs:#?}"
+        );
+    }
+
+    /// The session is set but switch-to-desktop-mode does not answer: no
+    /// logout either (it would land in Game Mode, not in the chosen desktop).
+    #[test]
+    fn steamos_switch_without_desktop_mode_does_not_log_out() {
+        let mut io = steamos(FakeIo::arch(Box::new(|argv: &[String]| {
+            if argv.get(1).map(String::as_str) == Some("switch-to-desktop-mode") {
+                out(1, "", "TransactionIsDestructive")
+            } else {
+                healthy(argv)
+            }
+        })));
+        io.env.insert("XDG_CURRENT_DESKTOP".into(), "XFCE".into());
+        let (outcome, _) = run_switch(&io, "kde", "xfce");
+        assert!(!outcome.ok);
+        assert_eq!(
+            outcome.message,
+            steamos_session_failed("KDE Plasma", "TransactionIsDestructive")
+        );
+        assert!(io
+            .runs()
+            .iter()
+            .any(|r| r == "steamosctl set-default-desktop-session plasma.desktop"));
+        assert!(!io.runs().iter().any(|r| r.starts_with("dbus-send")
+            || r.starts_with("xfce4-session-logout")
+            || r.starts_with("loginctl")));
+    }
+
+    /// Not SteamOS: no steamosctl at all.
+    #[test]
+    fn switch_elsewhere_never_calls_steamosctl() {
+        let mut io = FakeIo::arch(Box::new(healthy));
+        io.env.insert("XDG_CURRENT_DESKTOP".into(), "KDE".into());
+        let (outcome, _) = run_switch(&io, "xfce", "kde");
+        assert!(outcome.ok, "{outcome:?}");
+        assert!(!io.runs().iter().any(|r| r.starts_with("steamosctl")));
     }
 
     /// No logout command worked: the person sees why.
@@ -7713,7 +9513,7 @@ pub(crate) mod tests {
         assert!(!done.outcome.ok);
         assert_eq!(
             done.outcome.message,
-            plan::pkg_lock_timeout_message(plan::PKG_LOCK_TIMEOUT_SECS)
+            plan::pkg_lock_timeout_message(PkgFamily::Arch, plan::PKG_LOCK_TIMEOUT_SECS)
         );
         assert!(pkexec_runs(&io).is_empty());
     }
@@ -8691,7 +10491,7 @@ pub(crate) mod tests {
         assert!(!done.ok && !done.cancelled);
         assert_eq!(
             done.message,
-            plan::pkg_lock_timeout_message(plan::PKG_LOCK_TIMEOUT_SECS)
+            plan::pkg_lock_timeout_message(PkgFamily::Arch, plan::PKG_LOCK_TIMEOUT_SECS)
         );
         assert!(builder_runs(&io).is_empty());
     }

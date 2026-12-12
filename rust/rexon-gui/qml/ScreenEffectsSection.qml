@@ -528,9 +528,10 @@ Rectangle {
                         height: tileColumn.implicitHeight + 12
                         radius: 6
                         color: tileMouse.containsMouse ? section.pal.bg_card_hover : section.pal.bg_card
-                        border.width: tile.chosen || tile.activeFocus ? 2 : 1
-                        border.color: tile.chosen || tile.activeFocus ? section.pal.accent : section.pal.border
+                        border.width: tile.chosen || tile.keyFocus.shown ? 2 : 1
+                        border.color: tile.chosen || tile.keyFocus.shown ? section.pal.accent : section.pal.border
                         activeFocusOnTab: true
+                        readonly property RexonKeyFocus keyFocus: RexonKeyFocus { target: tile }
 
                         Keys.onReturnPressed: section.selected = tile.modelData.id
                         Keys.onSpacePressed: section.selected = tile.modelData.id
@@ -542,7 +543,7 @@ Rectangle {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 section.selected = tile.modelData.id;
-                                tile.forceActiveFocus();
+                                tile.keyFocus.fromPointer();
                             }
                         }
 
@@ -611,6 +612,8 @@ Rectangle {
 
                 RexonSlider {
                     id: strengthSlider
+                    // The label is the text before the slider, not its own.
+                    Accessible.name: qsTranslate("rexon", "Strength:")
                     objectName: "screenEffectsStrength"
                     Layout.fillWidth: true
                     pal: section.pal
@@ -648,6 +651,8 @@ Rectangle {
 
                 RexonSlider {
                     id: speedSlider
+                    // The label is the text before the slider, not its own.
+                    Accessible.name: qsTranslate("rexon", "Motion speed:")
                     objectName: "screenEffectsSpeed"
                     Layout.fillWidth: true
                     pal: section.pal

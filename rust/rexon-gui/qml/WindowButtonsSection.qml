@@ -216,6 +216,7 @@ Rectangle {
             width: 120
             height: 40 + 4 + cellLabel.implicitHeight
             activeFocusOnTab: true
+            readonly property RexonKeyFocus keyFocus: RexonKeyFocus { target: cell }
 
             Rectangle {
                 id: cellTile
@@ -225,8 +226,8 @@ Rectangle {
                 radius: 6
                 opacity: cell.modelData.available === true ? 1 : 0.35
                 color: cell.modelData.id === "spacer" ? "transparent" : section.pal.bg_card
-                border.color: cell.selected || cell.activeFocus ? section.pal.accent : section.pal.border
-                border.width: cell.selected || cell.activeFocus ? 2 : 1
+                border.color: cell.selected || cell.keyFocus.shown ? section.pal.accent : section.pal.border
+                border.width: cell.selected || cell.keyFocus.shown ? 2 : 1
 
                 RexonText {
                     anchors.centerIn: parent
@@ -270,7 +271,10 @@ Rectangle {
             Keys.onSpacePressed: cell.pick()
 
             TapHandler {
-                onTapped: cell.pick()
+                onTapped: {
+                    cell.keyFocus.fromPointer();
+                    cell.pick();
+                }
             }
             DragHandler {
                 id: cellDrag
@@ -399,14 +403,15 @@ Rectangle {
                     width: slot.bid === "spacer" ? 24 : 40
                     height: 40
                     activeFocusOnTab: true
+                    readonly property RexonKeyFocus keyFocus: RexonKeyFocus { target: slot }
                     opacity: section.dragFrom === slot.side && section.dragIndex === slot.index ? 0.25 : 1
 
                     Rectangle {
                         anchors.fill: parent
                         radius: 6
                         color: slot.bid === "spacer" ? "transparent" : section.pal.bg_card
-                        border.color: slot.selected || slot.activeFocus ? section.pal.accent : section.pal.border
-                        border.width: slot.selected || slot.activeFocus ? 2 : 1
+                        border.color: slot.selected || slot.keyFocus.shown ? section.pal.accent : section.pal.border
+                        border.width: slot.selected || slot.keyFocus.shown ? 2 : 1
 
                         Text {
                             anchors.centerIn: parent
@@ -428,7 +433,10 @@ Rectangle {
                     Keys.onDeletePressed: { slot.pick(); section.nudge("shelf"); }
 
                     TapHandler {
-                        onTapped: slot.pick()
+                        onTapped: {
+                            slot.keyFocus.fromPointer();
+                            slot.pick();
+                        }
                     }
                     DragHandler {
                         id: slotDrag

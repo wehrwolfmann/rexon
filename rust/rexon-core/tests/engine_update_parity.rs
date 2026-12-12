@@ -1284,3 +1284,63 @@ fn system_package_targets_are_not_downloaded() {
     assert_eq!(eu::system_update_refusal("waywallen", false, true), None);
     assert_eq!(eu::system_update_refusal("неизвестно", true, true), None);
 }
+
+/// The leftover home copy texts: English without a Russian letter, Russian as
+/// written in `po/ru.po` (the original), no ids or paths for the person.
+#[test]
+fn leftover_copy_texts() {
+    let copy = |key: &str| eu::LeftoverCopy {
+        key: key.into(),
+        copy_version: "0.3.4".into(),
+        package_version: "0.4.2".into(),
+        bytes: 349_000_000,
+        action: eu::LeftoverAction::Offer,
+    };
+    {
+        let _lang = i18n_pin::en();
+        let all = [
+            eu::leftover_notice_text(&[copy("owe"), copy("waywallen")]),
+            eu::leftover_button_label(1),
+            eu::leftover_button_label(2),
+            eu::leftover_removed_title(),
+            eu::leftover_removed_body(&copy("owe")),
+            eu::leftover_remove_fail_text(&copy("waywallen"), "x"),
+        ];
+        for m in &all {
+            assert!(!m.is_empty());
+            assert!(!has_cyrillic(m), "русский в английском: {m}");
+            assert!(
+                !m.contains(eu::OWE_PLUGIN_ID) && !m.contains(".local"),
+                "{m}"
+            );
+        }
+        assert_eq!(all[1], "Remove the old copy");
+        assert_eq!(all[2], "Remove the old copies");
+    }
+    let _lang = i18n_pin::ru();
+    assert_eq!(
+        eu::leftover_notice_text(&[copy("owe")]),
+        "В домашней папке осталась старая копия Wallpaper Engine (версия 0.3.4, 349,0 МБ). \
+В системе уже есть версия 0.4.2, и система сама её обновляет, поэтому эта копия только \
+занимает место. Её ставил не Rexon, поэтому перед удалением он спрашивает вас."
+    );
+    assert_eq!(eu::leftover_button_label(1), "Удалить старую копию");
+    assert_eq!(eu::leftover_button_label(3), "Удалить старые копии");
+    assert_eq!(eu::leftover_removed_title(), "Старая копия удалена");
+    assert_eq!(
+        eu::leftover_removed_body(&copy("waywallen")),
+        "Из домашней папки удалена старая копия waywallen (версия 0.3.4): в системе есть \
+версия 0.4.2. Освобождено: 349,0 МБ."
+    );
+}
+
+/// The Flathub engine is updated by Flatpak: the page downloads no second
+/// copy of it. The OWE plugin is still installed — the Flathub app does not
+/// ship it, and the page puts it into the sandbox's data folder.
+#[test]
+fn flatpak_engine_is_not_downloaded() {
+    let text = eu::flatpak_update_refusal("waywallen", true).expect("движок из Flathub");
+    assert!(text.contains("Flathub"), "{text}");
+    assert_eq!(eu::flatpak_update_refusal("waywallen", false), None);
+    assert_eq!(eu::flatpak_update_refusal("owe", true), None);
+}

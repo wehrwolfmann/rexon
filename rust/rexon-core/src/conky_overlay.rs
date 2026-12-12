@@ -250,7 +250,7 @@ impl Value {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-enum Tok {
+pub(crate) enum Tok {
     Name(String),
     Str(String),
     Num(f64),
@@ -287,7 +287,8 @@ fn long_string(s: &str, i: usize, level: usize) -> (String, usize) {
     }
 }
 
-fn tokenize(s: &str) -> Vec<Tok> {
+/// Lua tokens of `s`; comments are dropped, strings come unquoted.
+pub(crate) fn tokenize(s: &str) -> Vec<Tok> {
     let b = s.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -1503,7 +1504,7 @@ pub const NET_VARS: &[&str] = &[
     "if_up",
 ];
 
-fn is_net_var(name: &str) -> bool {
+pub(crate) fn is_net_var(name: &str) -> bool {
     NET_VARS.contains(&name) || name.starts_with("wireless_")
 }
 
@@ -1512,7 +1513,7 @@ pub const TIME_VARS: &[&str] = &["time", "utime", "tztime"];
 
 /// The starts of the text's `${…}` variables — `(name, arguments up to a nested
 /// variable)`, nested ones too.
-fn var_heads(text: &str) -> Vec<(String, String)> {
+pub(crate) fn var_heads(text: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let b = text.as_bytes();
     let mut i = 0;
@@ -1857,8 +1858,6 @@ pub fn refresh_autostart(
     use_overlay: bool,
 ) {
     let dir = ctx.config("autostart");
-    let quoted = crate::installer::desktop_exec_arg(conf);
-    let quoted_overlay = crate::installer::desktop_exec_arg(&p.overlay);
     let env = crate::conky_autostart::session_env(ctx);
     for name in io.list_dir(&dir) {
         let path = format!("{dir}/{name}");
@@ -1866,11 +1865,9 @@ pub fn refresh_autostart(
             continue;
         };
         let Some(text) = io.read(&path) else { continue };
-        let exec = text
-            .lines()
-            .find_map(|l| l.strip_prefix("Exec="))
-            .unwrap_or("");
-        if !exec.ends_with(&format!(" {quoted}")) && !exec.contains(&quoted_overlay) {
+        let script = io.read(&crate::conky_autostart::script_path(&env, key));
+        let args = crate::conky_autostart::widget_args(&text, script.as_deref());
+        if args.last().map(String::as_str) != Some(conf) && !args.contains(&p.overlay) {
             continue;
         }
         let launch = use_overlay.then_some(p.overlay.as_str());
@@ -1883,7 +1880,7 @@ pub fn refresh_autostart(
         } else {
             autostart_xwayland(io, ctx, p, conf)
         };
-        let built = crate::conky_autostart::build(
+        let mut built = crate::conky_autostart::build(
             &env,
             key,
             title,
@@ -1892,7 +1889,15 @@ pub fn refresh_autostart(
             xwayland.as_deref(),
             &opts,
         );
-        io.write(&path, &built.desktop);
+        // The folders the widget needs first in `PATH` (stand-ins, the guard)
+        // stay as they were.
+        if let Some(dirs) = io
+            .read(&built.script_path)
+            .and_then(|t| crate::conky_autostart::path_dirs_of(&t))
+        {
+            built.script = crate::conky_autostart::with_path_dirs(&built.script, &dirs);
+        }
+        crate::conky_autostart::write(io, &path, &built);
     }
 }
 

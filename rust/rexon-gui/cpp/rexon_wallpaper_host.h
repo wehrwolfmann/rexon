@@ -132,3 +132,16 @@ void rexon_wp_process_events();
 std::size_t rexon_wp_wl_display();
 std::size_t rexon_wp_wl_surface(QObject *window);
 std::size_t rexon_wp_xcb_connection();
+/// A pointer event for the wallpaper window under the root point (x, y) in
+/// X11 pixels — a click on empty desktop under a see-through icons window
+/// (`wallpaper_host::x11_clicks` decides which). `kind`: 0 motion, 1 press,
+/// 2 release (to the window that got the press), 3 wheel (dx, dy in Qt angle
+/// units); `button` is a Qt::MouseButton code. Callable from any thread: the
+/// event is queued to Qt's main thread and sent to the window as an ordinary
+/// Qt mouse event.
+void rexon_wp_post_pointer(std::int32_t kind,
+                           std::int32_t x,
+                           std::int32_t y,
+                           std::int32_t button,
+                           std::int32_t dx,
+                           std::int32_t dy);

@@ -1,0 +1,21 @@
+# Excerpt of Future Blue Conky, config/conkyrc2 (see ../../SOURCES.txt).
+background yes
+update_interval 1
+own_window yes
+alignment top_right
+gap_x 10
+gap_y 190
+lua_load ~/.Conky/future_blue/scripts/rings.lua
+lua_draw_hook_pre main_rings
+
+TEXT
+${voffset -3}${goto 15}${font Future:size=10}CPU - MEMORY - NETWORK ${font}
+${voffset 4}${goto 137}${cpugraph 26,52 A3D1ED A3D1ED}
+${voffset -35}${goto 96}${memmax}
+${voffset 6}${goto 96}${swapmax}
+${voffset 6}${goto 96}${swap}
+${voffset 9}${goto 35}${downspeed wlan0}${voffset -6}${goto 75}${downspeedgraph wlan0 12,56 A3D1ED A3D1ED}
+${voffset 12}${goto 35}${upspeed wlan0}${voffset -6}${goto 75}${upspeedgraph wlan0 12,56 A3D1ED A3D1ED}
+${voffset -37}${goto 29}RAM
+${voffset 21}${goto 155}CPU
+

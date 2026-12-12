@@ -1167,51 +1167,51 @@
         ],
         [
           "text/plain",
-          "xed.desktop"
+          "org.x.editor.desktop"
         ],
         [
           "application/pdf",
-          "xreader.desktop"
+          "org.x.reader.desktop"
         ],
         [
           "image/jpeg",
-          "xviewer.desktop"
+          "org.x.viewer.desktop"
         ],
         [
           "image/png",
-          "xviewer.desktop"
+          "org.x.viewer.desktop"
         ],
         [
           "image/gif",
-          "xviewer.desktop"
+          "org.x.viewer.desktop"
         ],
         [
           "image/webp",
-          "xviewer.desktop"
+          "org.x.viewer.desktop"
         ],
         [
           "image/svg+xml",
-          "xviewer.desktop"
+          "org.x.viewer.desktop"
         ],
         [
           "video/mp4",
-          "xplayer.desktop"
+          "io.github.celluloid_player.Celluloid.desktop"
         ],
         [
           "video/x-matroska",
-          "xplayer.desktop"
+          "io.github.celluloid_player.Celluloid.desktop"
         ],
         [
           "video/webm",
-          "xplayer.desktop"
+          "io.github.celluloid_player.Celluloid.desktop"
         ],
         [
           "application/epub+zip",
-          "xreader.desktop"
+          "org.x.reader.desktop"
         ],
         [
           "image/vnd.djvu",
-          "xreader.desktop"
+          "org.x.reader.desktop"
         ]
       ],
       "xfce": [

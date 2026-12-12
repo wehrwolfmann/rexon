@@ -231,8 +231,8 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
         .ok_or_else(|| rexon_core::app::MSG_NOTHING_TO_LAUNCH.to_string())?;
     let body = core_tray::autostart_desktop_content(&exec);
     // Where the environment does not execute `.desktop` — a line in the
-    // compositor config; the entry is hidden from such environments
-    // (`NotShowIn=`) so that the tray does not start twice.
+    // compositor config; where it may execute it too, the line goes through
+    // the start-once helper, so the tray starts once.
     let (body, refusal) = rexon_core::compositor_autostart::mirror_desktop_live(ID_LOGIN, &body);
 
     if let Some(dir) = file.parent() {
@@ -576,9 +576,16 @@ pub fn install(tab_ids: &[String], repo_root: &str, start_hidden: bool) -> bool 
     // Autostart lines in compositor configs — from the entries already present
     // (the compositor may have been installed after enabling). Outside the GUI
     // thread: this is reading and, occasionally, writing several files.
+    //
+    // Then the check after login: did each autostarted program start exactly
+    // once? It waits until the Conky delays are over, repairs what it can and
+    // tells the person about the rest (`compositor_autostart`, "The check
+    // after login"); once per login, however many times the tray restarts.
     std::thread::spawn(|| {
         repair_autostart_entries();
         rexon_core::compositor_autostart::resync_rexon_live();
+        rexon_core::conky_autostart::migrate_records_live();
+        rexon_core::compositor_autostart::check_after_login_live();
     });
     // Live wallpaper watchdog (the waywallen renderers and our own host): if it
     // crashed — bring the wallpaper up again. It lives as long as the icon

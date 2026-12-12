@@ -344,6 +344,13 @@ pub fn live() -> &'static Runner {
 /// `progress` — progress lines. The result is [`RunOutcome`]; on
 /// [`RunOutcome::Legacy`] the caller executes the old command itself.
 pub fn run(op: &PrivOp, fds: Vec<OwnedFd>, progress: &mut dyn FnMut(&str)) -> RunOutcome {
+    // A snap has no helper and no `pkexec`: the old command goes to the shared
+    // executor, which refuses it with words (`utils::run_direct`).
+    if crate::self_locate::in_snap() {
+        return RunOutcome::Legacy(LegacyReason::HelperUnavailable(
+            super::client::ClientError::HelperMissing,
+        ));
+    }
     live().run(op, fds, progress)
 }
 
@@ -376,7 +383,7 @@ pub fn run_live(
     line: &mut dyn FnMut(&str),
 ) -> Option<crate::system_exec::RunOut> {
     use std::io::Write;
-    if helper::executes(op).is_err() {
+    if helper::executes(op).is_err() || crate::self_locate::in_snap() {
         return None;
     }
     let mut fds = Vec::with_capacity(files.len());

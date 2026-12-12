@@ -41,12 +41,10 @@ const RAIL_SOURCES: &[(&str, &str)] = &[
 /// CLOSED list, each with its reason: (id, vendor source, our English, our
 /// Russian).
 ///
-/// * `about_qml` — «About waywallen», not «About» (27.11.2026): the tab is
-///   waywallen built into Rexon, and a bare «About» next to the waywallen
-///   logo reads as «about Rexon». The vendor page opens inside our frame
-///   (`qml_ui/AboutWaywallenPage.qml`) that says so.
-const RAIL_DELIBERATE: &[(&str, &str, &str, &str)] =
-    &[("about_qml", "About", "About waywallen", "О waywallen")];
+/// Empty since 12.12.2026: its one entry, `about_qml` («About waywallen»),
+/// left the rail together with the item — waywallen is credited in Rexon's
+/// own «About» window now (`window_menu::THIRD_PARTY`).
+const RAIL_DELIBERATE: &[(&str, &str, &str, &str)] = &[];
 
 /// How many translated messages are known to exist in the `Window` context.
 ///

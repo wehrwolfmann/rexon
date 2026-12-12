@@ -10,27 +10,31 @@
 //! did not appear at login.
 //!
 //! How it works:
-//! * the delay is a `sleep N` in the launch line itself
-//!   ([`crate::ext_manager::conky_desktop_entry_with`]): not every
-//!   environment honors the `X-GNOME-Autostart-Delay` key;
+//! * the record runs `sh <launch script> <arguments>`; the script is a file
+//!   in `<data>/autostart-helpers/rexon-conky-<key>.sh`
+//!   ([`crate::ext_manager::ConkyEntry`]): no `sh -c` and no `$` in `Exec=`,
+//!   which `systemd-xdg-autostart-generator` mangles. The record passes
+//!   `desktop-file-validate` and works without Rexon;
+//! * the delay is a `sleep N` in the launch script: not every environment
+//!   honors the `X-GNOME-Autostart-Delay` key;
 //! * "only in this environment" is `OnlyShowIn=` with names from
-//!   `XDG_CURRENT_DESKTOP` (for a compositor, its names);
-//! * compositors use Rexon's common path for its own programs
-//!   ([`crate::compositor_autostart`]): a launch line in a managed block in
-//!   the compositor's native config, plus `NotShowIn=` in the entry, so the
-//!   widget does not start twice where the compositor runs both. A systemd
-//!   unit with `PartOf=graphical-session.target` would add nothing here: on
-//!   bare sway and Hyprland that target is never reached (it is brought up by
-//!   uwsm, `niri-session`, sway-systemd — and there XDG entries run anyway).
-//!   The line is written to a config when "Start at login" is clicked, and
-//!   ONLY to the config of the current session's compositor (Wehrwolfmann's
-//!   decision, 23.10.2026): no new line appears in the configs of other
-//!   installed compositors, and in full desktop environments (KDE, MATE,
-//!   Cinnamon…) in none of them. A line left there by earlier enabling is
-//!   only refreshed together with the entry (otherwise it would call an
-//!   overlay that has been removed). Disabling and removing take the line out
-//!   everywhere. If it could not be placed, the person is told what to insert
-//!   by hand and where.
+//!   `XDG_CURRENT_DESKTOP`; a name the specification does not register
+//!   (`sway`, `niri`, `wlroots`…) is written `X-<name>` ([`only_show_in_value`]):
+//!   valid, and no XDG runner starts the record there — the compositor line
+//!   does, without the start-once helper;
+//! * compositors use Rexon's common path ([`crate::compositor_autostart`]):
+//!   a managed block in the compositor's native config that runs the SAME
+//!   command as the record — through the start-once helper where XDG
+//!   autostart may start the record too (uwsm, `niri-session`, sway-systemd),
+//!   so the widget starts once. The line is written to a config when "Start
+//!   at login" is clicked, and ONLY to the config of the current session's
+//!   compositor (Wehrwolfmann's decision, 23.10.2026): no new line appears in
+//!   the configs of other installed compositors, and in full desktop
+//!   environments (KDE, MATE, Cinnamon…) in none of them. A line left there
+//!   by earlier enabling is only refreshed together with the entry.
+//!   Disabling and removing take the line and the script out everywhere. If
+//!   it could not be placed, the person is told what to insert by hand and
+//!   where.
 //!
 //! The entry's settings are stored in the entry itself ([`options_of`]):
 //! rewriting the entry (switching to the overlay, updating the old form) does
@@ -58,8 +62,29 @@ pub struct Options {
     pub only_in: Vec<String>,
 }
 
+/// The `OnlyShowIn=` value for "only here" `names` (`None` — all desktops):
+/// registered names as they are, the others as `X-<name>`.
+pub fn only_show_in_value(names: &[String]) -> Option<String> {
+    if names.is_empty() {
+        return None;
+    }
+    let mut out = String::new();
+    for n in names {
+        if ca::is_registered_desktop(n) {
+            out.push_str(n);
+        } else {
+            out.push_str("X-");
+            out.push_str(n);
+        }
+        out.push(';');
+    }
+    Some(out)
+}
+
 /// The settings stored in entry `text`. The delay comes from [`DELAY_KEY`], and
 /// for an entry without that key, from the `sleep N &&` of the launch line.
+/// `X-<name>` in `OnlyShowIn=` is read back as `<name>` when `<name>` itself
+/// is not registered (`X-sway` → `sway`; `X-Cinnamon` stays).
 pub fn options_of(text: &str) -> Options {
     let value = |k: &str| text.lines().find_map(|l| l.strip_prefix(k)).map(str::trim);
     let delay = value(&format!("{DELAY_KEY}="))
@@ -78,7 +103,12 @@ pub fn options_of(text: &str) -> Options {
         .map(|v| {
             v.split(';')
                 .filter(|s| !s.is_empty())
-                .map(str::to_string)
+                .map(|n| match n.strip_prefix("X-") {
+                    Some(bare) if !bare.is_empty() && !ca::is_registered_desktop(bare) => {
+                        bare.to_string()
+                    }
+                    _ => n.to_string(),
+                })
                 .collect()
         })
         .unwrap_or_default();
@@ -108,28 +138,165 @@ pub fn compositor_id(key: &str) -> String {
     format!("conky-{h:016x}")
 }
 
-/// The launch line for a compositor config. The entry's script (`$0`, `$1`)
-/// does not work there: sway and Hyprland expand `$` themselves. Here the
-/// paths are written into the script in double quotes; a path with `"`, `$`,
-/// `` ` `` or `\` yields no such line — the compositor refusal then shows what
-/// to insert by hand.
-pub fn compositor_argv(conf: &str, launch: Option<&str>, delay: u32) -> Option<Vec<String>> {
-    let bad = |s: &str| s.contains(['"', '$', '`', '\\', '\n']);
-    let dir = crate::de_apply::conky_work_dir(conf);
-    let file = launch.unwrap_or(conf);
-    if bad(dir) || bad(file) {
-        return None;
-    }
-    let sleep = if delay > 0 {
-        format!("sleep {delay} && ")
+/// The record's file name without `.desktop`: `rexon-conky-<key>`.
+pub fn desktop_id(key: &str) -> String {
+    format!("rexon-conky-{key}")
+}
+
+/// The launch script of entry `key`: `<data>/autostart-helpers/rexon-conky-<key>.sh`.
+pub fn script_path(env: &SessionEnv, key: &str) -> String {
+    format!("{}/{}.sh", ca::helpers_dir(env), desktop_id(key))
+}
+
+/// Whether `arg` can stand in `Exec=` as it is: no character that the
+/// Desktop Entry spec makes us escape inside quotes (`"`, `` ` ``, `$`, `\`)
+/// and no `%`. Escapes are what `systemd-xdg-autostart-generator` gets wrong.
+fn plain_in_exec(arg: &str) -> bool {
+    !arg.contains(['"', '`', '$', '\\', '%'])
+}
+
+/// The `Exec=` value and the launch script for `body` (a `sh -c` script that
+/// sees `args` as `$0`, `$1`…) kept in `script_path`. The arguments go in
+/// `Exec=` (readers find the widget's file there); when one of them cannot
+/// stand there unescaped, all of them go into the script instead.
+pub fn exec_and_script(
+    script_path: &str,
+    title: &str,
+    body: &str,
+    args: &[String],
+) -> (String, String) {
+    use crate::installer::desktop_exec_arg;
+    let mut exec = format!("sh {}", desktop_exec_arg(script_path));
+    if args.iter().all(|a| plain_in_exec(a)) {
+        for a in args {
+            exec.push(' ');
+            exec.push_str(&desktop_exec_arg(a));
+        }
+        (exec, launch_script(title, body, &[]))
     } else {
-        String::new()
+        (exec, launch_script(title, body, args))
+    }
+}
+
+/// The launch script's text: `body` is a `sh -c` script (it sees the
+/// arguments as `$0`, `$1`…, as the inline `Exec=sh -c` did before);
+/// `baked` — the arguments written into the script (empty: those of the
+/// command line).
+pub fn launch_script(title: &str, body: &str, baked: &[String]) -> String {
+    let args = if baked.is_empty() {
+        "\"$@\"".to_string()
+    } else {
+        ca::shell_command(baked)
     };
-    Some(vec![
-        "sh".into(),
-        "-c".into(),
-        format!("{sleep}cd \"{dir}\" && exec conky -c \"{file}\""),
-    ])
+    format!(
+        "#!/bin/sh\n\
+         # Starts the Conky widget \"{title}\" at login: the autostart record\n\
+         # and the window manager's startup line both run this file.\n\
+         exec sh -c {} {args}\n",
+        ca::shell_quote(body)
+    )
+}
+
+/// Shell words in the form [`ca::shell_command`] writes them; `None` for
+/// anything else.
+fn shell_words(line: &str) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut in_word = false;
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            ' ' => {
+                if in_word {
+                    out.push(std::mem::take(&mut cur));
+                    in_word = false;
+                }
+            }
+            '\'' => {
+                in_word = true;
+                loop {
+                    match chars.next()? {
+                        '\'' => break,
+                        c => cur.push(c),
+                    }
+                }
+            }
+            '\\' => {
+                in_word = true;
+                cur.push(chars.next()?);
+            }
+            '"' | '$' | '`' => return None,
+            c => {
+                in_word = true;
+                cur.push(c);
+            }
+        }
+    }
+    if in_word {
+        out.push(cur);
+    }
+    Some(out)
+}
+
+/// The widget arguments of a record (`$0`, `$1`… of its launch script): from
+/// `Exec=` after the script, or, if they are written into the script
+/// ([`exec_and_script`]), from the script text `script`.
+pub fn widget_args(desktop: &str, script: Option<&str>) -> Vec<String> {
+    let argv = ca::desktop_argv(desktop).unwrap_or_default();
+    if argv.len() > 2 && argv[0] == "sh" && argv[1] != "-c" {
+        return argv[2..].to_vec();
+    }
+    // The old inline kind: `sh -c "<script>" <args>`.
+    if let Some((_, _, args)) = inline_form(desktop) {
+        return args;
+    }
+    script
+        .and_then(|t| {
+            let line = t.lines().rev().find(|l| l.starts_with("exec sh -c "))?;
+            if line.ends_with(" \"$@\"") {
+                return None;
+            }
+            let words = shell_words(line)?;
+            Some(words.get(4..)?.to_vec())
+        })
+        .unwrap_or_default()
+}
+
+/// The `PATH=` line of a launch script (`None` — none): the folders put
+/// first in `PATH` ([`crate::conky_foreign::launch_dirs`]).
+const PATH_LINE: &str = "PATH=";
+
+/// `script` with `dirs` first in `PATH` (at login: the session's own `PATH`
+/// follows). An existing `PATH=` line is replaced; empty `dirs` removes it.
+pub fn with_path_dirs(script: &str, dirs: &str) -> String {
+    let mut out = String::with_capacity(script.len() + dirs.len() + 32);
+    let mut placed = dirs.is_empty();
+    for line in script.split_inclusive('\n') {
+        if line.starts_with(PATH_LINE) || line == "export PATH\n" {
+            continue;
+        }
+        if !placed && line.starts_with("exec ") {
+            out.push_str(&format!(
+                "{PATH_LINE}{}:\"$PATH\"\nexport PATH\n",
+                ca::shell_quote(dirs)
+            ));
+            placed = true;
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+/// The folders a launch script puts first in `PATH` ([`with_path_dirs`]).
+pub fn path_dirs_of(script: &str) -> Option<String> {
+    let line = script.lines().find(|l| l.starts_with(PATH_LINE))?;
+    let v = line[PATH_LINE.len()..].strip_suffix(":\"$PATH\"")?;
+    let v = v
+        .strip_prefix('\'')
+        .and_then(|x| x.strip_suffix('\''))
+        .map(|x| x.replace("'\\''", "'"))
+        .unwrap_or_else(|| v.to_string());
+    Some(v)
 }
 
 /// Environment names for "only here": `XDG_CURRENT_DESKTOP`, or for a
@@ -166,6 +333,9 @@ pub fn session_env(ctx: &Ctx) -> SessionEnv {
 pub struct Built {
     /// The final entry text.
     pub desktop: String,
+    /// Where the launch script goes and its text ([`write`] puts both).
+    pub script_path: String,
+    pub script: String,
     /// Why the widget will not start at login in the CURRENT session (a compositor
     /// whose config the line could not be written to); `None` means it will start.
     pub refusal: Option<String>,
@@ -173,8 +343,14 @@ pub struct Built {
     pub configs: Vec<String>,
 }
 
+/// Write the launch script, then the record (a record must never name a
+/// script that is not there). `false` — a write failed.
+pub fn write(io: &dyn crate::animations::LookIo, record_path: &str, built: &Built) -> bool {
+    io.write(&built.script_path, &built.script) && io.write(record_path, &built.desktop)
+}
+
 /// Builds the autostart entry `key` and places (or removes) the compositor
-/// lines. Writing it to disk is up to [`Built::desktop`]. `xwayland` is the
+/// lines. Writing it to disk is up to [`write`]. `xwayland` is the
 /// launch file via XWayland ([`crate::conky_overlay::autostart_xwayland`]).
 pub fn build(
     env: &SessionEnv,
@@ -190,16 +366,10 @@ pub fn build(
         conf,
         launch,
         xwayland,
-        opts.delay,
-        &opts.only_in,
-    );
-    build_entry(
-        env,
-        key,
-        entry,
-        compositor_argv(conf, launch, opts.delay),
         opts,
-    )
+        &script_path(env, key),
+    );
+    build_entry(env, key, entry, opts)
 }
 
 /// [`build`] for a theme that starts with its own `start.sh`
@@ -214,39 +384,30 @@ pub fn build_script(
     main_conf: Option<&str>,
     opts: &Options,
 ) -> Built {
-    use crate::installer::desktop_exec_arg;
     let session = crate::conky_overlay::xwayland_shell(
         main_conf.is_some_and(crate::conky_overlay::widget_needs_x11),
         None,
     );
     let args = [&plan.script, &plan.dir, &plan.argv[0]]
-        .map(|a| desktop_exec_arg(a))
+        .map(|a| a.to_string())
         .to_vec();
     let entry = crate::ext_manager::conky_desktop_entry_exec(
         title,
         &plan.dir,
         &format!("{session}{}", crate::conky_theme::AUTOSTART_SCRIPT),
         &args,
-        opts.delay,
-        &opts.only_in,
-    );
-    build_entry(
-        env,
-        key,
-        entry,
-        crate::conky_theme::compositor_argv(plan, opts.delay),
         opts,
-    )
+        &script_path(env, key),
+    );
+    build_entry(env, key, entry, opts)
 }
 
 /// The part shared by [`build`] and [`build_script`]: compositor lines for the
-/// finished entry `entry` and the line `argv` (`None` means the path could not
-/// be put into it).
+/// finished entry — the same command as its `Exec=`.
 fn build_entry(
     env: &SessionEnv,
     key: &str,
-    entry: String,
-    argv: Option<Vec<String>>,
+    entry: crate::ext_manager::ConkyEntry,
     opts: &Options,
 ) -> Built {
     let id = compositor_id(key);
@@ -269,46 +430,181 @@ fn build_entry(
         CurrentSession::Compositor(c) => Some(c),
         _ => None,
     };
-    let Some(argv) = argv else {
-        ca::remove_everywhere(env, &id);
-        let refusal = current.filter(|&c| wanted(c)).map(|c| {
-            trf(
-                // TRANSLATORS: %1 is a window manager name (Sway, Hyprland…).
-                "%1 doesn't start programs from the common startup list, and the path of this widget has characters \
-                 its settings file can't hold.",
-                &[&c.display_name()],
-            )
-        });
-        return Built {
-            desktop: entry,
-            refusal,
-            configs: Vec::new(),
-        };
-    };
     // The current session does not need the line — do not add a new one.
     let scope = if current.is_some_and(|c| !wanted(c)) {
         ca::Scope::Present
     } else {
         ca::Scope::Current
     };
-    let report = ca::sync_command_in(env, &id, Some(&argv), scope);
-    let names = report.not_show_in();
-    let configs = report
+    // The record stays plain; where XDG autostart may run it too, the line
+    // goes through the start-once helper (`compositor_autostart`, "Start once").
+    let m = ca::mirror_desktop_as(env, &id, &desktop_id(key), &entry.desktop, scope);
+    let configs = m
+        .report
         .outcomes
         .iter()
-        .filter(|o| o.result.is_ok())
+        .filter(|o| o.result.is_ok() && o.line != ca::LineKind::Skipped)
         .map(|o| o.path.clone())
         .collect();
     Built {
-        desktop: ca::with_not_show_in(&entry, &names),
-        refusal: report.current_refusal(env),
+        refusal: m.report.current_refusal(env),
+        desktop: m.desktop,
+        script_path: entry.script_path,
+        script: entry.script,
         configs,
     }
 }
 
-/// Removes the compositor lines of entry `key`.
+/// The old inline form `Exec=[env PATH=…] sh -c "<script>" <args…>`: its
+/// `(PATH value, script, args)`.
+fn inline_form(desktop: &str) -> Option<(Option<String>, String, Vec<String>)> {
+    let argv = ca::desktop_argv(desktop)?;
+    let (path, rest) = match argv.first().map(String::as_str) {
+        Some("env") => {
+            let p = argv.get(1)?.strip_prefix("PATH=")?.to_string();
+            (Some(p), &argv[2..])
+        }
+        _ => (None, &argv[..]),
+    };
+    if rest.len() < 3 || rest[0] != "sh" || rest[1] != "-c" {
+        return None;
+    }
+    Some((path, rest[2].clone(), rest[3..].to_vec()))
+}
+
+/// One record rewritten to today's form ([`migrate_records_live`]):
+/// `(record, launch script)` — `None` for the script when the record already
+/// runs one. `None` — nothing to change.
+pub fn migrated_record(
+    env: &SessionEnv,
+    key: &str,
+    text: &str,
+) -> Option<(String, Option<String>)> {
+    let mut script = None;
+    let mut out = String::with_capacity(text.len());
+    let inline = inline_form(text);
+    let title = text
+        .lines()
+        .find_map(|l| l.strip_prefix("Name="))
+        .map(|n| n.trim_start_matches("Conky — ").to_string())
+        .unwrap_or_else(|| key.to_string());
+    let mut in_main = false;
+    for line in text.split_inclusive('\n') {
+        let t = line.trim_end_matches(['\n', '\r']);
+        if t.starts_with('[') {
+            in_main = t == "[Desktop Entry]";
+        }
+        if in_main {
+            if let (Some(_), Some((path, body, args))) = (t.strip_prefix("Exec="), &inline) {
+                let (exec, mut s) = exec_and_script(&script_path(env, key), &title, body, args);
+                if let Some(p) = path {
+                    s = with_path_dirs(&s, p);
+                }
+                script = Some(s);
+                out.push_str(&format!("Exec={exec}\n"));
+                continue;
+            }
+            if t.starts_with("OnlyShowIn=") {
+                let o = options_of(t);
+                if let Some(v) = only_show_in_value(&o.only_in) {
+                    out.push_str(&format!("OnlyShowIn={v}\n"));
+                }
+                continue;
+            }
+        }
+        out.push_str(line);
+    }
+    let out = ca::without_unregistered_not_show_in(&out);
+    (out != text).then_some((out, script))
+}
+
+/// Rewrites the Conky autostart records of this home by today's rules (the
+/// start-once scheme of 09.12.2026): the inline `sh -c` script moves into the
+/// launch script file, `NotShowIn=` with compositor names goes, unregistered
+/// "only here" names become `X-<name>`, and the compositor lines already in
+/// place are rewritten to run the record's command through the start-once
+/// helper. The script's text is kept as it was — no widget context is
+/// needed. Returns the records that changed.
+pub fn migrate_records_live() -> Vec<String> {
+    migrate_records(&SessionEnv::live())
+}
+
+/// [`migrate_records_live`] for `env`.
+pub fn migrate_records(env: &SessionEnv) -> Vec<String> {
+    let dir = format!("{}/autostart", env.config_home);
+    let mut changed = Vec::new();
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return changed;
+    };
+    let mut names: Vec<String> = rd
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
+    names.sort();
+    for name in names {
+        let path = format!("{dir}/{name}");
+        let Some(key) = key_of_path(&path).map(str::to_string) else {
+            continue;
+        };
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Some((record, script)) = migrated_record(env, &key, &text) else {
+            continue;
+        };
+        if let Some(s) = &script {
+            let file = script_path(env, &key);
+            if let Some(parent) = std::path::Path::new(&file).parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            if crate::utils::atomic_write(&file, s).is_err() {
+                continue;
+            }
+        }
+        if crate::utils::atomic_write(&path, &record).is_err() {
+            continue;
+        }
+        changed.push(path);
+        let id = compositor_id(&key);
+        if !ca::compositors_with_block(env, &id).is_empty() {
+            ca::mirror_desktop_as(env, &id, &desktop_id(&key), &record, ca::Scope::Present);
+        }
+    }
+    changed.extend(remove_orphan_lines(env));
+    changed
+}
+
+/// Removes the compositor lines of Conky widgets whose autostart record is
+/// gone (removing a widget extension deletes the record and the launch script,
+/// but not the lines — they would run a missing script at every login).
+/// Returns the configs that changed.
+pub fn remove_orphan_lines(env: &SessionEnv) -> Vec<String> {
+    let dir = format!("{}/autostart", env.config_home);
+    let live: std::collections::HashSet<String> = std::fs::read_dir(&dir)
+        .map(|rd| {
+            rd.flatten()
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter_map(|n| key_of_path(&n).map(compositor_id))
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut out = Vec::new();
+    for id in ca::block_ids(env) {
+        if id.starts_with("conky-") && !live.contains(&id) {
+            for (p, r) in ca::remove_everywhere(env, &id) {
+                if r.is_ok() {
+                    out.push(p);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Removes the compositor lines and the launch script of entry `key`.
 pub fn remove(env: &SessionEnv, key: &str) {
     ca::remove_everywhere(env, &compositor_id(key));
+    let _ = std::fs::remove_file(script_path(env, key));
 }
 
 /// Part of the file name from the entry path (`…/rexon-conky-<key>.desktop`).
@@ -401,25 +697,94 @@ mod tests {
 
     #[test]
     fn options_survive_in_the_entry() {
+        let opts = Options {
+            delay: 25,
+            only_in: vec!["MATE".into()],
+        };
         let e = crate::ext_manager::conky_desktop_entry_with(
             "w",
             "/h/w/c.conf",
             None,
             None,
-            25,
-            &["MATE".into()],
+            &opts,
+            "/s/x.sh",
         );
-        assert_eq!(
-            options_of(&e),
-            Options {
-                delay: 25,
-                only_in: vec!["MATE".into()]
-            }
-        );
-        let plain = crate::ext_manager::conky_desktop_entry("w", "/h/w/c.conf");
-        assert_eq!(options_of(&plain), Options::default());
+        assert_eq!(options_of(&e.desktop), opts);
+        let plain = crate::ext_manager::conky_desktop_entry("w", "/h/w/c.conf", "/s/x.sh");
+        assert_eq!(options_of(&plain.desktop), Options::default());
         // An entry without the key: the delay comes from the launch line.
         assert_eq!(options_of("Exec=sh -c \"sleep 7 && cd x\" a\n").delay, 7);
+        // Unregistered names go as `X-<name>` and come back.
+        let here = Options {
+            delay: 0,
+            only_in: vec!["sway".into(), "wlroots".into()],
+        };
+        let e = crate::ext_manager::conky_desktop_entry_with(
+            "w",
+            "/h/w/c.conf",
+            None,
+            None,
+            &here,
+            "/s/x.sh",
+        );
+        assert!(
+            e.desktop.contains("\nOnlyShowIn=X-sway;X-wlroots;\n"),
+            "{}",
+            e.desktop
+        );
+        assert_eq!(options_of(&e.desktop), here);
+        let cin = Options {
+            delay: 0,
+            only_in: vec!["X-Cinnamon".into()],
+        };
+        let e = crate::ext_manager::conky_desktop_entry_with(
+            "w",
+            "/h/w/c.conf",
+            None,
+            None,
+            &cin,
+            "/s/x.sh",
+        );
+        assert!(e.desktop.contains("\nOnlyShowIn=X-Cinnamon;\n"));
+        assert_eq!(options_of(&e.desktop), cin);
+    }
+
+    #[test]
+    fn args_in_exec_or_in_the_script() {
+        let s = |v: &str| v.to_string();
+        for args in [
+            vec![s("/h/w x/c.conf")],
+            vec![s("/s/o.conf"), s("/h/it's \"my\" $w/c.conf")],
+            vec![s("/h/100%/c.conf"), s("a\\b`c")],
+        ] {
+            let (exec, script) =
+                exec_and_script("/d/rexon-conky-w.sh", "w", "exec conky -c \"$0\"", &args);
+            assert!(
+                !exec.contains('$') && !exec.contains('\\') && !exec.contains('%'),
+                "{exec}"
+            );
+            let desktop = format!("[Desktop Entry]\nExec={exec}\n");
+            assert_eq!(
+                widget_args(&desktop, Some(&script)),
+                args,
+                "{exec}\n{script}"
+            );
+        }
+        // The old inline kind.
+        assert_eq!(
+            widget_args("[Desktop Entry]\nExec=sh -c \"x\" /a \"/b c\"\n", None),
+            [s("/a"), s("/b c")]
+        );
+    }
+
+    #[test]
+    fn path_dirs_round_trip() {
+        let s = launch_script("w", "exec conky", &[]);
+        let p = with_path_dirs(&s, "/h/it's/shims");
+        assert_eq!(path_dirs_of(&p).as_deref(), Some("/h/it's/shims"));
+        assert_eq!(with_path_dirs(&p, "/a"), with_path_dirs(&s, "/a"));
+        assert_eq!(with_path_dirs(&p, ""), s);
+        assert_eq!(path_dirs_of(&s), None);
     }
 
     #[test]
@@ -434,15 +799,5 @@ mod tests {
             key_of_path("/h/.config/autostart/rexon-conky-a b.desktop"),
             Some("a b")
         );
-    }
-
-    #[test]
-    fn compositor_line_has_no_dollar() {
-        let a = compositor_argv("/h/w x/c.conf", Some("/s/o.rexon.conf"), 10).unwrap();
-        assert_eq!(
-            a[2],
-            "sleep 10 && cd \"/h/w x\" && exec conky -c \"/s/o.rexon.conf\""
-        );
-        assert!(compositor_argv("/h/$w/c.conf", None, 0).is_none());
     }
 }

@@ -2705,47 +2705,78 @@ fn install_conky_plan(
     // was removed; the Wayland caveat comes in the result of the «Start» button.
 }
 
-/// The autostart `.desktop` text for Conky.
+/// A Conky widget's autostart: the `.desktop` record and its launch script.
 ///
-/// The widget is started from its settings file's folder — the same as with the
-/// «Start» button ([`crate::de_apply::conky_work_dir`]). Not all autostart launchers
-/// know the `Path=` key, so changing to the folder is done by the
-/// launch line itself: `sh -c` with a permanent script
-/// ([`crate::de_apply::CONKY_AUTOSTART_SCRIPT`]), the path as a separate
-/// argument by the `Exec=` rules ([`crate::installer::desktop_exec_arg`]).
-/// `Path=` stays as a hint for those who read it. The old line
-/// `Exec=conky -c '<path>'` started the widget from the home folder (its
-/// relative paths went astray), and an apostrophe in the folder name broke it.
-pub fn conky_desktop_entry(name: &str, conky_conf: &str) -> String {
-    conky_desktop_entry_via(name, conky_conf, None)
+/// The launch logic (the delay, the switch to XWayland, changing into the
+/// widget folder) is a shell script, and it lives in a FILE next to the record
+/// ([`crate::conky_autostart::script_path`]), not in `Exec=sh -c "…"`: inside
+/// `Exec=` every `$` has to be written `\\$`, and `systemd-xdg-autostart-generator`
+/// (KDE Plasma, COSMIC, GNOME 49+, `niri-session`, uwsm) keeps that `\$` as is
+/// — the script then sees a literal `$0` and the widget never started there.
+/// The record runs `sh <script> <arguments>`: no `$`, no `sh -c`, it passes
+/// `desktop-file-validate`, and the compositor startup line runs the very
+/// same command. Neither file names anything of Rexon: both keep working when
+/// Rexon is removed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConkyEntry {
+    /// The `.desktop` record.
+    pub desktop: String,
+    /// Where the launch script goes.
+    pub script_path: String,
+    /// The launch script's text.
+    pub script: String,
+}
+
+/// The autostart record of Conky widget `name` for its file `conky_conf` (no
+/// delay, all desktops); `script_path` — where its launch script is written.
+///
+/// The widget is started from its settings file's folder — the same as with
+/// the «Start» button ([`crate::de_apply::conky_work_dir`]). Not all autostart
+/// launchers know the `Path=` key, so changing to the folder is done by the
+/// script ([`crate::de_apply::CONKY_AUTOSTART_SCRIPT`]); `Path=` stays as a
+/// hint for those who read it.
+pub fn conky_desktop_entry(name: &str, conky_conf: &str, script_path: &str) -> ConkyEntry {
+    conky_desktop_entry_via(name, conky_conf, None, script_path)
 }
 
 /// [`conky_desktop_entry`] launching through the Rexon overlay `launch`
 /// ([`crate::conky_overlay`]): conky gets the overlay, and the working directory is
 /// still the folder of the author's file
 /// ([`crate::de_apply::CONKY_OVERLAY_AUTOSTART_SCRIPT`]).
-pub fn conky_desktop_entry_via(name: &str, conky_conf: &str, launch: Option<&str>) -> String {
-    conky_desktop_entry_with(name, conky_conf, launch, None, 0, &[])
+pub fn conky_desktop_entry_via(
+    name: &str,
+    conky_conf: &str,
+    launch: Option<&str>,
+    script_path: &str,
+) -> ConkyEntry {
+    conky_desktop_entry_with(
+        name,
+        conky_conf,
+        launch,
+        None,
+        &crate::conky_autostart::Options::default(),
+        script_path,
+    )
 }
 
 /// [`conky_desktop_entry_via`] with a delay at login and environments.
 ///
-/// The delay is a `sleep` in the launch line itself, not `X-GNOME-Autostart-Delay`:
+/// The delay is a `sleep` in the launch script, not `X-GNOME-Autostart-Delay`:
 /// that key is executed only by GNOME, Cinnamon, MATE and Budgie, while KDE, XFCE,
 /// LXQt and `systemd-xdg-autostart-generator` silently skip it. The number is
 /// also in the key [`crate::conky_autostart::DELAY_KEY`], so that rewriting
-/// the record does not lose it. `only_in` — `OnlyShowIn=` ("only on this
-/// desktop"). `X-KDE-autostart-after=panel` — Plasma starts the widget
-/// after the panel, and it does not end up under it.
+/// the record does not lose it. `opts.only_in` — `OnlyShowIn=` ("only on this
+/// desktop", [`crate::conky_autostart::only_show_in_value`]).
+/// `X-KDE-autostart-after=panel` — Plasma starts the widget after the panel,
+/// and it does not end up under it.
 pub fn conky_desktop_entry_with(
     name: &str,
     conky_conf: &str,
     launch: Option<&str>,
     xwayland: Option<&str>,
-    delay: u32,
-    only_in: &[String],
-) -> String {
-    use crate::installer::desktop_exec_arg;
+    opts: &crate::conky_autostart::Options,
+    script_path: &str,
+) -> ConkyEntry {
     // In a Wayland session — via XWayland, where the Wayland output is no good
     // (`conky_overlay::xwayland_shell`; the session and the conky version are found out at login),
     // with the `xwayland` file where the widget window is below windows. A path with `%` is not put
@@ -2758,11 +2789,11 @@ pub fn conky_desktop_entry_with(
     let (base, args) = match launch {
         None => (
             crate::de_apply::CONKY_AUTOSTART_SCRIPT,
-            vec![desktop_exec_arg(conky_conf)],
+            vec![conky_conf.to_string()],
         ),
         Some(overlay) => (
             crate::de_apply::CONKY_OVERLAY_AUTOSTART_SCRIPT,
-            vec![desktop_exec_arg(overlay), desktop_exec_arg(conky_conf)],
+            vec![overlay.to_string(), conky_conf.to_string()],
         ),
     };
     conky_desktop_entry_exec(
@@ -2770,44 +2801,48 @@ pub fn conky_desktop_entry_with(
         crate::de_apply::conky_work_dir(conky_conf),
         &format!("{session}{base}"),
         &args,
-        delay,
-        only_in,
+        opts,
+        script_path,
     )
 }
 
-/// A Conky widget autostart record: an `sh -c` script `body` with arguments `args`
-/// already quoted for `Exec=`, `dir` — `Path=`. The delay is
-/// `sleep N &&` at the start of the script (see [`conky_desktop_entry_with`]; the same
-/// is used to write launching a theme with its `start.sh`, `conky_theme`).
+/// A Conky widget autostart: the `sh -c` script `body` (it sees the arguments
+/// as `$0`, `$1`, …) goes into the launch script at `script_path`; the record
+/// runs `sh <script_path> <args>` ([`crate::conky_autostart::exec_and_script`]); `dir` —
+/// `Path=`. The delay is `sleep N &&` at the start of the script (see
+/// [`conky_desktop_entry_with`]; the same is used to write launching a theme
+/// with its `start.sh`, `conky_theme`).
 pub fn conky_desktop_entry_exec(
     name: &str,
     dir: &str,
     body: &str,
     args: &[String],
-    delay: u32,
-    only_in: &[String],
-) -> String {
-    use crate::installer::desktop_exec_arg;
-    let script = if delay > 0 {
-        format!("sleep {delay} && {body}")
+    opts: &crate::conky_autostart::Options,
+    script_path: &str,
+) -> ConkyEntry {
+    let script = if opts.delay > 0 {
+        format!("sleep {} && {body}", opts.delay)
     } else {
         body.to_string()
     };
-    let mut exec = format!("sh -c {}", desktop_exec_arg(&script));
-    for a in args {
-        exec.push(' ');
-        exec.push_str(a);
-    }
+    let title = name.replace(['\n', '\r'], " ");
+    let (exec, script) =
+        crate::conky_autostart::exec_and_script(script_path, &title, &script, args);
     // A string key value: a backslash is doubled, a newline is `\n`.
     let dir = dir.replace('\\', "\\\\").replace('\n', "\\n");
     let mut extra = String::new();
-    if !only_in.is_empty() {
-        extra.push_str(&format!("OnlyShowIn={};\n", only_in.join(";")));
+    if let Some(v) = crate::conky_autostart::only_show_in_value(&opts.only_in) {
+        extra.push_str(&format!("OnlyShowIn={v}\n"));
     }
-    if delay > 0 {
-        extra.push_str(&format!("{}={delay}\n", crate::conky_autostart::DELAY_KEY));
+    if opts.delay > 0 {
+        extra.push_str(&format!(
+            "{}={}\n",
+            crate::conky_autostart::DELAY_KEY,
+            opts.delay
+        ));
     }
-    format!(
+    let one_line = |s: &str| s.replace(['\n', '\r'], " ");
+    let desktop = format!(
         "[Desktop Entry]\n\
          Type=Application\n\
          Name=Conky — {name}\n\
@@ -2818,8 +2853,14 @@ pub fn conky_desktop_entry_exec(
          X-GNOME-Autostart-enabled=true\n\
          X-KDE-autostart-after=panel\n\
          StartupNotify=false\n\
-         Terminal=false\n"
-    )
+         Terminal=false\n",
+        name = one_line(name),
+    );
+    ConkyEntry {
+        desktop,
+        script_path: script_path.to_string(),
+        script,
+    }
 }
 
 /// What to install from the package directory `dir`: (a `.plasmoid` archive, a plasmoid
@@ -3251,6 +3292,15 @@ pub fn safe_uninstall_plan(env: &ExtEnv, ext: &ExtInfo) -> Vec<ExtStep> {
         );
         if env.fs.is_file(&autostart) {
             steps.push(ExtStep::RemoveFile { path: autostart });
+        }
+        // Its launch script (`conky_autostart::script_path`).
+        let launch = format!(
+            "{}/.local/share/autostart-helpers/rexon-conky-{}.sh",
+            env.home,
+            ext.ext_id()
+        );
+        if env.fs.is_file(&launch) {
+            steps.push(ExtStep::RemoveFile { path: launch });
         }
         // The fonts of a widget set from a file — its own directory entirely.
         // (the plan's snapshot does not expand the shared fonts directory — the step always

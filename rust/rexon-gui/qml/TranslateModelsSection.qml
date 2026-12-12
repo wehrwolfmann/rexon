@@ -94,8 +94,10 @@ ColumnLayout {
             Layout.fillWidth: true
             spacing: 4
 
-            RowLayout {
-                Layout.fillWidth: true
+            // «Update» / «Delete» right after the model's line, in one
+            // column for all models (`RexonListRow.qml`).
+            RexonListRow {
+                alignIn: row.parent
                 spacing: 10
 
                 RexonText {
@@ -131,8 +133,8 @@ ColumnLayout {
             }
 
             // Inline confirmation instead of a dialog (Big Picture rule).
-            RowLayout {
-                Layout.fillWidth: true
+            RexonListRow {
+                alignIn: null
                 visible: section.confirming === row.modelData.pair
                 spacing: 10
 

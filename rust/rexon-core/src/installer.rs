@@ -776,11 +776,9 @@ pub fn package_data_dir_candidates_with(
         out.push(own.package_dir());
     }
     out.push(format!("{}/rexon", package_data_dir()));
-    out.push(format!("{}/rexon", LIB_DIR.trim_end_matches('/')));
-    // Home folder install — the same layout (`<~/.local/lib/rexon>/rexon`).
-    if let Some(lib) = user_install_lib_dir(home) {
-        out.push(format!("{lib}/rexon"));
-    }
+    // The system and home folder installs: each in both shapes
+    // ([`installed_layouts`]).
+    out.extend(installed_layouts(home).iter().map(|l| l.package_dir()));
     let mut seen = std::collections::HashSet::new();
     out.retain(|p| seen.insert(p.clone()));
     out
@@ -795,6 +793,21 @@ pub fn user_install_lib_dir(home: &str) -> Option<String> {
         return None;
     }
     install_paths(InstallMode::User, home, None).lib_dir
+}
+
+/// The layouts a Rexon installed by this installer may run from, in order:
+/// the system install, then the home folder install (empty or relative
+/// `home` — none), each first in the plain shape, then as a self-contained
+/// build kept whole inside it (`InstallLayout::bundled` — an install made
+/// from an AppImage).
+pub fn installed_layouts(home: &str) -> Vec<crate::installer_exec::InstallLayout> {
+    use crate::installer_exec::InstallLayout;
+    let user = user_install_lib_dir(home)
+        .and_then(|_| InstallLayout::for_mode(InstallMode::User, home.trim_end_matches('/'), None));
+    std::iter::once(InstallLayout::system())
+        .chain(user)
+        .flat_map(|l| [l.clone(), l.bundled()])
+        .collect()
 }
 
 /// The sign "this is the `rexon/` package": the path of its vendored interface.
@@ -917,13 +930,11 @@ pub fn main_window_candidates_with(
     out.push(PACKAGE_MAIN_WINDOW.to_string());
     // The system install puts the window binary per the package layout
     // (`installer_exec::InstallLayout::main_window`).
-    out.push(format!("{}/{bin}", LIB_DIR.trim_end_matches('/')));
     // ⭐ Fix of 15.09.2026: the home folder install puts the window in the same
     // place per the same layout, but the lookup didn't know it — after such an
     // install the desktop entry went to the classic window.
-    if let Some(lib) = user_install_lib_dir(home) {
-        out.push(format!("{lib}/{bin}"));
-    }
+    // Both installs in both shapes ([`installed_layouts`]).
+    out.extend(installed_layouts(home).iter().map(|l| l.main_window()));
     // The running copy itself where it lies outside the fixed places
     // (`/opt/rexon`, a Steam depot). An AppImage mount is dropped later by
     // [`entry_candidates_for_appimage`]: it dies with the process.
@@ -1053,7 +1064,7 @@ pub fn desktop_content() -> String {
 // TRANSLATORS: Menu entry of Rexon: GenericName shown under the name "Rexon".
 const DESKTOP_GENERIC_NAME: &str = n_("Desktop Environment Manager");
 // TRANSLATORS: Menu entry of Rexon: tooltip/description.
-const DESKTOP_COMMENT: &str = n_("Universal desktop environment manager for Linux");
+const DESKTOP_COMMENT: &str = n_("Desktops, themes, wallpapers and widgets in one place");
 const DESKTOP_KEYWORDS: &str =
     // TRANSLATORS: Search keywords of the menu entry: words separated by ";" and ending with ";". Translate or add words in your language; do not remove the separators.
     n_("desktop;environment;DE;settings;system;cinnamon;xfce;mate;gnome;kde;plasma;");
@@ -1063,9 +1074,9 @@ const DESKTOP_ACTION_INSTALL: &str = n_("Install Desktop Environment");
 const DESKTOP_ACTION_BACKUPS: &str = n_("Manage Backups");
 // TRANSLATORS: Quick action in the right-click menu of the Rexon menu entry.
 const DESKTOP_ACTION_COMPARE: &str = n_("Compare Desktop Environments");
-// TRANSLATORS: Quick action in the right-click menu of the Rexon menu entry (KDE only).
+// TRANSLATORS: Quick action in the right-click menu of the Rexon menu entry.
 const DESKTOP_ACTION_RECOVER: &str = n_("🛟 Recover desktop appearance (emergency)");
-// TRANSLATORS: Separate menu entry (KDE only) for the emergency appearance rollback.
+// TRANSLATORS: Separate menu entry for the emergency appearance rollback.
 const RECOVER_NAME: &str = n_("Rexon — Recover desktop appearance");
 // TRANSLATORS: GenericName of the emergency rollback menu entry.
 const RECOVER_GENERIC_NAME: &str = n_("Emergency appearance rollback");
@@ -1073,7 +1084,7 @@ const RECOVER_COMMENT: &str =
     // TRANSLATORS: Description of the emergency rollback menu entry.
     n_("Restore the standard desktop look if an applied theme broke it or Rexon won't start");
 // TRANSLATORS: Search keywords of the emergency rollback entry, separated by ";" and ending with ";".
-const RECOVER_KEYWORDS: &str = n_("rexon;recover;kde;plasma;theme;emergency;");
+const RECOVER_KEYWORDS: &str = n_("rexon;recover;restore;theme;appearance;emergency;");
 // TRANSLATORS: Name of the system action in the password dialog (polkit): installing an SDDM or Plymouth theme.
 const SYSTEM_POLICY_DESCRIPTION: &str = n_("Install a system theme (SDDM / Plymouth)");
 pub(crate) const POLICY_MESSAGE_SYSTEM_THEME: &str =
@@ -1084,7 +1095,7 @@ pub(crate) const POLICY_MESSAGE_SYSTEM_THEME: &str =
 /// `_get_desktop_content`.
 ///
 /// Quick actions go to the same entry as the main launch: the Rust window
-/// understands `--page=` and `--recover-kde` through the same door as Python
+/// understands `--page=` and `--recover` through the same door as Python
 /// (`cli::start_section` / `cli::run_headless`).
 ///
 /// ⭐ Fixed in the port: the keys `X-GNOME-UsesNotifications` and
@@ -1102,8 +1113,8 @@ pub(crate) const POLICY_MESSAGE_SYSTEM_THEME: &str =
 /// removed. The restriction came from the first snapshot without a rationale,
 /// while the product itself installs Hyprland, sway, niri, LXQt, COSMIC too —
 /// there was no menu item there at all, and Rexon could only be started from a
-/// terminal. The main desktop entry needs no restriction in any environment.
-/// `rexon-recover.desktop` keeps it ([`recover_desktop_content_for`]).
+/// terminal. The main desktop entry needs no restriction in any environment,
+/// and since 07.12.2026 neither does `rexon-recover.desktop`.
 pub fn desktop_content_for(entry: &LaunchEntry) -> String {
     use crate::system_l10n::desktop_key as key;
     let actions = "InstallDE;Backup;Compare;Recover;";
@@ -1158,7 +1169,7 @@ pub fn desktop_content_for(entry: &LaunchEntry) -> String {
         install = page("install"),
         backups = page("backups"),
         compare = page("compare"),
-        recover = entry.exec(&[crate::app::RECOVER_KDE_FLAG]),
+        recover = entry.exec(&[crate::app::RECOVER_FLAG]),
     )
 }
 
@@ -1171,11 +1182,12 @@ pub fn recover_desktop_content() -> String {
 /// Content of `rexon-recover.desktop` for the given entry — port of
 /// `_get_recover_desktop_content`.
 ///
-/// `OnlyShowIn=KDE` is justified here: `--recover-kde` rolls back the Plasma
-/// Global Theme, in other environments the item has nothing to restore.
+/// No `OnlyShowIn`: since 07.12.2026 `--recover` rolls the look back on every
+/// desktop Rexon supports ([`crate::system_exec::SystemExec::recover`]), not
+/// only the Plasma Global Theme. Until then the entry was `OnlyShowIn=KDE;`.
 ///
 /// The Rust entry is especially apt for the emergency rollback: the
-/// `--recover-kde` route is entirely in the core and runs before Qt starts, it
+/// `--recover` route is entirely in the core and runs before Qt starts, it
 /// doesn't need the interpreter.
 pub fn recover_desktop_content_for(entry: &LaunchEntry) -> String {
     use crate::system_l10n::desktop_key as key;
@@ -1195,13 +1207,12 @@ pub fn recover_desktop_content_for(entry: &LaunchEntry) -> String {
          \n\
          Icon=emblem-important-symbolic\n\
          \n\
-         Categories=Qt;Graphics;\n\
-         OnlyShowIn=KDE;\n",
+         Categories=Qt;Graphics;\n",
         name = key("Name", RECOVER_NAME),
         generic = key("GenericName", RECOVER_GENERIC_NAME),
         comment = key("Comment", RECOVER_COMMENT),
         keywords = key("Keywords", RECOVER_KEYWORDS),
-        recover = entry.exec(&[crate::app::RECOVER_KDE_FLAG]),
+        recover = entry.exec(&[crate::app::RECOVER_FLAG]),
         try_exec = entry.try_exec(),
     )
 }
@@ -1823,8 +1834,8 @@ pub fn system_mode_blocked_reason_in(distro_id: &str, _lang: Lang) -> Option<Str
         return None;
     }
     Some(tr(
-        "On this system (for example, Steam Deck) system folders are \
-         write-protected and wiped by every system update. Rexon will be \
+        "On this system (for example, SteamOS on Steam Deck or Steam Machine) system \
+         folders are write-protected and wiped by every system update. Rexon will be \
          installed into your home folder so that it survives updates.",
     ))
 }
@@ -1870,6 +1881,10 @@ pub fn mode_hint(
     let paths = install_paths(mode, home, xdg_data_home);
     match (paths.lib_dir, paths.desktop_dir) {
         (Some(lib), Some(desktop)) => {
+            let (lib, desktop) = (
+                crate::utils::home_tilde(&lib, home),
+                crate::utils::home_tilde(&desktop, home),
+            );
             // TRANSLATORS: tooltip of an install option; %1 and %2 are folder paths.
             trf("Program files: %1\nMenu shortcut: %2", &[&lib, &desktop])
         }
@@ -2059,7 +2074,7 @@ pub struct PasswordlessConsentTexts {
 /// of Russian text with an English interface), and the English phrase didn't
 /// name the item at all. Now the phrase is one, from the catalog, and the item
 /// in it is in the same language.
-pub fn passwordless_consent_texts(_lang: Lang) -> PasswordlessConsentTexts {
+pub fn passwordless_consent_texts(_lang: Lang, family: PkgFamily) -> PasswordlessConsentTexts {
     let menu = crate::window_menu::MENU_BUTTON;
     let uninstall_label = crate::window_menu::menu_items()
         .into_iter()
@@ -2100,15 +2115,16 @@ pub fn passwordless_consent_texts(_lang: Lang) -> PasswordlessConsentTexts {
              permission is removed together with the application.",
             &[&menu, &uninstall_label],
         ),
-        // The group — by distribution family (`system_plan::polkit_admin_groups`);
-        // the Debian group name is not put into the tooltip: the jargon guard.
+        // The group of THIS system's family, the one the rule is written with
+        // (`system_plan::passwordless_rules_js`): the tooltip said "wheel" on
+        // Debian and LMDE, where administrators are in "sudo" (08.12.2026).
         hint: {
-            let arch = crate::system_plan::polkit_admin_groups(PkgFamily::Arch).join(", ");
+            let groups = crate::system_plan::polkit_admin_groups(family).join(", ");
             // TRANSLATORS: tooltip; %1 is the path of the permission file, %2 the
-            // name(s) of the administrators group (e.g. "wheel").
+            // name(s) of the administrators group (e.g. "wheel" or "sudo, admin").
             trf(
-                "Permission file: %1\nAdministrators group: %2 (Debian and Ubuntu use their own administrators group)",
-                &[&crate::system_plan::REXON_POLKIT_RULES_PATH, &arch],
+                "Permission file: %1\nAdministrators group: %2",
+                &[&crate::system_plan::REXON_POLKIT_RULES_PATH, &groups],
             )
         },
         default_on: PASSWORDLESS_CONSENT_DEFAULT,
@@ -2258,7 +2274,7 @@ pub fn command_path_hint(install_dir: &str, _lang: Lang) -> String {
     trf(
         "The command is in %1, and that folder is not on the list of places the \
          terminal searches for programs.",
-        &[&install_dir],
+        &[&crate::utils::shown_path(install_dir)],
     )
 }
 
@@ -2778,7 +2794,7 @@ pub fn uninstall_removed_link_note(path: &str, _lang: Lang) -> String {
     trf(
         "%1 was a link to another folder. Rexon removed only the link and did not \
          touch what it pointed to.",
-        &[&path],
+        &[&crate::utils::shown_path(path)],
     )
 }
 
@@ -2795,7 +2811,7 @@ pub fn uninstall_kept_link_note(path: &str, _lang: Lang) -> String {
     trf(
         "%1 is a link to another folder. Rexon left it alone: neither the link nor \
          what it points to was touched.",
-        &[&path],
+        &[&crate::utils::shown_path(path)],
     )
 }
 
@@ -3595,6 +3611,12 @@ pub fn uninstall_system_paths(sys: &InstallPaths) -> Vec<String> {
         // removed the program, but its trace stayed on the machine forever.
         crate::system_plan::MATE_GSCHEMA_PATH.to_string(),
     ]);
+    // The menu icons ([`icon_targets`]): without them the hicolor icons and
+    // /usr/share/pixmaps/rexon.png outlived "Uninstall" (LMDE 7, 08.12.2026).
+    paths.extend(icon_paths(
+        sys.icon_root.as_deref().unwrap_or_default(),
+        sys.pixmap_dir.as_deref().unwrap_or_default(),
+    ));
     paths
 }
 
@@ -3628,6 +3650,12 @@ pub fn uninstall_system_script_for(sys: &InstallPaths, paths: &[String]) -> Stri
     }
     lines.push(format!(
         "update-desktop-database {desktop} 2>/dev/null || true"
+    ));
+    // The icons are gone: the menus must not keep them from the icon cache.
+    let icon_root = sys.icon_root.clone().unwrap_or_default();
+    lines.push(format!(
+        "gtk4-update-icon-cache -f -t {icon_root} 2>/dev/null || \
+gtk-update-icon-cache -f -t {icon_root} 2>/dev/null || true"
     ));
     // After removing the override the schemas must be recompiled, otherwise the
     // removed defaults keep acting from `gschemas.compiled`.
@@ -3727,6 +3755,10 @@ pub fn install_candidate_files(p: &InstallPaths) -> Vec<String> {
         format!("{gnome}/{EXT_ID_LEGACY}"),
         format!("{cinnamon}/{EXT_ID_LEGACY}"),
     ]);
+    // The menu icons go too: the window lists what the removal takes.
+    if let (Some(icons), Some(pixmaps)) = (&p.icon_root, &p.pixmap_dir) {
+        out.extend(icon_paths(icons, pixmaps));
+    }
     out
 }
 
@@ -3803,19 +3835,28 @@ pub fn uninstall_user_paths(usr: &InstallPaths, lexists: impl Fn(&str) -> bool) 
         format!("{gnome}/{EXT_ID_LEGACY}"),
         format!("{cinnamon}/{EXT_ID_LEGACY}"),
     ]);
+    paths.extend(
+        icon_paths(&icon_root, &pixmap)
+            .into_iter()
+            .filter(|p| lexists(p)),
+    );
+    paths
+}
+
+/// Every icon path an install may leave under `icon_root` (hicolor) and
+/// `pixmap_dir`: our `rexon.png`/`rexon.svg` in each size folder of
+/// [`ICON_SIZE_DIRS`], then the pixmap. One list for both uninstalls, a
+/// superset of what [`icon_targets`] puts (any icon set).
+pub fn icon_paths(icon_root: &str, pixmap_dir: &str) -> Vec<String> {
+    let root = icon_root.trim_end_matches('/');
+    let mut out: Vec<String> = Vec::new();
     for size_dir in ICON_SIZE_DIRS {
         for ext in ["png", "svg"] {
-            let p = format!("{icon_root}/{size_dir}/apps/rexon.{ext}");
-            if lexists(&p) {
-                paths.push(p);
-            }
+            out.push(format!("{root}/{size_dir}/apps/rexon.{ext}"));
         }
     }
-    let pm = format!("{pixmap}/rexon.png");
-    if lexists(&pm) {
-        paths.push(pm);
-    }
-    paths
+    out.push(format!("{}/rexon.png", pixmap_dir.trim_end_matches('/')));
+    out
 }
 
 /// The uninstall summary: `ok=false` — nothing was installed.
@@ -4005,7 +4046,7 @@ mod first_run_tests {
     use serde_json::{Map, Value};
     use std::collections::{HashMap, HashSet};
 
-    const HOME: &str = "/home/tester";
+    const HOME: &str = "/home/rexon-test-home";
 
     /// A substitute machine: reads nothing from disk or the environment.
     #[derive(Default)]
@@ -4024,7 +4065,7 @@ mod first_run_tests {
         fn plain() -> Self {
             let mut p = FakeProbe {
                 distro: "arch".into(),
-                own: Some("/home/tester/Rexon/rexon-main-window".into()),
+                own: Some("/home/rexon-test-home/Rexon/rexon-main-window".into()),
                 ..Default::default()
             };
             p.env.insert("HOME".into(), HOME.into());
@@ -4168,7 +4209,7 @@ mod first_run_tests {
         for own in [
             "/usr/local/bin/rexon-main-window",
             "/usr/local/lib/rexon/rexon/installer.py",
-            "/home/tester/.local/bin/rexon-main-window",
+            "/home/rexon-test-home/.local/bin/rexon-main-window",
             "/opt/rexon/rexon-main-window",
             "rexon-main-window",
             "/usrx/bin/rexon",
@@ -4197,11 +4238,13 @@ mod first_run_tests {
     #[test]
     fn dev_tree_by_own_path_skips() {
         let mut p = FakeProbe::plain()
-            .with_own("/home/tester/src/rexon_v5/rust/target/release/rexon-main-window");
-        p.root = "/home/tester/src/rexon_v5".into();
+            .with_own("/home/rexon-test-home/src/rexon_v5/rust/target/release/rexon-main-window");
+        p.root = "/home/rexon-test-home/src/rexon_v5".into();
         assert_eq!(
             first_run_offer(&p, &no_settings()),
-            skip(FirstRunSkip::DevTree("/home/tester/src/rexon_v5".into()))
+            skip(FirstRunSkip::DevTree(
+                "/home/rexon-test-home/src/rexon_v5".into()
+            ))
         );
     }
 
@@ -4211,17 +4254,21 @@ mod first_run_tests {
     fn dev_tree_by_symlinked_lib_dir_skips() {
         let mut p = FakeProbe::plain();
         p.symlinks
-            .insert(LIB_DIR.into(), "/home/tester/src/rexon_v5".into());
+            .insert(LIB_DIR.into(), "/home/rexon-test-home/src/rexon_v5".into());
         assert_eq!(
             first_run_offer(&p, &no_settings()),
-            skip(FirstRunSkip::DevTree("/home/tester/src/rexon_v5".into()))
+            skip(FirstRunSkip::DevTree(
+                "/home/rexon-test-home/src/rexon_v5".into()
+            ))
         );
         let mut p = FakeProbe::plain();
-        p.symlinks
-            .insert(user_paths().lib_dir.unwrap(), "/home/tester/tree".into());
+        p.symlinks.insert(
+            user_paths().lib_dir.unwrap(),
+            "/home/rexon-test-home/tree".into(),
+        );
         assert_eq!(
             first_run_offer(&p, &no_settings()),
-            skip(FirstRunSkip::DevTree("/home/tester/tree".into()))
+            skip(FirstRunSkip::DevTree("/home/rexon-test-home/tree".into()))
         );
     }
 
@@ -4467,7 +4514,7 @@ mod wizard_texts_tests {
     use super::*;
     use serde_json::Value;
 
-    const HOME: &str = "/home/tester";
+    const HOME: &str = "/home/rexon-test-home";
 
     /// The language of the checks is the source English, whatever the machine's
     /// locale and whatever catalog lies in the system. The Russian is checked word
@@ -4585,7 +4632,7 @@ mod wizard_texts_tests {
         for distro in ["arch", "steamos"] {
             push_json(serde_json::to_value(welcome_texts(distro, HOME, None, lang)).unwrap());
         }
-        push_json(serde_json::to_value(passwordless_consent_texts(lang)).unwrap());
+        push_json(serde_json::to_value(passwordless_consent_texts(lang, PkgFamily::Arch)).unwrap());
         for mode in [
             InstallMode::System,
             InstallMode::User,
@@ -4925,9 +4972,12 @@ mod wizard_texts_tests {
         assert_eq!(w.modes[1].title, "Just for you");
         // Paths — only in the tooltip and exactly those of install_paths.
         assert!(w.modes[0].hint.contains(LIB_DIR));
-        assert!(w.modes[1]
-            .hint
-            .contains(&format!("{HOME}/.local/lib/rexon")));
+        // A folder in the home reads from ~ (`utils::home_tilde`).
+        assert!(
+            w.modes[1].hint.contains("~/.local/lib/rexon"),
+            "{}",
+            w.modes[1].hint
+        );
         let xdg = welcome_texts("arch", HOME, Some("/data/xdg"), Lang::En);
         assert!(xdg.modes[1].hint.contains("/data/xdg/applications"));
         assert_eq!(mode_hint(InstallMode::Portable, HOME, None, Lang::En), "");
@@ -4951,7 +5001,7 @@ mod wizard_texts_tests {
         );
         assert!(system_mode_blocked_reason("steamos")
             .unwrap()
-            .starts_with("On this system (for example, Steam Deck)"));
+            .starts_with("On this system (for example, SteamOS on Steam Deck or Steam Machine)"));
         assert_eq!(system_mode_blocked_reason_in("arch", Lang::En), None);
     }
 
@@ -5054,7 +5104,7 @@ mod wizard_texts_tests {
     fn consent_is_off_by_default_and_honest() {
         english();
         assert!(!PASSWORDLESS_CONSENT_DEFAULT);
-        let c = passwordless_consent_texts(Lang::En);
+        let c = passwordless_consent_texts(Lang::En, PkgFamily::Arch);
         assert!(!c.default_on);
         assert!(c.who.contains("administrators group"));
         assert!(c.risk.contains("without your confirmation"));
@@ -5081,6 +5131,13 @@ mod wizard_texts_tests {
         assert!(c.hint.contains("wheel"));
         let deb = crate::system_plan::passwordless_rules_js(PkgFamily::Debian);
         assert!(deb.contains("isInGroup(\"sudo\")") && !deb.contains("\"wheel\""));
+        // The tooltip names the group the rule is written with: "sudo" on
+        // Debian, Ubuntu, Mint and LMDE, never "wheel" there.
+        let deb_hint = passwordless_consent_texts(Lang::En, PkgFamily::Debian).hint;
+        assert!(
+            deb_hint.contains("sudo") && !deb_hint.contains("wheel"),
+            "{deb_hint}"
+        );
         assert!(!rule.contains(crate::system_plan::PKG_ACTION));
         assert!(c.what.contains("still ask for the password"), "{}", c.what);
         // 28.09.2026: login and boot screen themes were removed from the rule — the
@@ -5129,18 +5186,18 @@ mod wizard_texts_tests {
 
     #[test]
     fn command_dir_in_path_ignores_trailing_slash() {
-        let dir = "/home/tester/.local/bin";
+        let dir = "/home/rexon-test-home/.local/bin";
         assert!(command_dir_in_path(
             dir,
-            Some("/usr/bin:/home/tester/.local/bin/")
+            Some("/usr/bin:/home/rexon-test-home/.local/bin/")
         ));
         assert!(command_dir_in_path(
-            "/home/tester/.local/bin/",
-            Some("/home/tester/.local/bin")
+            "/home/rexon-test-home/.local/bin/",
+            Some("/home/rexon-test-home/.local/bin")
         ));
         assert!(!command_dir_in_path(
             dir,
-            Some("/usr/bin:/home/tester/.local/binx")
+            Some("/usr/bin:/home/rexon-test-home/.local/binx")
         ));
         assert!(!command_dir_in_path(dir, None));
         assert!(!command_dir_in_path("", Some("")));

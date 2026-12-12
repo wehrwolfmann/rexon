@@ -1693,11 +1693,16 @@ fn no_displays_hint_explains_missing_output() {
 /// XFCE/MATE must not disappear when the package carries no bundle).
 #[test]
 fn display_item_prefers_packaged_module_with_fallback() {
-    let dirs = w::qml_import_dirs("/opt/qml:relative", "/usr/lib/qt6/qml/");
+    let dirs = w::qml_import_dirs("/opt/qml:relative", "/usr/lib/qt6/qml/", true);
     assert_eq!(dirs[0], "/opt/qml");
     assert_eq!(dirs[1], "/usr/lib/qt6/qml", "env first, no duplicates");
     assert!(dirs.contains(&"/usr/lib64/qt6/qml".to_string()));
     assert_eq!(dirs.iter().filter(|d| *d == "/usr/lib/qt6/qml").count(), 1);
+    // Our own Qt (an AppImage): only what the environment names.
+    assert_eq!(
+        w::qml_import_dirs("/opt/qml", "", false),
+        vec!["/opt/qml".to_string()]
+    );
 
     let wrapper = w::system_display_wrapper_path("/run/user/1000", "/home/u");
     assert_eq!(

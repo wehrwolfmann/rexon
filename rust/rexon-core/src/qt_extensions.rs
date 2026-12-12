@@ -29,7 +29,8 @@
 //!      light one that is white on white. The color now comes as a pair from
 //!      [`crate::ui_base`], as rule #9 requires;
 //!   3. in the light theme the disabled button of the "Install" block had
-//!      `color: rgba(255,255,255,0.55)` — "Steam Workshop" was indistinguishable;
+//!      `color: rgba(255,255,255,0.55)` — "Steam Workshop" was indistinguishable
+//!      (since 0.1.4 a source that does not work is not shown at all);
 //!   4. pressing a filter button with an EMPTY extension list hid the "No
 //!      extensions yet" hint instead of showing it (in `_refresh` the same
 //!      branch worked correctly). There is now a single empty state —
@@ -46,7 +47,7 @@ use serde_json::{Map, Value};
 use crate::constants;
 use crate::ext_manager;
 use crate::extension::Extension;
-use crate::i18n::{tr, trc, trf};
+use crate::i18n::{fill_plain, tr, trc, trf};
 
 // ============================================================================
 // Fixed labels and sizes of the tab
@@ -107,19 +108,54 @@ pub fn my_header_text() -> String {
 pub fn install_section_header() -> String {
     tr("⬇️ Install")
 }
-pub fn roadmap_note() -> String {
-    tr("🚧 Coming soon: Steam Workshop for .rxn appearance packs and extensions.")
+
+/// The "Create your own" header button: it opens the help on building an
+/// `.rxn`. It sits next to "+ Install from File" rather than in the "Install"
+/// block: it installs nothing, and as the block's last tile it read as a
+/// leftover.
+pub const CREATE_ICON: &str = "✏️";
+pub fn create_button_text() -> String {
+    format!("{CREATE_ICON} {}", tr("Create Your Own"))
+}
+pub fn create_button_tooltip() -> String {
+    tr("How to make your own .rxn extension")
 }
 
+/// The empty-state hint names no button: the one install button stands at the
+/// top of the page, and repeating its label in bold read as a second button.
+/// The icon is not part of the text (see [`empty_icon`]).
 pub fn empty_no_extensions() -> String {
     tr(
-        "📭 No extensions yet. Drag an .rxn file into the window or \
-click <b>“+ Install from File”</b>. Windows .themepack, .deskthemepack \
-and .msstyles files work too.",
+        "No extensions yet. Drag an .rxn file into the window or install one \
+with the button at the top. Windows .themepack, .deskthemepack and .msstyles \
+files work too.",
     )
 }
 pub fn empty_no_match() -> String {
-    tr("🔍 Nothing matches the current filters.")
+    tr("Nothing matches the current filters.")
+}
+
+/// The empty-state icon, drawn on its own at [`EMPTY_ICON_POINT_SIZE`]. Inside
+/// the hint it took the hint's text size and read as a dot beside the
+/// 20-point page title. Empty — there is no empty state.
+pub fn empty_icon(filtered: usize, total: usize) -> &'static str {
+    if total == 0 {
+        "📭"
+    } else if filtered == 0 {
+        "🔍"
+    } else {
+        ""
+    }
+}
+/// The same size as the stand-in icon of a tile without a picture.
+pub const EMPTY_ICON_POINT_SIZE: i32 = PLACEHOLDER_POINT_SIZE;
+
+/// Search, filter chips, the grid/list switch and the counts are shown only
+/// when there is something to search, filter, switch and count. With nothing
+/// installed they were a search field over emptiness, a lone "All" chip and
+/// "Installed: 0 • Active: 0".
+pub fn browse_controls_visible(total: usize) -> bool {
+    total > 0
 }
 
 pub const UNINSTALL_ICON: &str = "🗑️";
@@ -175,38 +211,48 @@ pub const DANGER_FILL_HOVER_ALPHA: f64 = 0.4;
 
 /// Title and filter of the file chooser dialog.
 pub fn file_dialog_title() -> String {
-    tr("Choose an .rxn file")
+    tr("Choose an extension or a Windows theme")
 }
+
+/// The filter of «Install from File»: first every file the button installs
+/// (`.rxn` and every Windows format of [`importers::IMPORT_GROUPS`]), then
+/// `.rxn` alone, the Windows groups and «All files».
+///
+/// A deliberate change (12.12.2026, the first robot run with a real
+/// `.themepack`): the dialog opened on «Rexon extensions (*.rxn)», so a
+/// person who downloaded a Windows theme saw an empty folder, and the
+/// second group named only four of the formats the importers take
+/// (no icons, cursors, cursor archives, DreamScene videos, gadgets).
+///
+/// [`importers::IMPORT_GROUPS`]: crate::importers::IMPORT_GROUPS
 pub fn file_dialog_filter() -> String {
-    // TRANSLATORS: file filter of a file dialog; keep the ";;" separators
-    // and the patterns in parentheses exactly as they are.
-    tr("Rexon extensions (*.rxn);;\
-Windows themes (*.themepack *.deskthemepack *.theme *.msstyles);;\
-All files (*)")
+    let windows = crate::importers::import_dialog_filter();
+    let masks: Vec<String> = std::iter::once("*.rxn".to_string())
+        .chain(
+            crate::importers::IMPORT_GROUPS
+                .iter()
+                .flat_map(|(_, exts)| exts.iter().map(|e| format!("*.{e}"))),
+        )
+        .collect();
+    format!(
+        "{};;{};;{windows}",
+        // TRANSLATORS: file dialog filter; %1 is the list of file masks.
+        trf("Extensions and Windows themes (%1)", &[&masks.join(" ")]),
+        tr("Rexon extensions (*.rxn)"),
+    )
 }
 
-/// File extensions the tab accepts by drag-and-drop.
-pub const DROP_EXTENSIONS: &[&str] = &[
-    ".rxn",
-    ".themepack",
-    ".deskthemepack",
-    ".theme",
-    ".msstyles",
-    ".cur",
-    ".ani",
-    ".inf",
-    ".curxptheme",
-    ".7tsp",
-];
-
-/// Whether we accept this file by drag-and-drop (case-insensitive suffix comparison).
+/// Whether we accept this file by drag-and-drop (case-insensitive suffix
+/// comparison): the same files as «Install from File» — `.rxn` and every
+/// Windows format the importers take. The list used to be its own copy and
+/// had drifted (no `.ico`, cursor archives, DreamScene videos, gadgets).
 pub fn is_supported_drop(path: &str) -> bool {
     let lower = path.to_lowercase();
     let suffix = match lower.rfind('.') {
         Some(pos) => &lower[pos..],
         None => return false,
     };
-    DROP_EXTENSIONS.contains(&suffix)
+    suffix == ".rxn" || crate::importers::is_importable_ext(suffix)
 }
 
 // ============================================================================
@@ -488,35 +534,37 @@ pub const INSTALL_SOURCE_MIN_HEIGHT: i32 = 70;
 pub const INSTALL_SOURCE_MIN_WIDTH: i32 = 160;
 pub const INSTALL_SOURCE_MAX_WIDTH: i32 = 220;
 
-/// Three sources of extensions: a file, the Steam Workshop (disabled for now),
-/// your own.
+/// Whether extensions can be installed from the Steam Workshop. Not yet: until
+/// it works the Workshop is not shown at all — a grey "coming soon" tile and a
+/// "Coming soon" line promised what the page could not do.
+pub const STEAM_WORKSHOP_READY: bool = false;
+
+/// Icon size of an "Install" block tile: the icon sits above the label at
+/// icon size, not at the label's text size.
+pub const INSTALL_SOURCE_ICON_POINT_SIZE: i32 = 24;
+
+/// Sources of the "⬇ Install" block that work now. "From file" is not here:
+/// it is the header's "+ Install from File", and a second button doing the
+/// same thing made a person wonder what the difference was. "Create your own"
+/// is a header button too ([`create_button_text`]). Empty — the block is not
+/// shown ([`install_section_visible`]).
 pub fn install_sources() -> Vec<InstallSource> {
-    vec![
-        InstallSource {
-            kind: "file".into(),
-            icon: "📦".into(),
-            label: tr("From File"),
-            tooltip: tr("Open an .rxn, .themepack or Windows theme"),
-            enabled: true,
-        },
-        InstallSource {
+    let mut out = Vec::new();
+    if STEAM_WORKSHOP_READY {
+        out.push(InstallSource {
             kind: "workshop".into(),
             icon: "🎮".into(),
-            // The button is disabled, and a tooltip on a disabled one cannot be
-            // seen: the reason is right in the label, otherwise a gray tile without
-            // words would read as breakage.
-            label: tr("Steam Workshop — coming soon"),
-            tooltip: tr("Coming soon — Steam Workshop integration"),
-            enabled: false,
-        },
-        InstallSource {
-            kind: "create".into(),
-            icon: "✏️".into(),
-            label: tr("Create Your Own"),
-            tooltip: tr("How to make your own .rxn extension"),
+            label: tr("Steam Workshop"),
+            tooltip: String::new(),
             enabled: true,
-        },
-    ]
+        });
+    }
+    out
+}
+
+/// The "⬇ Install" block is shown only when it has a source to offer.
+pub fn install_section_visible() -> bool {
+    !install_sources().is_empty()
 }
 
 // ============================================================================
@@ -1038,14 +1086,6 @@ pub struct Detail {
     pub ext_id: String,
 }
 
-/// Collapse the home directory to `~`, as the original showed it.
-pub fn shorten_home(path: &str, home: &str) -> String {
-    if home.is_empty() {
-        return path.to_string();
-    }
-    path.replace(home, "~")
-}
-
 /// Build the detailed view. `readme` — the already read text or `None`.
 pub fn detail(ext: &ExtView, readme: Option<&str>, home: &str) -> Detail {
     let mut meta = vec![
@@ -1113,7 +1153,10 @@ pub fn detail(ext: &ExtView, readme: Option<&str>, home: &str) -> Detail {
         body_html,
         tags_line,
         tech_html: tech.join("  ·  "),
-        path_html: format!("📁 <tt>{}</tt>", escape_html(&shorten_home(&ext.dir, home))),
+        path_html: format!(
+            "📁 <tt>{}</tt>",
+            escape_html(&crate::utils::home_tilde(&ext.dir, home))
+        ),
         dir: ext.dir.clone(),
         ext_id: ext.ext_id.clone(),
     }
@@ -1182,7 +1225,8 @@ extension.rxn (ZIP):
 <code>theme-gtk, theme-icons, theme-cursors, theme-sounds,
 theme-kde-global, theme-kde-colors, theme-kde-plasma, theme-kvantum,
 theme-window-decoration, theme-login-screen, theme-plymouth, theme-conky,
-theme-bundle, theme-plasmoid, wallpaper-pack, font-pack</code></p>
+theme-bundle, theme-plasmoid, wallpaper-pack, wallpaper-video-adaptive,
+font-pack</code></p>
 
 <p><b>Desktop customization</b> — Rexon puts it into that desktop's own
 folder and turns it on with the desktop's own tools:<br>
@@ -1190,9 +1234,10 @@ folder and turns it on with the desktop's own tools:<br>
 kde-wallpaper-plugin, theme-kde-splash, theme-kde-lockscreen,
 gnome-shell-extension, theme-gnome-shell, cinnamon-applet, cinnamon-desklet,
 cinnamon-extension, theme-cinnamon, nemo-action, theme-xfwm4, theme-marco,
-theme-lxqt</code></p>
+caja-action, theme-lxqt, theme-openbox</code></p>
 
-<p><b>Extensions</b> (you get a warning on install — they run code):<br>
+<p><b>Extensions</b> (they run code: install them only from authors you
+trust):<br>
 <code>desktop-tool</code>, <code>plugin</code></p>
 
 <h3>📦 Packing</h3>
@@ -1202,15 +1247,42 @@ zip -r ../my-extension.rxn .
 </pre>
 
 <p>Drag the finished <code>.rxn</code> into the Rexon window or click
-<b>「📦 From File」</b>.</p>
-
-<h3>🔗 Full documentation</h3>
-<p>In the Rexon sources: <code>extensions/constants.py</code> has the full list
-of types and install paths.</p>
+<b>「＋ Install from File」</b>.</p>
 "#,
     );
+    // The reference link is a string of its own: the URL is filled in by the
+    // code, so a translation can neither break it nor point it elsewhere.
+    // `fill_plain`: a right-to-left isolate inside `href` would break the link.
+    let reference = fill_plain(
+        &tr(
+            // TRANSLATORS: the last section of the "Create Your Own" help, in
+            // HTML. Keep the tags and %1 (the address of the page) as they are.
+            r#"<h3>🔗 Full documentation</h3>
+<p>Every type, every manifest field and where Rexon installs each type:
+<a href="%1">the .rxn format reference</a>.</p>
+"#,
+        ),
+        &[&rxn_format_url()],
+    );
     // The archive tree, JSON and commands — left to right in any language.
-    crate::ui_base::pre_left_to_right(&body)
+    crate::ui_base::pre_left_to_right(&format!("{body}\n{reference}"))
+}
+
+/// The format reference for extension authors (`docs/rxn-format.md`).
+pub const RXN_FORMAT_URL: &str =
+    "https://github.com/wehrwolfmann/rexon/blob/main/docs/rxn-format.md";
+/// Its Russian version (`docs/rxn-format.ru.md`).
+pub const RXN_FORMAT_URL_RU: &str =
+    "https://github.com/wehrwolfmann/rexon/blob/main/docs/rxn-format.ru.md";
+
+/// The format reference in the interface language: the page exists in English
+/// and Russian, every other language gets the English one.
+pub fn rxn_format_url() -> &'static str {
+    if crate::i18n::current_language().starts_with("ru") {
+        RXN_FORMAT_URL_RU
+    } else {
+        RXN_FORMAT_URL
+    }
 }
 
 // ============================================================================

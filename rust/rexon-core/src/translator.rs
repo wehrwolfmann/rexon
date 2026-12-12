@@ -120,7 +120,21 @@ use serde::Serialize;
 /// translated, mentions `@nick` are prose, short French comments are
 /// French. Without the bump «Purchase Alterf Pro на Ко-фи Shop» would live
 /// in the cache until the TTL ended.
-pub const TRANSLATOR_VERSION: u32 = 11;
+///
+/// `12` — APPEARANCE TERMS (06.12, KDE Store «IRIX System Font», OCS
+/// 2360555): terms go to the engine under carriers and come back declined
+/// ([`crate::translator_terms`]: «терминальным шрифтом», «тема звуков»,
+/// «свой шрифт»), font settings lines and style values have ready forms
+/// («Меню: жирный курсив 12 pt»), «fontsmith» is read as a font designer.
+/// Without the bump «Смелый курс 12 pt» and «клеммным шрифтом» would live
+/// in the cache until the TTL ended.
+///
+/// `13` — PHRASE TITLES (06.12, Cinnamon Spices «Send to telegram», a Caja
+/// action): a single word of a title that is a phrase is guarded only where
+/// the text makes it a name, so the verb «Send» at a sentence start is
+/// translated, and the lower-case messenger is «Telegram». Without the bump
+/// «Send файлы на telegram» would live in the cache until the TTL ended.
+pub const TRANSLATOR_VERSION: u32 = 13;
 
 // ── src_hash (translation cache key) ───────────────────────────────────────
 
@@ -1646,10 +1660,12 @@ fn is_meaningful_name_word(word: &str) -> bool {
 /// is such a chain) requires a case match by [`name_casing_matches`],
 /// otherwise the item «Dark» would eat the word `dark` in prose. The rule
 /// lives in [`guarded_name_at`] and is shared by both lists.
-fn guarded_name_variants(name: &str) -> Vec<Vec<String>> {
+fn guarded_name_variants(name: &str) -> Vec<NameVariant> {
     let Some(words) = guarded_name_words(name) else {
         return Vec::new();
     };
+    let phrase = is_phrase_title(&words);
+    let weak = |w: &str| phrase && is_weak_title_word(&words, w);
     // An identifier name (`conky_calendar`, `conky_grey`) is one token: its
     // parts are ordinary words of the description («displays calendar and
     // quotes» kept «calendar» in Latin, OCS 1115067, 29.11.2026), and the
@@ -1659,7 +1675,7 @@ fn guarded_name_variants(name: &str) -> Vec<Vec<String>> {
     // in Latin all through the package's description and broke the sentence
     // around it (AUR, 29.11.2026).
     if is_snake_case(name.trim()) || is_package_identifier(name.trim()) {
-        return vec![words];
+        return vec![NameVariant { words, weak: false }];
     }
     let mut out: Vec<Vec<String>> = vec![words.clone()];
     let mut group: Vec<String> = Vec::new();
@@ -1694,7 +1710,62 @@ fn guarded_name_variants(name: &str) -> Vec<Vec<String>> {
         }
         fresh
     });
-    out
+    out.into_iter()
+        .map(|words| NameVariant {
+            weak: words.len() == 1 && weak(&words[0]),
+            words,
+        })
+        .collect()
+}
+
+/// One way an item name is recognized in a description: a chain of its
+/// words ([`guarded_name_variants`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct NameVariant {
+    words: Vec<String>,
+    /// A single word of a PHRASE title whose own spelling there is no sign
+    /// of a name ([`is_weak_title_word`]): it counts as the name only where
+    /// the text itself makes it one — a capital in the middle of a sentence,
+    /// quotes, a theme word after it ([`guarded_name_at`]).
+    weak: bool,
+}
+
+/// A title that is a phrase, not a brand: it has a lower-case word that is
+/// neither a descriptive word ([`NAME_FILLER_WORDS`]) nor a known name in
+/// any case. «Send to telegram» (Cinnamon Spices, Caja action) is a phrase;
+/// «Nordic KDE», «Sweet Mars LAF Plasma 6», «Mimosa Dark - Conky theme»,
+/// «Layan-kde» are brands — every word of theirs is a name or a filler.
+fn is_phrase_title(words: &[String]) -> bool {
+    words.len() > 1
+        && words.iter().any(|w| {
+            w.chars().next().is_some_and(char::is_lowercase)
+                && !NAME_FILLER_WORDS.contains(&w.to_lowercase().as_str())
+                && !is_product_name_token(w)
+        })
+}
+
+/// A word of a phrase title whose spelling in the title says nothing about a
+/// name: the first word with only its first letter capital (the capital of
+/// the sentence, «Send» of «Send to telegram») and a lower-case word
+/// («telegram»). A capital further in the title («Open in Kitty»), all caps
+/// or an inner capital (`GitHub`) are the author's sign of a name.
+fn is_weak_title_word(words: &[String], word: &str) -> bool {
+    let rest_lower = word.chars().skip(1).all(|c| !c.is_uppercase());
+    let first = word.chars().next();
+    if first.is_some_and(char::is_lowercase) {
+        return rest_lower;
+    }
+    rest_lower && words.first().is_some_and(|w| w == word)
+}
+
+/// Whether the word run `k` opens a sentence: nothing but punctuation and
+/// spaces before it, or a sentence end, a list mark or a dash right before it
+/// (the same rule as the guessed names of
+/// [`crate::translator_glossary::latin_names_in`]).
+fn starts_sentence(text: &str, runs: &[(usize, usize)], k: usize) -> bool {
+    let from = if k == 0 { 0 } else { runs[k - 1].1 };
+    let gap = &text[from..runs[k].0];
+    k == 0 || gap.contains(['.', '!', '?', ':', ';', '\n', '•', '—', '–', '(']) || gap.trim() == "-"
 }
 
 /// A guarded name starting at RUN `k`: how many runs it takes (`None` — no
@@ -1740,16 +1811,25 @@ fn guarded_name_at(
     text: &str,
     runs: &[(usize, usize)],
     k: usize,
-    guarded: &[Vec<String>],
+    guarded: &[NameVariant],
 ) -> Option<usize> {
-    for words in guarded {
+    for NameVariant { words, weak } in guarded {
         if k + words.len() > runs.len() {
             continue;
         }
         let matched = words.iter().enumerate().all(|(i, word)| {
             let (s, e) = runs[k + i];
             let found = &text[s..e];
-            let same = if words.len() == 1 {
+            let same = if words.len() == 1 && *weak {
+                // A weak word of a phrase title: a name only where the text
+                // makes it one. «Send files to telegram» is a sentence with
+                // the verb «Send»; «use Send for this» keeps it.
+                let capital = found.chars().next().is_some_and(char::is_uppercase);
+                (found.eq_ignore_ascii_case(word) && lowercase_name_in_context(text, runs, k))
+                    || (capital
+                        && name_casing_matches(word, found)
+                        && !starts_sentence(text, runs, k))
+            } else if words.len() == 1 {
                 name_casing_matches(word, found)
                     || (found.eq_ignore_ascii_case(word)
                         && lowercase_name_in_context(text, runs, k))
@@ -1820,12 +1900,17 @@ pub fn mask_names_exact(text: &str, guarded: &[&str], exact: &[&str]) -> MaskedN
     // the whole chain «Sweet Mars LAF Plasma 6» before the group «Sweet
     // Mars», and that before a lone «Sweet». The sort is stable, so the
     // [`guarded_name_variants`] order within one length is kept.
-    let mut extra: Vec<Vec<String>> = guarded
+    let mut extra: Vec<NameVariant> = guarded
         .iter()
         .flat_map(|n| guarded_name_variants(n))
         .collect();
-    extra.extend(exact.iter().filter_map(|n| guarded_name_words(n)));
-    extra.sort_by(|a, b| b.len().cmp(&a.len()));
+    extra.extend(
+        exact
+            .iter()
+            .filter_map(|n| guarded_name_words(n))
+            .map(|words| NameVariant { words, weak: false }),
+    );
+    extra.sort_by_key(|a| std::cmp::Reverse(a.words.len()));
 
     // Technical text inside a phrase (path, link, file, variable, `code`) —
     // under a placeholder on a par with names ([`technical_spans`]). A name

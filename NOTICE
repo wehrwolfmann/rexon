@@ -239,6 +239,8 @@ Use in Rexon:
 open-wallpaper-engine (plugin org.waywallen.open-wallpaper-engine)
 ------------------------------------------------------------------
 https://github.com/waywallen/open-wallpaper-engine
+Authors: hypengw, catsout (the upstream commit history; the GPL-2.0 text
+carries no copyright line of its own)
 License: GPL-2.0-only (clarified by upstream on 2026-09-24)
 
 Use in Rexon:
@@ -261,7 +263,7 @@ Use in Rexon:
     /usr/lib/rexon/engine/plugins/org.waywallen.open-wallpaper-engine/
     (open-wallpaper-engine-0.4.1.gitfb25f983.rexon2-linux-x86_64.zip,
     sha256 c260f251…ff4f).
-    The zip is published on the Rexon release page next to its source.
+    The zip is published on the Rexon v0.1.3 release page next to its source.
     In the package this is "mere aggregation" (GPL-2 §2).
     GPL-2 §3(a): the complete corresponding source of that build —
     together with the build dependencies from lito.lock and the CEF wrapper
@@ -295,6 +297,7 @@ fxtranslate (engine for automatic translation of descriptions)
 --------------------------------------------------------------
 https://crates.io/crates/fxtranslate (version 0.4.2)
 Repository in the crate metadata: https://github.com/gregtatum/translations
+Authors: Greg Tatum (the crate's owner on crates.io)
 (directory inference-rs/crates/fxtranslate of the inference-rs branch)
 License: MPL-2.0
 
@@ -356,6 +359,7 @@ Use in Rexon:
 Firefox en→ru translation model (NOT in the tree, IS shipped)
 -------------------------------------------------------------
 https://github.com/mozilla/translations
+Authors: Mozilla
 Model files: the Mozilla bucket
 https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data
 /models/en-ru/student_base_AYqN3ysXRp2EGkEqeaA5Rg/exported
@@ -396,6 +400,7 @@ Use in Rexon:
 mpv / libmpv (login splash)
 ---------------------------
 https://mpv.io, https://github.com/mpv-player/mpv
+Authors: mpv-player (the mpv developers)
 License: GPL-2.0-or-later (the distribution build; mpv in Arch/CachyOS is
 GPL-2.0-or-later AND LGPL-2.1-or-later)
 

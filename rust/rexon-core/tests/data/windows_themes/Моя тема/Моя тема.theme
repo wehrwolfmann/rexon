@@ -1,0 +1,39 @@
+; own test theme (CC0)
+[Theme]
+DisplayName=Моя тема
+
+[CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}\DefaultIcon]
+DefaultValue=%ThemeDir%Icons\Computer.ico
+
+[CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\DefaultIcon]
+Full=%ThemeDir%Icons\TrashFull.ico
+Empty=%ThemeDir%Icons\Trash.ico
+
+[Control Panel\Cursors]
+Arrow=%ThemeDir%Cursors\Robot Arrow.cur
+Wait=%ThemeDir%Cursors\Robot Busy.ani
+Hand=%ThemeDir%Cursors\Robot Link.cur
+DefaultValue=Моя тема
+
+[Control Panel\Colors]
+Background=58 110 165
+Hilight=0 120 215
+
+[Control Panel\Desktop]
+Wallpaper=%ThemeDir%DesktopBackground\Robot 1.jpg
+TileWallpaper=0
+WallpaperStyle=10
+
+[Slideshow]
+Interval=60000
+Shuffle=1
+ImagesRootPath=%ThemeDir%DesktopBackground
+
+[VisualStyles]
+Path=%SystemRoot%\resources\themes\Aero\Aero.msstyles
+ColorStyle=NormalColor
+Size=NormalSize
+ColorizationColor=0XC40078D7
+
+[MasterThemeSelector]
+MTSM=DABJDKT

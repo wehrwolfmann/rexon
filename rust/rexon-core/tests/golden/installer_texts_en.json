@@ -20,7 +20,7 @@
         "mode": "user",
         "title": "Just for you",
         "description": "Rexon will appear in the application menu for you only. No password is needed, but this option does not install missing components either.",
-        "hint": "Program files: /home/tester/.local/lib/rexon\nMenu shortcut: /home/tester/.local/share/applications",
+        "hint": "Program files: ~/.local/lib/rexon\nMenu shortcut: ~/.local/share/applications",
         "blocked": ""
       }
     ],
@@ -44,13 +44,13 @@
         "title": "For everyone on this computer",
         "description": "Rexon will appear in the application menu for everyone who uses this computer. The administrator password is needed once. Missing components are installed along the way, and Rexon will ask for the password less often when changing the system.",
         "hint": "Program files: /usr/local/lib/rexon\nMenu shortcut: /usr/share/applications",
-        "blocked": "On this system (for example, Steam Deck) system folders are write-protected and wiped by every system update. Rexon will be installed into your home folder so that it survives updates."
+        "blocked": "On this system (for example, SteamOS on Steam Deck or Steam Machine) system folders are write-protected and wiped by every system update. Rexon will be installed into your home folder so that it survives updates."
       },
       {
         "mode": "user",
         "title": "Just for you",
         "description": "Rexon will appear in the application menu for you only. No password is needed, but this option does not install missing components either.",
-        "hint": "Program files: /home/tester/.local/lib/rexon\nMenu shortcut: /home/tester/.local/share/applications",
+        "hint": "Program files: ~/.local/lib/rexon\nMenu shortcut: ~/.local/share/applications",
         "blocked": ""
       }
     ],
@@ -80,7 +80,7 @@
         "mode": "user",
         "title": "Just for you",
         "description": "Rexon will appear in the application menu for you only. No password is needed, but this option does not install missing components either.",
-        "hint": "Program files: /home/tester/.local/lib/rexon\nMenu shortcut: /data/xdg/applications",
+        "hint": "Program files: ~/.local/lib/rexon\nMenu shortcut: /data/xdg/applications",
         "blocked": ""
       }
     ],
@@ -97,7 +97,7 @@
     "who": "Who: members of the administrators group, and only while they are sitting at this computer. Remote logins are asked for the password as usual.",
     "risk": "The risk: any program running under your account will be able to install desktop environments from Rexon's list through Rexon (and turn on their login screen if the system has none) without your confirmation.",
     "undo": "How to undo: uninstall Rexon from its menu (☰ → “🗑️ Uninstall Rexon”) — the permission is removed together with the application.",
-    "hint": "Permission file: /etc/polkit-1/rules.d/49-rexon-nopasswd.rules\nAdministrators group: wheel (Debian and Ubuntu use their own administrators group)",
+    "hint": "Permission file: /etc/polkit-1/rules.d/49-rexon-nopasswd.rules\nAdministrators group: wheel",
     "defaultOn": false
   },
   "progress_system": {
@@ -115,7 +115,7 @@
   "install_done_user": "Rexon is installed just for you.",
   "mode_title_user": "Just for you",
   "mode_description_user": "Rexon will appear in the application menu for you only. No password is needed, but this option does not install missing components either.",
-  "mode_hint_user": "Program files: /home/tester/.local/lib/rexon\nMenu shortcut: /home/tester/.local/share/applications",
+  "mode_hint_user": "Program files: ~/.local/lib/rexon\nMenu shortcut: ~/.local/share/applications",
   "progress_portable": {
     "title": "Installing Rexon",
     "subtitle": "Please wait."
@@ -168,10 +168,10 @@
     "title": "Done — Rexon is installed",
     "description": "Rexon is in the application menu — just for you.",
     "notes": [
-      "On this system (for example, Steam Deck) system folders are write-protected and wiped by every system update. Rexon will be installed into your home folder so that it survives updates.",
+      "On this system (for example, SteamOS on Steam Deck or Steam Machine) system folders are write-protected and wiped by every system update. Rexon will be installed into your home folder so that it survives updates.",
       "Start Rexon from the application menu: the “rexon” command may not be found in a terminal with this option."
     ],
-    "hint": "The command is in /home/tester/.local/bin, and that folder is not on the list of places the terminal searches for programs.",
+    "hint": "The command is in /home/rexon-test-home/.local/bin, and that folder is not on the list of places the terminal searches for programs.",
     "detailsTitle": "",
     "details": "",
     "unavailableTitle": "",
@@ -637,10 +637,10 @@
   "dependencies_failed": "The parts Rexon cannot start without could not be installed: the Qt6 framework, the wallpaper layer under the desktop, the video player and the Vulkan loader. Nothing in the system was changed — Rexon was not installed.",
   "portable_no_install": "No installation needed: Rexon runs straight from its folder.",
   "command_path_notice": "Start Rexon from the application menu: the “rexon” command may not be found in a terminal with this option.",
-  "command_path_hint": "The command is in /home/tester/.local/bin, and that folder is not on the list of places the terminal searches for programs.",
+  "command_path_hint": "The command is in /home/rexon-test-home/.local/bin, and that folder is not on the list of places the terminal searches for programs.",
   "wizard_window_title": "Install Rexon",
   "dry_run": "Trial run: Rexon will walk through the wizard to the end, but will install nothing and change nothing on this computer.",
-  "blocked_steamos": "On this system (for example, Steam Deck) system folders are write-protected and wiped by every system update. Rexon will be installed into your home folder so that it survives updates.",
+  "blocked_steamos": "On this system (for example, SteamOS on Steam Deck or Steam Machine) system folders are write-protected and wiped by every system update. Rexon will be installed into your home folder so that it survives updates.",
   "blocked_arch": null,
   "without_install": [
     "Rexon will not appear in the application menu — you will have to start it from the folder it is in.",

@@ -1022,6 +1022,9 @@ impl qobject::DesktopsModel {
             QString::from("modal_dim"),
             qstr(&ui_base::modal_dim_argb_hex()),
         );
+        // The irreversible-action button (`RexonDangerButton`) reads these keys:
+        // every page palette carries them, one helper (rule #12).
+        crate::extensions_page::insert_danger_tones(&mut out);
         out
     }
 
@@ -1135,7 +1138,8 @@ impl qobject::DesktopsModel {
                 qstr(&if row.available {
                     String::new()
                 } else {
-                    qd::unavailable_notice()
+                    rexon_core::packagekit::snap_live_reason()
+                        .unwrap_or_else(qd::unavailable_notice)
                 }),
             ),
             ("currentBadgeText", qstr(&qd::current_badge_text())),

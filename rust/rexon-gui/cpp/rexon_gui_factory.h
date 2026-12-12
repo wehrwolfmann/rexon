@@ -242,10 +242,25 @@ void rexon_add_script_fallback_font(unsigned char script, const char* family, st
 
 /// Register the font file `path` (UTF-8 of length `len`) for this process
 /// only and make its families Qt's emoji fonts
-/// (`QFontDatabase::addApplicationEmojiFontFamily`). Whether to is decided by
+/// (`QFontDatabase::addApplicationEmojiFontFamily`, Qt 6.9+; on older Qt
+/// `rexon_prefer_emoji_family` with its family). Whether to is decided by
 /// the core (`qt_app::bundled_emoji_font`). → false: the file did not load.
 /// Call from the main thread after the application is created.
 bool rexon_add_emoji_fallback_font(const char* path, std::size_t len);
+
+/// Whether this Qt needs `rexon_prefer_emoji_family` (Qt before 6.9, which
+/// has no emoji font of its own).
+bool rexon_emoji_family_needs_preferring();
+
+/// Qt before 6.9: make the colour emoji `family` (UTF-8 of length `len`) a
+/// substitute of the interface font, so characters the interface font lacks
+/// are looked up there before the monochrome symbol fonts. A generic
+/// interface family ("Sans Serif") is replaced by the family it resolves to.
+/// Which family is decided by the core (`qt_app::emoji_family_to_prefer`).
+/// → false: nothing done (Qt 6.9+, empty name, no application).
+/// Call from the main thread after the application is created and BEFORE
+/// loading QML.
+bool rexon_prefer_emoji_family(const char* family, std::size_t len);
 
 /// Drain Qt's SHARED thread pool for no longer than ms milliseconds.
 /// → how many tasks were NOT waited for (0 — the pool is empty).

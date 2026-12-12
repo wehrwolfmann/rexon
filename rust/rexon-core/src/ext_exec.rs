@@ -1324,6 +1324,18 @@ fn import_foreign(src: &str) -> ExecResult<Option<Converted>> {
         ("rexon_tp_", true)
     } else if imp::windows_theme_can_import(&mut probe, src) {
         ("rexon_win_", false)
+    } else if imp::is_damaged_windows_theme(src) {
+        // A `.themepack` that is not a cabinet, a `.msstyles` that is not a
+        // PE file: before, such a file went on to the `.rxn` installer and
+        // the person read "the file is damaged or is not an .rxn archive" about
+        // a theme they never called `.rxn`.
+        return err(trf(
+            "“%1” is damaged or isn't a Windows theme file",
+            &[&Path::new(src)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()],
+        ));
     } else {
         return Ok(None);
     };
@@ -1362,11 +1374,31 @@ fn import_foreign(src: &str) -> ExecResult<Option<Converted>> {
         return err(message);
     }
     match outcome {
-        Ok(rxn_path) => Ok(Some(Converted {
-            rxn_path,
-            tmp_dir: tmp_s,
-            notes,
-        })),
+        Ok(rxn_path) => {
+            // The originals go into the package (Wehrwolfmann's decision of
+            // 12.12.2026), so a better converter can make it again. Keeping
+            // them is a convenience: a failure leaves the converted package
+            // as it was and says so in the warnings.
+            let mut keep = crate::imp_live::LiveImpIo::new(None);
+            let kept = imp::attach_windows_originals(&mut keep, src, &rxn_path);
+            let rxn_path = match (kept, keep.io_err) {
+                (Ok(Some(with)), None) => with,
+                (Ok(None), None) => rxn_path,
+                (Err(e), _) => {
+                    notes.push(trf("The original files were not kept: %1", &[&e.message]));
+                    rxn_path
+                }
+                (_, Some(io_err)) => {
+                    notes.push(trf("The original files were not kept: %1", &[&io_err]));
+                    rxn_path
+                }
+            };
+            Ok(Some(Converted {
+                rxn_path,
+                tmp_dir: tmp_s,
+                notes,
+            }))
+        }
         Err(e) => {
             let _ = std::fs::remove_dir_all(&tmp);
             // The error text — with the package name of THIS system, not the Arch one.
@@ -1816,9 +1848,11 @@ fn conky_copy_is_pristine(src: &Path, dup: &Path, home: &str, widget: &str, top:
     };
     let exists = |p: &str| Path::new(p).exists();
     let is_dir = |p: &str| Path::new(p).is_dir();
+    let dirs = crate::de_apply::conky_widget_dirs(widget);
+    let dirs_named = |n: &str| crate::de_apply::conky_dirs_named(&dirs, n);
     for e in entries.flatten() {
         let name = e.file_name();
-        if top && name == ext_manager::OWNER_MARK {
+        if top && (name == ext_manager::OWNER_MARK || name == crate::de_apply::CONKY_REPAIRS_MARK) {
             continue;
         }
         let (Ok(ft), Ok(sm)) = (e.file_type(), std::fs::symlink_metadata(src.join(&name))) else {
@@ -1844,9 +1878,9 @@ fn conky_copy_is_pristine(src: &Path, dup: &Path, home: &str, widget: &str, top:
         if mine == orig {
             continue;
         }
-        let repaired = std::str::from_utf8(&orig)
-            .ok()
-            .and_then(|t| crate::de_apply::conky_repair_text(t, home, widget, &exists, &is_dir));
+        let repaired = std::str::from_utf8(&orig).ok().and_then(|t| {
+            crate::de_apply::conky_repair_text(t, home, widget, &exists, &is_dir, &dirs_named)
+        });
         if repaired.as_deref().map(str::as_bytes) != Some(mine.as_slice()) {
             return false;
         }
@@ -2040,8 +2074,48 @@ pub fn uninstall(ext_id: &str) -> ExecResult<()> {
             None => exec_plan(plan)?,
         }
     }
-    ext_utils::safe_rmtree(&ext.dir);
+    remove_extension_dir(&ext.dir, &qt_extensions::extensions_dir())?;
     save_state_with(ext_id, None)
+}
+
+/// `real` lies strictly inside `root` (both already resolved).
+fn strictly_inside(real: &Path, root: &Path) -> bool {
+    real.starts_with(root) && real != root
+}
+
+/// Removes an installed extension's own folder, which lies in the
+/// extensions directory (`$XDG_CONFIG_HOME/rexon/extensions`).
+///
+/// `safe_rmtree` removes only under `$HOME` or the temporary directory, and
+/// says nothing when it refuses: with `XDG_CONFIG_HOME` outside the home
+/// folder (found by the robot's stand, 12.12.2026) «Remove» reported
+/// "Removed" and left the whole package, originals included, in place. The
+/// extensions directory is our own, so a folder strictly inside it may go;
+/// a folder that stays is an error, not a success.
+fn remove_extension_dir(dir: &Path, extensions_dir: &Path) -> ExecResult<()> {
+    if ext_utils::safe_rmtree(dir) && !dir.exists() {
+        return Ok(());
+    }
+    if !dir.exists() {
+        return Ok(());
+    }
+    let inside = match (
+        std::fs::canonicalize(dir),
+        std::fs::canonicalize(extensions_dir),
+    ) {
+        (Ok(real), Ok(root)) => strictly_inside(&real, &root),
+        _ => false,
+    };
+    if inside && !std::fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    if dir.exists() {
+        return err(trf(
+            "Couldn't remove the extension's folder: %1",
+            &[&dir.display().to_string()],
+        ));
+    }
+    Ok(())
 }
 
 /// Forget extensions whose themes the person removed from an «Appearance» tile.
@@ -3365,5 +3439,38 @@ mod tests {
         conky_package(&exts, &["A"]);
         assert!(crate::de_apply::conky_nested_widgets(&io, &ctx, "my-theme").is_empty());
         let _ = std::fs::remove_dir_all(&home);
+    }
+}
+
+#[cfg(test)]
+mod remove_extension_dir_tests {
+    use super::*;
+
+    #[test]
+    fn only_folders_strictly_inside_the_extensions_directory() {
+        let root = Path::new("/srv/cfg/rexon/extensions");
+        assert!(strictly_inside(&root.join("themepack-x"), root));
+        assert!(strictly_inside(&root.join("a/b"), root));
+        assert!(!strictly_inside(root, root), "never the directory itself");
+        assert!(!strictly_inside(Path::new("/srv/cfg/rexon"), root));
+        assert!(!strictly_inside(
+            Path::new("/srv/cfg/rexon/extensions-old/x"),
+            root
+        ));
+    }
+
+    #[test]
+    fn a_removed_folder_is_ok_and_a_missing_one_too() {
+        let base =
+            std::env::temp_dir().join(format!("rexon-ext-remove-test-{}", std::process::id()));
+        let root = base.join("extensions");
+        let pkg = root.join("themepack-x");
+        std::fs::create_dir_all(pkg.join("originals/Cursors")).unwrap();
+        std::fs::write(pkg.join("manifest.json"), "{}").unwrap();
+        remove_extension_dir(&pkg, &root).unwrap();
+        assert!(!pkg.exists());
+        assert!(root.exists(), "the extensions directory stays");
+        remove_extension_dir(&pkg, &root).unwrap();
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

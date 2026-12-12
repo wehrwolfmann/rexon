@@ -21,10 +21,10 @@
 //! this is exactly the "silent exit = success" substitution the project had
 //! already caught in the window self-check guard.
 //!
-//! ⭐ `--recover-kde` IS CLOSED HERE TOO. The last route that depended on
+//! ⭐ `--recover` (formerly `--recover-kde`) IS CLOSED HERE TOO. The last route that depended on
 //! the interpreter is now entirely Rust: argument parsing is in
 //! [`crate::app`], the order of steps and the trips outside in
-//! [`crate::system_exec::SystemExec::recover_kde`], the exit code here.
+//! [`crate::system_exec::SystemExec::recover`], the exit code here.
 //! That was the last big gap of the entry point: while only Python could do
 //! the appearance emergency rollback, the Rust binary could not become
 //! `/usr/bin/rexon`; the "Restore desktop appearance" shortcut would have
@@ -184,7 +184,7 @@ pub fn crash_dialog_argv(report_path: &str, fatal: bool) -> Vec<String> {
 /// `None`: the route needs a window, either the main window or a
 /// standalone tab, which is now the same section of the same window.
 ///
-/// `--recover-kde` does not open a window at all, and that is not a saving
+/// `--recover` does not open a window at all, and that is not a saving
 /// but a condition for working: it is called when the appearance is
 /// already broken, and Qt may not come up in such a session. The exit code
 /// is the same as the original's: 0 means restored, 1 means the wrong
@@ -205,6 +205,10 @@ pub fn run_headless(args: &[String], out: &mut dyn FnMut(&str)) -> Option<i32> {
         if let Some(rc) = crate::gamemode_guard::cli_route(args, out) {
             return Some(rc);
         }
+        // Autostart: rewrite by today's rules / the check after login now.
+        if let Some(rc) = crate::compositor_autostart::cli_route(args, out) {
+            return Some(rc);
+        }
     }
     match route {
         Route::Help => {
@@ -218,7 +222,7 @@ pub fn run_headless(args: &[String], out: &mut dyn FnMut(&str)) -> Option<i32> {
         Route::ApplyDefaults => Some(crate::appdefaults_exec::apply_defaults_route_live(out)),
         Route::SanitizeGtk => Some(sanitize_gtk_route(out)),
         Route::SessionSplash => Some(session_splash_route()),
-        Route::RecoverKde => Some(recover_kde_route(out)),
+        Route::Recover => Some(recover_route(out)),
         Route::AeroshellCheck { login } => Some(crate::system_de_exec::aeroshell_check_route_live(
             login, out,
         )),
@@ -278,9 +282,9 @@ pub fn help_lines() -> Vec<String> {
             tr("find out why the login screen doesn't start (changes nothing)"),
         ),
         row(
-            crate::app::RECOVER_KDE_FLAG,
-            // TRANSLATORS: `rexon --help`, explains the --recover-kde option.
-            tr("roll back a broken Plasma look to the standard one"),
+            crate::app::RECOVER_FLAG,
+            // TRANSLATORS: `rexon --help`, explains the --recover option.
+            tr("roll back a broken desktop look to the standard one"),
         ),
         row(
             crate::session_guard::RESTORE_FLAG,
@@ -495,20 +499,21 @@ pub fn announce_to_bridge() -> std::io::Result<()> {
     bridge.update_rexon_state(fields, &crate::engine_update::now_iso(now.as_secs() as i64))
 }
 
-/// The `--recover-kde` route, a port of the `rexon/app.py:682` branch and
-/// its nineteen helpers (376 lines).
+/// The `--recover` route (`--recover-kde` is its old synonym), born as a port
+/// of the `rexon/app.py:682` branch and its nineteen helpers.
 ///
-/// Appearance emergency rollback: restore the Global Theme from the backup,
-/// remove font overrides and KWin effects from fork themes, return the boot
-/// splash and the login screen to the distribution stock, the wallpapers to
-/// the standard ones. Not a single line of Qt on the way: the route must
-/// work in a session where Qt no longer comes up.
+/// Appearance emergency rollback on the desktop of this session: on Plasma
+/// the Global Theme from the backup, fonts, KWin effects of fork themes,
+/// wallpapers; elsewhere the theme, icons, cursor, fonts, window borders,
+/// colors and the panel; everywhere the login screen and the boot splash.
+/// Not a single line of Qt on the way: the route must work in a session where
+/// Qt no longer comes up.
 ///
 /// Decisions and texts are in [`crate::app`], the order of steps and the
 /// trips outside in [`crate::system_exec`]; here only the live executor is
 /// set up and the exit code returned.
-pub fn recover_kde_route(out: &mut dyn FnMut(&str)) -> i32 {
-    crate::system_exec::live().recover_kde(out)
+pub fn recover_route(out: &mut dyn FnMut(&str)) -> i32 {
+    crate::system_exec::live().recover(&crate::system_exec::LiveRecoverParts, out)
 }
 
 /// The `--session-splash` route, a port of the `rexon/app.py:679` branch.
@@ -1078,7 +1083,7 @@ mod tests {
         let text = help_lines().join("\n");
         for cmd in [
             "doctor",
-            "--recover-kde",
+            "--recover",
             "--session-guard-restore",
             "--sanitize-gtk",
             "--conky-set",
@@ -1129,17 +1134,17 @@ mod tests {
         );
     }
 
-    /// `--recover-kde` is a route with an exit code, not a window. The run
+    /// `--recover` (and its synonym `--recover-kde`) is a route with an exit
+    /// code, not a window. The run
     /// itself is DELIBERATELY not done here: the route changes the live machine
     /// (pkexec, plasma-apply-*, a plasmashell restart). Its order of steps and
     /// its words are checked on fake input/output in
     /// `tests/system_exec_parity.rs`, where there is no live machine at all.
     #[test]
-    fn recover_kde_parsed_as_route_not_window() {
-        assert_eq!(
-            crate::app::route(&argv(&["--recover-kde"])),
-            Route::RecoverKde
-        );
+    fn recover_parsed_as_route_not_window() {
+        for flag in ["--recover", "--recover-kde"] {
+            assert_eq!(crate::app::route(&argv(&[flag])), Route::Recover, "{flag}");
+        }
     }
 
     /// This build's Qt translations directory in miniature: Russian, German,

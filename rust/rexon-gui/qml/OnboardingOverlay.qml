@@ -100,9 +100,11 @@ Popup {
     }
 
     /// Point the highlight, place the card and put focus on the main button.
+    /// With the Tab reason: the frame shows from the start — a person with a
+    /// keyboard or a gamepad begins here and must see where Enter goes.
     function settle() {
         tour.aim();
-        primaryButton.forceActiveFocus();
+        primaryButton.forceActiveFocus(Qt.TabFocusReason);
     }
 
     function aim() {
@@ -251,7 +253,7 @@ Popup {
             for (let it = scope.Window.activeFocusItem; it; it = it.parent)
                 if (it === scope)
                     return;
-            primaryButton.forceActiveFocus();
+            primaryButton.forceActiveFocus(Qt.TabFocusReason);
         }
 
         function pressFocused() {
@@ -336,7 +338,7 @@ Popup {
                         contentItem: RexonText {
                             text: secondaryButton.text
                             font: secondaryButton.font
-                            color: secondaryButton.hovered || secondaryButton.activeFocus
+                            color: secondaryButton.hovered || secondaryButton.visualFocus
                                    ? tour.st.halo : tour.st.cardMuted
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
@@ -345,7 +347,7 @@ Popup {
                         background: Rectangle {
                             color: "transparent"
                             radius: tour.st.nextRadius
-                            border.width: secondaryButton.activeFocus ? 2 : 0
+                            border.width: secondaryButton.visualFocus ? 2 : 0
                             border.color: tour.st.halo
                         }
                     }
@@ -382,7 +384,7 @@ Popup {
                             radius: tour.st.nextRadius
                             // Focus frame in the card's text colour: on an accent fill an accent
                             // frame would not be visible.
-                            border.width: primaryButton.activeFocus ? 2 : 0
+                            border.width: primaryButton.visualFocus ? 2 : 0
                             border.color: tour.st.cardText
                         }
                     }

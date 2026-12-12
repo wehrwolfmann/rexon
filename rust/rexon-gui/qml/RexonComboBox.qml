@@ -169,9 +169,9 @@ ComboBox {
         radius: (control.tone && control.tone.radius !== undefined)
                 ? control.tone.radius : 4
         color: control.colField
-        border.color: control.activeFocus || control.hovered
+        border.color: control.visualFocus || control.hovered
                       ? control.colAccent : control.colBorder
-        border.width: control.activeFocus ? 2 : 1
+        border.width: control.visualFocus ? 2 : 1
     }
 
     contentItem: RexonText {
@@ -211,15 +211,21 @@ ComboBox {
         // when the control did not get enough width (the layout set its own).
         width: item.ListView.view ? item.ListView.view.width : control.width
         highlighted: control.highlightedIndex === item.index
+        // The row's text is the delegate's own, not only its label's: it is
+        // the accessible name of the row (a screen reader and the robot find
+        // the row by it, and its Press action chooses the row), where a bare
+        // label gave a nameless list item.
+        text: control.textRole
+              ? (item.modelData[control.textRole] !== undefined
+                 ? item.modelData[control.textRole] : "")
+              : item.modelData
+        Accessible.name: item.text
 
         background: Rectangle {
             color: item.highlighted ? control.colHover : "transparent"
         }
         contentItem: RexonText {
-            text: control.textRole
-                  ? (item.modelData[control.textRole] !== undefined
-                     ? item.modelData[control.textRole] : "")
-                  : item.modelData
+            text: item.text
             color: control.colText
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight

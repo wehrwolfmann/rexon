@@ -338,8 +338,10 @@ pub const MESSAGES: &[(&str, &str)] = &[
     ("sx_no_desktops", n_("no desktops to build")),
     // TRANSLATORS: SteamOS script message. %1 is a desktop name.
     ("sx_up_to_date", n_("%1 is up to date")),
-    // TRANSLATORS: SteamOS script message. %1 is a desktop name, %2 the old image file (may be empty).
+    // TRANSLATORS: SteamOS script message. %1 is a desktop name, %2 the old image file.
     ("sx_rebuilding", n_("%1: the image is for another SteamOS version (%2), rebuilding")),
+    // TRANSLATORS: SteamOS script message, the first build of a desktop. %1 is a desktop name, %2 the SteamOS version.
+    ("sx_building", n_("%1: building the image for SteamOS %2")),
     // TRANSLATORS: SteamOS script message. %1 is a desktop name.
     ("sx_retry_later", n_("%1: no network, will try again in two minutes")),
     // TRANSLATORS: SteamOS script message. %1 is a desktop name, %2 an exit code.

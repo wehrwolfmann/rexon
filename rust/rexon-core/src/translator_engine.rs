@@ -1366,6 +1366,14 @@ fn translate_misses(
             ready_label[i] = true;
             continue;
         }
+        // A line of font settings («General: Regular 12 pt») or a bare style
+        // value («Bold Italic») has a ready form
+        // ([`crate::translator_terms::font_setting_line`]).
+        if let Some(line) = crate::translator_terms::font_setting_line(src, tgt, core(i)) {
+            done[i] = wrap(i, line);
+            ready_label[i] = true;
+            continue;
+        }
         if let Some(label) = crate::translator_glossary::glossary_segment(src, tgt, core(i)) {
             done[i] = wrap(i, label);
             ready_label[i] = true;
@@ -1403,8 +1411,13 @@ fn translate_misses(
     // boundaries from the source text, and a substitution done earlier would
     // shift them (and `reassemble` below restores spaces from the ORIGINAL
     // and requires spans exactly from it).
+    // Appearance terms go to the engine under carriers and come back in the
+    // engine's case ([`crate::translator_terms`]); names stay names.
+    let protect: Vec<&str> = guarded.iter().chain(exact.iter()).copied().collect();
     let mut retry: Vec<(usize, MaskedNames, Vec<bool>, String)> = Vec::new();
-    for (i, answer) in bare.iter().zip(translate_blocks(engine, src, tgt, &asked)) {
+    for (i, answer) in bare.iter().zip(translate_blocks_with_terms(
+        engine, src, tgt, &asked, &protect,
+    )) {
         let source = core(*i);
         if answer.is_empty() {
             // The engine could not — the output will keep the sentence's original.
@@ -1459,7 +1472,7 @@ fn translate_misses(
         })
         .collect();
     let asked: Vec<&str> = expanded.iter().map(String::as_str).collect();
-    let second = translate_blocks(engine, src, tgt, &asked);
+    let second = translate_blocks_with_terms(engine, src, tgt, &asked, &protect);
     for (((i, masked, lost, first), only), answer) in retry.iter().zip(hidden.iter()).zip(second) {
         let source = core(*i);
         // Names left bare must survive in the second answer too.
@@ -1571,6 +1584,55 @@ fn mangled_sources(source: &str, invented: &str) -> Vec<String> {
         let by_tail = tail.chars().count() == 2 && low.ends_with(&tail);
         if (by_head || by_tail) && low != inv && !out.iter().any(|o| o == core) {
             out.push(core.to_string());
+        }
+    }
+    out
+}
+
+/// [`translate_blocks`] with the appearance terms of every sentence
+/// substituted before the engine and put back after it
+/// ([`crate::translator_terms::guard_terms`] /
+/// [`crate::translator_terms::restore_terms`]).
+///
+/// A sentence whose answer does not let the terms come back surely (a
+/// carrier lost or doubled, a placeholder eaten) is asked once more as it
+/// was given — the answer without the dictionary, never a half-substituted
+/// one. Only those sentences pay for the second trip.
+fn translate_blocks_with_terms(
+    engine: &dyn TranslateEngine,
+    src: &str,
+    tgt: &str,
+    asked: &[&str],
+    protect: &[&str],
+) -> Vec<String> {
+    let guarded: Vec<Option<crate::translator_terms::GuardedTerms>> = asked
+        .iter()
+        .map(|t| crate::translator_terms::guard_terms(src, tgt, t, protect))
+        .collect();
+    if guarded.iter().all(Option::is_none) {
+        return translate_blocks(engine, src, tgt, asked);
+    }
+    let given: Vec<&str> = asked
+        .iter()
+        .zip(guarded.iter())
+        .map(|(t, g)| g.as_ref().map_or(*t, |g| g.text.as_str()))
+        .collect();
+    let mut out = translate_blocks(engine, src, tgt, &given);
+    let mut again: Vec<usize> = Vec::new();
+    for (i, g) in guarded.iter().enumerate() {
+        let Some(g) = g else { continue };
+        if out[i].is_empty() {
+            continue;
+        }
+        match crate::translator_terms::restore_terms(g, &out[i]) {
+            Some(restored) => out[i] = restored,
+            None => again.push(i),
+        }
+    }
+    if !again.is_empty() {
+        let bare: Vec<&str> = again.iter().map(|i| asked[*i]).collect();
+        for (i, answer) in again.iter().zip(translate_blocks(engine, src, tgt, &bare)) {
+            out[*i] = answer;
         }
     }
     out

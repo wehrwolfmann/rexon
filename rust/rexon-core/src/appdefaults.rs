@@ -89,10 +89,13 @@ const COSMIC_APPS: AppTable = &[
 const CINNAMON_APPS: AppTable = &[
     ("file_manager", "nemo.desktop"),
     ("terminal", "org.gnome.Terminal.desktop"),
-    ("text_editor", "xed.desktop"),
-    ("image_viewer", "xviewer.desktop"),
-    ("video_player", "xplayer.desktop"),
-    ("pdf_viewer", "xreader.desktop"),
+    ("text_editor", "org.x.editor.desktop"),
+    ("image_viewer", "org.x.viewer.desktop"),
+    (
+        "video_player",
+        "io.github.celluloid_player.Celluloid.desktop",
+    ),
+    ("pdf_viewer", "org.x.reader.desktop"),
 ];
 
 const XFCE_APPS: AppTable = &[
@@ -206,6 +209,13 @@ fn fallbacks(desktop_id: &str) -> &'static [&'static str] {
         "org.gnome.Papers.desktop" => &["org.gnome.Evince.desktop", "evince.desktop"],
         "org.kde.haruna.desktop" => &["org.kde.dragonplayer.desktop"],
         "kitty.desktop" => &["foot.desktop", "alacritty.desktop"],
+        // The X-Apps renamed their .desktop files to reverse-DNS ids; older
+        // distribution packages still ship the short names. Mint replaced
+        // Xplayer with Celluloid.
+        "org.x.editor.desktop" => &["xed.desktop"],
+        "org.x.viewer.desktop" => &["xviewer.desktop"],
+        "org.x.reader.desktop" => &["xreader.desktop"],
+        "io.github.celluloid_player.Celluloid.desktop" => &["celluloid.desktop", "xplayer.desktop"],
         _ => &[],
     }
 }
@@ -415,15 +425,27 @@ pub struct ConfinedAutostart {
 }
 
 /// Table: what to restrict and to which desktop.
+///
+/// Only names the Desktop Menu Specification registers (09.12.2026: every
+/// record Rexon writes passes `desktop-file-validate`). Deepin v23/v25 sets
+/// `XDG_CURRENT_DESKTOP=DDE` (registered). deepin 20's `Deepin` is not
+/// registered and is no longer listed. Nothing is lost there (checked
+/// 09.12.2026 against the deepin 20 "apricot" pool): it has no
+/// `deepin-fcitx5configtool-plugin`, so no `fcitx5-helper.desktop` (its
+/// fcitx4 `deepin-fcitxconfigtool-plugin` 4.2.56 ships no autostart record),
+/// and the `org.fcitx.Fcitx5` row needs `pacman`, which deepin 20 lacks.
+/// The Treeland session (`DesktopNames=Treeland`) runs `dde-session`, which
+/// sets `XDG_CURRENT_DESKTOP=DDE` itself (linuxdeepin/dde-session,
+/// src/dde-session/environmentsmanager.cpp), so `DDE` covers it too.
 pub const CONFINED_AUTOSTARTS: &[ConfinedAutostart] = &[
     ConfinedAutostart {
         file: "fcitx5-helper.desktop",
-        only_show_in: "Deepin;DDE;",
+        only_show_in: "DDE;",
         only_if_dependency: None,
     },
     ConfinedAutostart {
         file: "org.fcitx.Fcitx5.desktop",
-        only_show_in: "Deepin;DDE;",
+        only_show_in: "DDE;",
         only_if_dependency: Some("fcitx5"),
     },
 ];
@@ -1373,7 +1395,7 @@ pub fn autostart_desktop_content(exec_path: &str) -> String {
 pub const LEGACY_AUTOSTART_PHASE_KEY: &str = "X-GNOME-Autostart-Phase";
 
 /// Fixing the defaults autostart record the person already has: remove the phase
-/// line, leave everything else (Exec, `NotShowIn=` from the compositor mirror,
+/// line, leave everything else (Exec, `OnlyShowIn=`/`NotShowIn=` of the record,
 /// the translation) as is. `None` — nothing to fix.
 ///
 /// Rewriting "on the next desktop switch" is not enough: in GNOME 49+ the

@@ -523,10 +523,13 @@ fn look_choices(offer: &dl::Offer, values: &dl::OfferVariant, lang: &str) -> Vec
 /// Question dialog for the offer `offer`: `values` are the chosen options
 /// (empty means defaults), `opt_in` is whether the checkbox is checked.
 ///
-/// Decisions (owner's rule 24.10): programs from the official repositories
-/// are installed right away (the system password dialog is the protection),
-/// AUR ones never: such packages are listed to the person. If something
-/// mandatory cannot be installed, a refusal dialog, nothing is applied.
+/// Decisions (owner's rule 24.10, extended 07.12.2026): missing programs are
+/// installed right away, without a second question (the system password
+/// dialog is the protection) — from the official repositories and, for the
+/// living AUR packages, built from AUR (`distro_looks::aur_build_refusal`);
+/// the AUR packages Rexon does not build are listed to the person with the
+/// reason. If something mandatory cannot be installed, a refusal dialog,
+/// nothing is applied.
 pub fn look_confirm(
     offer: &dl::Offer,
     values: &crate::rxn_manifest::PropValues,
@@ -603,9 +606,6 @@ pub fn look_confirm(
             "Window effects of this look (wobbly windows, magic lamp, cover switch): Rexon will replace the %1 window manager with Compiz. If Compiz does not start, %1 comes back by itself.",
             &[&wm],
         ));
-        if plan.aur_build.iter().any(|a| a.role == dl::COMPIZ_ROLE) {
-            lines.push(tr("Compiz is built from the AUR: this takes several minutes, and your system will ask for your password."));
-        }
     }
     for c in &plan.covered {
         lines.push(trf(
@@ -619,6 +619,8 @@ pub fn look_confirm(
             &[&esc(&dl::kind_label(&l.kind)), &esc(&l.reason)],
         ));
     }
+    // What applying installs first, without a second question — in the same
+    // neutral italic words as the MATE panel layouts and applets.
     let mut install: Vec<String> = Vec::new();
     for d in &plan.install {
         for n in d.resolved.install_names() {
@@ -627,11 +629,16 @@ pub fn look_confirm(
             }
         }
     }
-    if !install.is_empty() {
-        lines.push(trf(
-            "Rexon will install the programs it needs: %1. Your system will ask for your password.",
-            &[&esc(&install.join(", "))],
-        ));
+    let mut build: Vec<String> = Vec::new();
+    for a in &plan.aur_build {
+        for n in &a.packages {
+            if !build.contains(n) {
+                build.push(n.clone());
+            }
+        }
+    }
+    for line in crate::aur_install::install_lines(&install, &build) {
+        lines.push(format!("<i>{}</i>", esc(&line)));
     }
     if !plan.extensions.is_empty() {
         let uuids: Vec<&str> = plan.extensions.iter().map(|e| e.uuid.as_str()).collect();
@@ -1235,13 +1242,27 @@ pub fn steamos_button_block(
 /// (`steamos_sysext::install_done_text` or a warning that the desktop did not
 /// become a session), so there is no note under the log (empty `done_text*`):
 /// otherwise "all done" would stand under the warning.
-pub fn steamos_op_texts(base: OpTexts, de_id: &str, steamos_version: Option<&str>) -> OpTexts {
-    use crate::steamos_sysext::{install_confirm_text, support, Support};
+///
+/// `built`: the desktop is already in the image list
+/// (`steamos_sysext::built_live`) — then it is a check, and the question says
+/// that the Desktop Mode desktop stays as it is.
+pub fn steamos_op_texts(
+    base: OpTexts,
+    de_id: &str,
+    steamos_version: Option<&str>,
+    built: bool,
+) -> OpTexts {
+    use crate::steamos_sysext::{install_confirm_text, repair_confirm_text, support, Support};
     let (Some(version), Support::Supported(spec)) = (steamos_version, support(de_id)) else {
         return base;
     };
+    let confirm_html = if built {
+        repair_confirm_text(spec.name, version)
+    } else {
+        install_confirm_text(spec.name, version)
+    };
     OpTexts {
-        confirm_html: install_confirm_text(spec.name, version),
+        confirm_html,
         done_text: String::new(),
         done_text_restart: String::new(),
         ..base

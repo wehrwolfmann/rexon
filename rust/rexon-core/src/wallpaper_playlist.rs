@@ -1150,6 +1150,9 @@ pub fn texts() -> Value {
         "clear": tr("Clear the list"),
         "clearConfirm": tr("Yes, clear the list"),
         "empty": tr("The playlist is empty. Add files, all “HD Wallpapers” or the Razer Axon queue."),
+        // TRANSLATORS: a mark on the wallpaper playlist row shown on the desktop now.
+        "onScreen": tr("On screen now"),
+        "loading": crate::appearance_page::detail_preview_loading(),
         "dayNightNote": tr("While the playlist plays, the “Light and dark” schedule does not change the wallpaper (themes and colours still switch)."),
     })
 }
@@ -1185,9 +1188,20 @@ fn status_line(pl: &Playlist, st: &TargetState) -> String {
 }
 
 /// A snapshot of the block for the window.
-pub fn view(cfg: &Config, state: &State, axon_queue: bool, day_night_pair: bool) -> Value {
+///
+/// `facts` and `thumbs` — what [`row_facts`] and the thumbnail cache said per
+/// item key (a missing key: nothing known, the kind's icon).
+pub fn view(
+    cfg: &Config,
+    state: &State,
+    axon_queue: bool,
+    day_night_pair: bool,
+    facts: &BTreeMap<String, RowFacts>,
+    thumbs: &BTreeMap<String, ThumbState>,
+) -> Value {
     let pl = cfg.main();
     let st = state.target(&pl.target);
+    let none = RowFacts::default();
     json!({
         "enabled": pl.enabled,
         "order": pl.order.key(),
@@ -1199,12 +1213,15 @@ pub fn view(cfg: &Config, state: &State, axon_queue: bool, day_night_pair: bool)
         "line": status_line(pl, &st),
         "axonQueue": axon_queue,
         "dayNightNote": pl.active() && day_night_pair,
-        "items": pl.items.iter().map(|i| json!({
-            "key": i.key(),
-            "title": i.title(),
-            "kind": kind_label(i),
-            "current": i.key() == st.current,
-        })).collect::<Vec<_>>(),
+        "items": pl.items.iter().map(|i| {
+            let k = i.key();
+            row_view(
+                i,
+                facts.get(&k).unwrap_or(&none),
+                &st,
+                thumbs.get(&k).unwrap_or(&ThumbState::Icon),
+            )
+        }).collect::<Vec<_>>(),
     })
 }
 
@@ -1221,7 +1238,18 @@ pub fn live_view() -> Value {
         &crate::day_night::Paths::live(),
     );
     let pair = dn.mode != crate::day_night::Mode::Off && dn.wallpaper.on;
-    view(&load_config(), &load_state(), axon_queue, pair)
+    let cfg = load_config();
+    let env = RowEnv::live();
+    let items = &cfg.main().items;
+    let facts = row_facts(&env, items, lib.found.then_some(&lib));
+    let thumbs = items
+        .iter()
+        .map(|i| {
+            let f = facts.get(&i.key()).cloned().unwrap_or_default();
+            (i.key(), thumb_state(&env, &thumb_source(i, &f)))
+        })
+        .collect();
+    view(&cfg, &load_state(), axon_queue, pair, &facts, &thumbs)
 }
 
 /// A setting edit from the window. `op` — `{"op": …}`; the answer is a string
@@ -1382,6 +1410,477 @@ pub fn live_edit(op_json: &str) -> Value {
         Ok(()) => json!({"ok": true, "message": message}),
         Err(e) => json!({"ok": false, "message": e}),
     }
+}
+
+// ============================================================================
+// List rows: thumbnail, name, "on screen now"
+// ============================================================================
+//
+// A bare file name ("11217-kdemetalcurve1280a.jpg") does not tell which
+// wallpaper it is. Every row gets a thumbnail at its start, the work's title
+// and author when they are known, and a mark on the wallpaper the playlist
+// shows now. Everything is decided here; the window only draws it and asks
+// for the missing thumbnails to be made in the background
+// ([`live_make_thumbs`]).
+//
+// Where a thumbnail comes from ([`thumb_source`]), never from the network:
+// * a picture from «HD Wallpapers» — the store preview already in the
+//   preview cache (found through the install journal), otherwise the picture
+//   itself; an «HD Wallpapers» pack — its preview, otherwise the pack picture
+//   that would be applied;
+// * one's own picture or GIF — the file itself;
+// * a video — a frame taken by `ffmpeg`;
+// * a Razer Axon wallpaper — its cover, when it is on disk or in the cache;
+// * a web page or Flash — the kind's icon.
+// Thumbnails go to the desktop's shared thumbnail cache (`we_thumbnail`: the
+// key is the file URI, fresh while not older than the file); one that could
+// not be made shows the kind's icon instead of waiting forever.
+
+/// What a row's thumbnail is made from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ThumbSource {
+    /// A picture file (a store preview, an Axon cover, the wallpaper picture).
+    Picture(String),
+    /// A clip: one frame of it.
+    Video(String),
+    /// Nothing to make it from: the kind's icon.
+    Icon,
+}
+
+/// What is known about an item beyond the playlist setting.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RowFacts {
+    /// Title of the work (store card, Axon library); empty — unknown.
+    pub work: String,
+    /// Its author; empty — unknown.
+    pub author: String,
+    /// A ready picture of the wallpaper: a store preview in the cache, an
+    /// Axon cover.
+    pub cover: Option<String>,
+    /// The picture of an «HD Wallpapers» pack that would be applied.
+    pub pack_image: Option<String>,
+}
+
+/// The thumbnail source of an item.
+pub fn thumb_source(item: &Item, facts: &RowFacts) -> ThumbSource {
+    match &item.source {
+        Source::Axon { .. } => facts
+            .cover
+            .clone()
+            .map_or(ThumbSource::Icon, ThumbSource::Picture),
+        Source::File { path, format } => match format.as_str() {
+            "video" => ThumbSource::Video(path.clone()),
+            "static" | "animated" => {
+                if let Some(c) = &facts.cover {
+                    ThumbSource::Picture(c.clone())
+                } else if let Some(p) = &facts.pack_image {
+                    ThumbSource::Picture(p.clone())
+                } else if Path::new(path).is_dir() {
+                    ThumbSource::Icon
+                } else {
+                    ThumbSource::Picture(path.clone())
+                }
+            }
+            _ => ThumbSource::Icon,
+        },
+    }
+}
+
+/// What the large view opens: `(picture, clip)`; both empty — the row has
+/// nothing to show large (a web page, Flash, a cover-less Axon wallpaper).
+/// A clip is shown over its frame (the thumbnail).
+pub fn full_view(item: &Item, facts: &RowFacts) -> (String, String) {
+    match &item.source {
+        Source::Axon { .. } => (facts.cover.clone().unwrap_or_default(), String::new()),
+        Source::File { path, format } => match format.as_str() {
+            "video" => (String::new(), path.clone()),
+            "static" | "animated" => {
+                if let Some(p) = &facts.pack_image {
+                    (p.clone(), String::new())
+                } else if Path::new(path).is_dir() {
+                    (facts.cover.clone().unwrap_or_default(), String::new())
+                } else {
+                    (path.clone(), String::new())
+                }
+            }
+            _ => (String::new(), String::new()),
+        },
+    }
+}
+
+/// The kind's icon: the stand-in when there is no picture.
+pub fn kind_icon(item: &Item) -> &'static str {
+    match &item.source {
+        Source::Axon { .. } => "🖼️",
+        Source::File { format, .. } => match format.as_str() {
+            "video" => "🎬",
+            "web" => "🌐",
+            "swf" => "⚡",
+            _ => "🖼️",
+        },
+    }
+}
+
+/// The row's name and its tooltip.
+///
+/// A known work title (and author) is the name, the file name goes to the
+/// tooltip; otherwise the name the item was added with or the file name, as
+/// before, and the tooltip holds the full path.
+pub fn row_title(item: &Item, facts: &RowFacts) -> (String, String) {
+    let base = if facts.work.trim().is_empty() {
+        item.title()
+    } else {
+        facts.work.trim().to_string()
+    };
+    let author = facts.author.trim();
+    let title = if author.is_empty() || base.contains(author) {
+        base
+    } else {
+        // TRANSLATORS: a wallpaper in the playlist: %1 — its title, %2 — its author.
+        trf("%1 — %2", &[&base, &author])
+    };
+    let tip = match &item.source {
+        Source::File { path, .. } => {
+            let file = Path::new(path)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.clone());
+            if title == file {
+                path.clone()
+            } else {
+                file
+            }
+        }
+        Source::Axon { id } => format!("Razer Axon {id}"),
+    };
+    (title, tip)
+}
+
+/// Whether the item is on screen now: the playlist set it last and nobody
+/// set another wallpaper over it since (a pause keeps it on screen).
+pub fn on_screen(item: &Item, st: &TargetState) -> bool {
+    !st.current.is_empty() && item.key() == st.current && !st.yielded
+}
+
+/// A row thumbnail's state for the window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ThumbState {
+    /// Ready: the picture file to show.
+    Ready(String),
+    /// Being made in the background ([`live_make_thumbs`]).
+    Waiting,
+    /// No picture: the kind's icon.
+    Icon,
+}
+
+/// Folders of one profile: where the setting, the journal and the caches are.
+#[derive(Debug, Clone)]
+pub struct RowEnv {
+    pub home: String,
+    /// `~/.config/rexon`: `settings.json`, `install_journal.json`.
+    pub rexon_config: std::path::PathBuf,
+    /// `$XDG_CACHE_HOME`, otherwise `~/.cache`.
+    pub cache_root: String,
+    /// Root of the shared thumbnail cache.
+    pub thumb_root: String,
+}
+
+impl RowEnv {
+    /// The profile of this process.
+    pub fn live() -> RowEnv {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let xdg_cache = std::env::var("XDG_CACHE_HOME").ok();
+        let thumb_dir = std::env::var("WAYWALLEN_THUMB_DIR").ok();
+        RowEnv {
+            rexon_config: crate::utils::rexon_config_dir(),
+            cache_root: crate::utils::cache_home(xdg_cache.as_deref(), &home),
+            thumb_root: crate::we_thumbnail::thumb_root(
+                thumb_dir.as_deref(),
+                xdg_cache.as_deref(),
+                &home,
+            ),
+            home,
+        }
+    }
+
+    /// A profile in given folders (the accessibility robot's stand).
+    pub fn in_dirs(home: &str, config_home: &str, cache_home: &str) -> RowEnv {
+        RowEnv {
+            home: home.to_string(),
+            rexon_config: Path::new(config_home).join(crate::utils::REXON_DIR_NAME),
+            cache_root: cache_home.to_string(),
+            thumb_root: crate::we_thumbnail::thumb_root(None, Some(cache_home), home),
+        }
+    }
+
+    /// The store preview of `url` in the preview cache, if it was downloaded.
+    fn cached_preview(&self, url: &str) -> Option<String> {
+        let url = url.trim();
+        if url.is_empty() {
+            return None;
+        }
+        let p = format!(
+            "{}/ocs_previews/{}",
+            crate::appearance_cache::cache_dir_in(Some(&self.cache_root), &self.home),
+            crate::ocs::preview_cache_name(url)
+        );
+        Path::new(&p).is_file().then_some(p)
+    }
+
+    fn settings(&self) -> Map<String, Value> {
+        crate::settings::load_settings(&self.rexon_config.join("settings.json"))
+    }
+}
+
+/// What the store said about an installed wallpaper.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct StoreFacts {
+    pub work: String,
+    pub author: String,
+    pub preview_url: String,
+}
+
+/// Installed store items by the paths they placed (the install journal). A
+/// Wallhaven card's name is the picture size, not a title: no title then.
+pub fn store_facts(journal: &crate::install_journal::Journal) -> BTreeMap<String, StoreFacts> {
+    let mut out = BTreeMap::new();
+    for e in journal.items.values() {
+        if e.source != crate::install_journal::Source::Store {
+            continue;
+        }
+        let card = e.card.clone().unwrap_or_default();
+        let s = |k: &str| loose_str(card.get(k)).trim().to_string();
+        let wallhaven = e.id.starts_with(crate::wallhaven::ID_PREFIX);
+        let facts = StoreFacts {
+            work: if wallhaven {
+                String::new()
+            } else {
+                e.name.trim().to_string()
+            },
+            author: s("author"),
+            preview_url: s("preview_url"),
+        };
+        for p in &e.placed {
+            out.insert(p.path.trim_end_matches('/').to_string(), facts.clone());
+        }
+    }
+    out
+}
+
+fn read_journal(env: &RowEnv) -> crate::install_journal::Journal {
+    let path = crate::install_journal::journal_path(&env.rexon_config);
+    crate::install_journal::parse(std::fs::read_to_string(path).ok().as_deref()).unwrap_or_default()
+}
+
+/// The pack picture that would be applied ([`LiveApplier::apply`] chooses the
+/// same one).
+fn pack_image_live(dir: &str) -> Option<String> {
+    let snap = crate::appearance_installer::install_tree_snapshot(dir, &[]);
+    let images = crate::appearance_installer::pack_images(&snap, dir);
+    let (w, h) = screen_size_live();
+    crate::appearance_installer::pick_pack_image(&images, w.max(1920), h.max(1080))
+}
+
+/// [`RowFacts`] of every item, read from disk (journal, caches, Axon library).
+pub fn row_facts(
+    env: &RowEnv,
+    items: &[Item],
+    axon: Option<&crate::axon_library::AxonLibrary>,
+) -> BTreeMap<String, RowFacts> {
+    let needs_journal = items
+        .iter()
+        .any(|i| matches!(i.source, Source::File { .. }));
+    let store = if needs_journal {
+        store_facts(&read_journal(env))
+    } else {
+        BTreeMap::new()
+    };
+    let mut out = BTreeMap::new();
+    for item in items {
+        let mut f = RowFacts::default();
+        match &item.source {
+            Source::File { path, format } => {
+                if let Some(s) = store.get(path.trim_end_matches('/')) {
+                    f.work = s.work.clone();
+                    f.author = s.author.clone();
+                    if matches!(format.as_str(), "static" | "animated") {
+                        f.cover = env.cached_preview(&s.preview_url);
+                    }
+                }
+                if format == "static" && f.cover.is_none() && Path::new(path).is_dir() {
+                    f.pack_image = pack_image_live(path);
+                }
+            }
+            Source::Axon { id } => {
+                if let Some(w) = axon.and_then(|l| l.get(id)) {
+                    f.work = crate::axon_library::display_title(w);
+                    f.author = w.author.trim().to_string();
+                    let cached = |url: &str| env.cached_preview(url).map(Into::into);
+                    if let crate::axon_window::CoverPlan::Ready(p) =
+                        crate::axon_window::cover_plan(w, &cached)
+                    {
+                        f.cover = Some(p.to_string_lossy().into_owned());
+                    }
+                }
+            }
+        }
+        out.insert(item.key(), f);
+    }
+    out
+}
+
+/// Thumbnails that could not be made in this process (their cache file), so
+/// the row shows its icon instead of waiting forever. A changed file gets a
+/// new chance: the key holds its time and size.
+fn failed_thumbs() -> &'static Mutex<std::collections::BTreeSet<String>> {
+    static FAILED: Mutex<std::collections::BTreeSet<String>> =
+        Mutex::new(std::collections::BTreeSet::new());
+    &FAILED
+}
+
+fn failed_key(p: &crate::we_thumbnail::Pending) -> String {
+    format!("{}\n{}\n{}", p.cache_path, p.source_mtime, p.source_size)
+}
+
+/// The cache lookup of a thumbnail source (only `stat`: fit for the GUI thread).
+pub fn thumb_lookup(env: &RowEnv, src: &ThumbSource) -> Option<crate::we_thumbnail::Lookup> {
+    use crate::we_thumbnail::lookup_in;
+    match src {
+        ThumbSource::Picture(p) => Some(lookup_in(&env.thumb_root, p, "", "")),
+        ThumbSource::Video(p) => Some(lookup_in(&env.thumb_root, "", p, "video")),
+        ThumbSource::Icon => None,
+    }
+}
+
+fn thumb_state(env: &RowEnv, src: &ThumbSource) -> ThumbState {
+    use crate::we_thumbnail::Lookup;
+    match thumb_lookup(env, src) {
+        Some(Lookup::Ready(p)) => ThumbState::Ready(p),
+        Some(Lookup::Miss(p)) => {
+            let failed = failed_thumbs()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains(&failed_key(&p));
+            if failed {
+                ThumbState::Icon
+            } else {
+                ThumbState::Waiting
+            }
+        }
+        _ => ThumbState::Icon,
+    }
+}
+
+/// The thumbnail files a row shows, best first: the cached thumbnail, then
+/// its source (for the accessibility robot: `card_picture_sources`).
+pub fn thumb_files(env: &RowEnv, key: &str) -> Vec<std::path::PathBuf> {
+    let cfg = Config::from_settings(&env.settings());
+    let pl = cfg.main();
+    let Some(item) = pl.find(key) else {
+        return Vec::new();
+    };
+    let axon = matches!(item.source, Source::Axon { .. }).then(|| {
+        crate::axon_library::load_library(&crate::axon_library::AxonEnv::with_home(&env.home))
+    });
+    let facts = row_facts(env, std::slice::from_ref(item), axon.as_ref());
+    let f = facts.get(key).cloned().unwrap_or_default();
+    let src = thumb_source(item, &f);
+    let mut out = Vec::new();
+    if let Some(path) = match &src {
+        ThumbSource::Picture(p) | ThumbSource::Video(p) => Some(p),
+        ThumbSource::Icon => None,
+    } {
+        let abs = std::path::absolute(path)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| path.clone());
+        out.push(crate::we_thumbnail::cache_file(&env.thumb_root, &abs).into());
+        if matches!(src, ThumbSource::Picture(_)) {
+            out.push(abs.into());
+        }
+    }
+    out
+}
+
+/// One row of the list for the window.
+pub fn row_view(item: &Item, facts: &RowFacts, st: &TargetState, thumb: &ThumbState) -> Value {
+    let (title, tip) = row_title(item, facts);
+    let url = |p: &str| {
+        if p.is_empty() {
+            String::new()
+        } else {
+            crate::axon_window::file_url(Path::new(p))
+        }
+    };
+    let (picture, clip) = full_view(item, facts);
+    let (state, thumb_url) = match thumb {
+        ThumbState::Ready(p) => ("ready", url(p)),
+        ThumbState::Waiting => ("wait", String::new()),
+        ThumbState::Icon => ("icon", String::new()),
+    };
+    // A clip opens over its frame; without a frame it is not shown large.
+    let viewable = !picture.is_empty() || (!clip.is_empty() && state == "ready");
+    json!({
+        "key": item.key(),
+        "title": title,
+        "tooltip": tip,
+        "kind": kind_label(item),
+        "icon": kind_icon(item),
+        "thumbState": state,
+        "thumb": thumb_url,
+        "full": url(&picture),
+        "video": url(&clip),
+        "viewable": viewable,
+        // TRANSLATORS: the accessible name of a playlist row thumbnail; %1 — the wallpaper.
+        "openName": trf("Open large view: %1", &[&title]),
+        "current": on_screen(item, st),
+    })
+}
+
+/// Make the missing thumbnails of the live playlist (slow: only from a
+/// worker thread). One run at a time; `true` — something was made or failed,
+/// the window should re-read the list.
+pub fn live_make_thumbs() -> bool {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    if RUNNING.swap(true, Ordering::SeqCst) {
+        return false;
+    }
+    let env = RowEnv::live();
+    let cfg = load_config();
+    let items = cfg.main().items.clone();
+    let axon = items
+        .iter()
+        .any(|i| matches!(i.source, Source::Axon { .. }))
+        .then(|| crate::axon_library::load_library(&crate::axon_prepare::live_env().0));
+    let facts = row_facts(&env, &items, axon.as_ref());
+    let mut changed = false;
+    for item in &items {
+        let f = facts.get(&item.key()).cloned().unwrap_or_default();
+        let Some(crate::we_thumbnail::Lookup::Miss(p)) =
+            thumb_lookup(&env, &thumb_source(item, &f))
+        else {
+            continue;
+        };
+        let key = failed_key(&p);
+        if failed_thumbs()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(&key)
+        {
+            continue;
+        }
+        let made = std::panic::catch_unwind(|| crate::we_thumbnail::live_generate(&p))
+            .unwrap_or_else(|_| Err("panic".into()));
+        if made.is_err() {
+            failed_thumbs()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(key);
+        }
+        changed = true;
+    }
+    RUNNING.store(false, Ordering::SeqCst);
+    changed
 }
 
 // ============================================================================
@@ -1846,5 +2345,248 @@ mod tests {
         assert_eq!(file_format(Path::new("/x/index.html")), Some("web"));
         assert_eq!(file_format(Path::new("/x/scene.pkg")), None);
         assert!(!is_own_format("scene") && !is_own_format("application"));
+    }
+
+    fn item(path: &str, format: &str, name: &str) -> Item {
+        Item {
+            source: Source::File {
+                path: path.into(),
+                format: format.into(),
+            },
+            name: name.into(),
+        }
+    }
+
+    fn scratch(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("rexon-pl-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn thumbnail_source_by_kind() {
+        let none = RowFacts::default();
+        let cover = RowFacts {
+            cover: Some("/cache/prev.jpg".into()),
+            ..RowFacts::default()
+        };
+        // One's own picture and GIF: the file itself.
+        assert_eq!(
+            thumb_source(&item("/p/a.jpg", "static", ""), &none),
+            ThumbSource::Picture("/p/a.jpg".into())
+        );
+        assert_eq!(
+            thumb_source(&item("/p/a.gif", "animated", ""), &none),
+            ThumbSource::Picture("/p/a.gif".into())
+        );
+        // «HD Wallpapers»: the store preview from the cache wins.
+        assert_eq!(
+            thumb_source(&item("/p/a.jpg", "static", ""), &cover),
+            ThumbSource::Picture("/cache/prev.jpg".into())
+        );
+        // A pack: its chosen picture.
+        let pack = RowFacts {
+            pack_image: Some("/w/Pack/contents/images/1920x1080.png".into()),
+            ..RowFacts::default()
+        };
+        assert_eq!(
+            thumb_source(&item("/w/Pack", "static", ""), &pack),
+            ThumbSource::Picture("/w/Pack/contents/images/1920x1080.png".into())
+        );
+        // A clip: a frame of it, even when a store preview is known.
+        assert_eq!(
+            thumb_source(&item("/v/a.mp4", "video", ""), &cover),
+            ThumbSource::Video("/v/a.mp4".into())
+        );
+        // Web and Flash: the icon.
+        assert_eq!(
+            thumb_source(&item("/w/i.html", "web", ""), &cover),
+            ThumbSource::Icon
+        );
+        assert_eq!(
+            thumb_source(&item("/w/a.swf", "swf", ""), &none),
+            ThumbSource::Icon
+        );
+        assert_eq!(kind_icon(&item("/w/a.swf", "swf", "")), "⚡");
+        assert_eq!(kind_icon(&item("/w/i.html", "web", "")), "🌐");
+        // Razer Axon: its cover, without one — the icon.
+        let axon = Item {
+            source: Source::Axon { id: "77".into() },
+            name: String::new(),
+        };
+        assert_eq!(thumb_source(&axon, &none), ThumbSource::Icon);
+        assert_eq!(
+            thumb_source(&axon, &cover),
+            ThumbSource::Picture("/cache/prev.jpg".into())
+        );
+        // The large view: a picture opens the file itself, a clip — the clip.
+        assert_eq!(
+            full_view(&item("/p/a.jpg", "static", ""), &cover),
+            ("/p/a.jpg".to_string(), String::new())
+        );
+        assert_eq!(
+            full_view(&item("/v/a.mp4", "video", ""), &none),
+            (String::new(), "/v/a.mp4".to_string())
+        );
+        assert_eq!(
+            full_view(&item("/w/a.swf", "swf", ""), &none),
+            (String::new(), String::new())
+        );
+    }
+
+    #[test]
+    fn name_is_title_and_author_else_file() {
+        let pic = item("/w/11217-kdemetalcurve1280a.jpg", "static", "");
+        // Nothing known: the file name, the full path in the tooltip.
+        let (t, tip) = row_title(&pic, &RowFacts::default());
+        assert_eq!(t, "11217-kdemetalcurve1280a.jpg");
+        assert_eq!(tip, "/w/11217-kdemetalcurve1280a.jpg");
+        // The store knows the work: title — author, the file name in the tooltip.
+        let known = RowFacts {
+            work: "Metal Curve".into(),
+            author: "kdeartist".into(),
+            ..RowFacts::default()
+        };
+        let (t, tip) = row_title(&pic, &known);
+        assert_eq!(t, "Metal Curve — kdeartist");
+        assert_eq!(tip, "11217-kdemetalcurve1280a.jpg");
+        // Only the author (Wallhaven): the file name with the author.
+        let author = RowFacts {
+            author: "someone".into(),
+            ..RowFacts::default()
+        };
+        assert_eq!(
+            row_title(&pic, &author).0,
+            "11217-kdemetalcurve1280a.jpg — someone"
+        );
+        // The name it was added with stays when nothing better is known.
+        assert_eq!(
+            row_title(&item("/w/a.mp4", "video", "Ocean"), &RowFacts::default()).0,
+            "Ocean"
+        );
+    }
+
+    #[test]
+    fn on_screen_now_mark() {
+        let a = item("/w/a.jpg", "static", "");
+        let b = item("/w/b.jpg", "static", "");
+        let mut st = TargetState {
+            current: a.key(),
+            ..TargetState::default()
+        };
+        assert!(on_screen(&a, &st) && !on_screen(&b, &st));
+        // A pause keeps the wallpaper on screen.
+        st.paused = true;
+        assert!(on_screen(&a, &st));
+        // Another wallpaper was set over it: nothing of the list is on screen.
+        st.yielded = true;
+        assert!(!on_screen(&a, &st));
+        // The playlist has not set anything yet.
+        assert!(!on_screen(&a, &TargetState::default()));
+        // In the window's snapshot exactly one row is marked.
+        let mut cfg = Config::default();
+        cfg.main_mut().items = vec![a.clone(), b.clone()];
+        let mut state = State::default();
+        state.target_mut(&Target::All).current = b.key();
+        let v = view(
+            &cfg,
+            &state,
+            false,
+            false,
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        );
+        let marks: Vec<bool> = v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["current"].as_bool().unwrap())
+            .collect();
+        assert_eq!(marks, vec![false, true]);
+        assert_eq!(v["items"][0]["thumbState"], "icon");
+    }
+
+    #[test]
+    fn store_journal_gives_title_author_preview() {
+        let j: crate::install_journal::Journal = serde_json::from_value(json!({
+            "format": crate::install_journal::JOURNAL_FORMAT,
+            "items": {
+                "store:1311470": {"source": "store", "id": "1311470", "name": "Metal Curve",
+                    "kind": "wallpapers", "placed": [{"path": "/h/.local/share/wallpapers/m.jpg"}],
+                    "card": {"author": "kdeartist", "preview_url": "https://images.pling.com/m.jpg"}},
+                "store:wallhaven:abc": {"source": "store", "id": "wallhaven:abc", "name": "1920 × 1080",
+                    "kind": "wallpapers", "placed": [{"path": "/h/.local/share/wallpapers/wallhaven-abc.jpg"}],
+                    "card": {"author": "uploader"}}
+            }
+        }))
+        .unwrap();
+        let f = store_facts(&j);
+        let m = &f["/h/.local/share/wallpapers/m.jpg"];
+        assert_eq!(
+            (m.work.as_str(), m.author.as_str()),
+            ("Metal Curve", "kdeartist")
+        );
+        assert_eq!(m.preview_url, "https://images.pling.com/m.jpg");
+        // A Wallhaven card's name is a size, not a title.
+        let w = &f["/h/.local/share/wallpapers/wallhaven-abc.jpg"];
+        assert_eq!((w.work.as_str(), w.author.as_str()), ("", "uploader"));
+    }
+
+    #[test]
+    fn thumbnail_cache_key_and_states() {
+        let d = scratch("thumbs");
+        let home = d.to_string_lossy().into_owned();
+        let pics = d.join("Pictures");
+        std::fs::create_dir_all(&pics).unwrap();
+        let pic = pics.join("a.png");
+        image::RgbaImage::from_fn(64, 36, |x, y| {
+            image::Rgba([x as u8 * 4, y as u8 * 7, 90, 255])
+        })
+        .save(&pic)
+        .unwrap();
+        let pic_s = pic.to_string_lossy().into_owned();
+        std::fs::create_dir_all(d.join("config/rexon")).unwrap();
+        std::fs::write(
+            d.join("config/rexon/settings.json"),
+            json!({"wallpaper_playlist": {"playlists": [{"items": [
+                {"source": {"kind": "file", "path": pic_s, "format": "static"}},
+                {"source": {"kind": "file", "path": format!("{home}/gone.png"), "format": "static"}}
+            ]}]}})
+            .to_string(),
+        )
+        .unwrap();
+        let env = RowEnv::in_dirs(&home, &format!("{home}/config"), &format!("{home}/cache"));
+        // The key is the file URI in the shared thumbnail cache of the profile.
+        let files = thumb_files(&env, &format!("file:{pic_s}"));
+        let expected = crate::we_thumbnail::cache_file(&format!("{home}/cache/thumbnails"), &pic_s);
+        assert_eq!(
+            files,
+            vec![std::path::PathBuf::from(&expected), pic.clone()]
+        );
+        // Not made yet — waiting; a missing file — the icon at once.
+        let src = ThumbSource::Picture(pic_s.clone());
+        assert_eq!(thumb_state(&env, &src), ThumbState::Waiting);
+        assert_eq!(
+            thumb_state(&env, &ThumbSource::Picture(format!("{home}/gone.png"))),
+            ThumbState::Icon
+        );
+        assert_eq!(thumb_state(&env, &ThumbSource::Icon), ThumbState::Icon);
+        // Made in the background — ready, at the same place.
+        let Some(crate::we_thumbnail::Lookup::Miss(p)) = thumb_lookup(&env, &src) else {
+            panic!("no pending thumbnail");
+        };
+        crate::we_thumbnail::live_generate(&p).unwrap();
+        assert_eq!(thumb_state(&env, &src), ThumbState::Ready(expected.clone()));
+        // A changed file (newer) makes the thumbnail stale again.
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        std::fs::File::options()
+            .write(true)
+            .open(&pic)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+        assert_eq!(thumb_state(&env, &src), ThumbState::Waiting);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -767,7 +767,7 @@ fn pack_image_choice_is_deterministic() {
     assert!(ai::pack_images(&fs, empty).is_empty());
     assert_eq!(
         ai::pack_no_images_message(),
-        "Установлено. В этой пачке нет изображений — применять нечего."
+        "Установлено. В этом наборе нет изображений — применять нечего."
     );
 }
 

@@ -248,6 +248,7 @@ fn item_row_from_golden(v: &Value) -> ac::ItemRow {
         license: opt_str(v, "license"),
         created: opt_str(v, "created"),
         updated: opt_str(v, "updated"),
+        download_links: None,
     }
 }
 

@@ -1511,27 +1511,251 @@ fn recover(io: &FakeIo) -> (i32, Vec<String>) {
     (rc, said)
 }
 
-/// ⛔ On another desktop the route must REFUSE in words and touch
-/// nothing: only Plasma can be restored, and the shortcut has a neutral name.
+/// Stand-in for the steps of other modules: records who was asked for what.
+#[derive(Default)]
+struct FakeParts {
+    calls: RefCell<Vec<String>>,
+}
+
+impl rexon_core::system_exec::RecoverParts for FakeParts {
+    fn revert_looks(&self, de: &str) -> Vec<String> {
+        self.calls.borrow_mut().push(format!("looks {de}"));
+        Vec::new()
+    }
+    fn revert_colors(&self) -> Vec<String> {
+        self.calls.borrow_mut().push("colors".into());
+        vec!["🎨 colors back".into()]
+    }
+    fn restore_panel(&self, de: &str) -> Vec<String> {
+        self.calls.borrow_mut().push(format!("panel {de}"));
+        vec!["🧱 panel back".into()]
+    }
+}
+
+/// Run the whole `--recover` route and collect what was said to the person.
+fn recover_all(io: &FakeIo, parts: &FakeParts) -> (i32, Vec<String>) {
+    let mut said: Vec<String> = Vec::new();
+    let rc = {
+        let ex = SystemExec::new(io);
+        let mut out = |s: &str| said.push(s.to_string());
+        ex.recover(parts, &mut out)
+    };
+    (rc, said)
+}
+
+/// A GNOME session with its own config root.
+fn gnome() -> FakeIo {
+    arch()
+        .env_var("HOME", "/home/tester")
+        .env_var("XDG_CONFIG_HOME", "/cfg")
+        .env_var("XDG_CURRENT_DESKTOP", "GNOME")
+        .env_var("WAYLAND_DISPLAY", "wayland-0")
+        .tool("gsettings")
+}
+
+fn ok_reset(io: FakeIo, schema: &str, key: &str) -> FakeIo {
+    io.reply(&format!("gsettings reset {schema} {key}"), Reply::ok(""))
+}
+
+/// ⭐ 07.12.2026: on GNOME the route no longer refuses. It returns the theme,
+/// fonts and title bar to the desktop default with `gsettings reset`, removes
+/// our explicit cursor from GTK `settings.ini`, asks the other modules for the
+/// colors and the panel, and never touches Plasma.
 #[test]
-fn recover_kde_refuses_on_foreign_desktop() {
-    // The words compared are Russian — as the original printed them (the `po/ru.po` catalog).
-    let _lang = i18n_pin::ru();
-    let io = plasma().env_var("XDG_CURRENT_DESKTOP", "GNOME");
-    let (rc, said) = recover(&io);
-    assert_eq!(rc, 1, "чужой рабочий стол — это неудача, а не тихий ноль");
-    assert_eq!(said.len(), 3, "{said:?}");
-    assert!(said[0].contains("только KDE Plasma"), "{}", said[0]);
+fn recover_on_gnome_returns_the_standard_look() {
+    let _lang = i18n_pin::en();
+    let io = ok_reset(gnome(), "org.gnome.desktop.interface", "gtk-theme");
+    let io = ok_reset(io, "org.gnome.desktop.interface", "font-name");
+    let io = ok_reset(io, "org.gnome.desktop.wm.preferences", "button-layout").file(
+        "/cfg/gtk-3.0/settings.ini",
+        "[Settings]\ngtk-theme-name=Mine\ngtk-cursor-theme-name=Broken\n",
+    );
+    let parts = FakeParts::default();
+    let (rc, said) = recover_all(&io, &parts);
+    assert_eq!(rc, 0, "{said:?}");
+    assert_eq!(said[0], "🛟 Restoring the standard look of GNOME");
+    for part in [
+        rexon_core::app::LookPart::Theme,
+        rexon_core::app::LookPart::Fonts,
+        rexon_core::app::LookPart::Windows,
+    ] {
+        let line = rexon_core::app::look_part_line(part);
+        assert!(said.contains(&line), "{line} нет в {said:?}");
+    }
+    assert!(said.contains(&"🧱 panel back".to_string()), "{said:?}");
+    assert_eq!(
+        said.last().map(String::as_str),
+        Some(&*rexon_core::app::RECOVER_DESKTOP_DONE_LINE.to_string())
+    );
+    assert_eq!(
+        *parts.calls.borrow(),
+        vec!["looks gnome", "colors", "panel gnome"]
+    );
+    let cmds = io.commands();
     assert!(
-        said[1].contains("GNOME"),
-        "имя чужого стола названо: {}",
-        said[1]
+        cmds.iter()
+            .any(|c| c == "gsettings reset org.gnome.desktop.interface cursor-theme"),
+        "{cmds:?}"
     );
     assert!(
-        io.commands().is_empty() && io.written().is_empty(),
-        "на чужом рабочем столе не запускается и не пишется НИЧЕГО: {:?}",
+        cmds.iter()
+            .all(|c| !c.contains("plasma") && !c.contains("kwriteconfig")),
+        "на GNOME Plasma не трогается: {cmds:?}"
+    );
+    assert!(
+        cmds.iter().all(|c| !c.starts_with("gsettings set")),
+        "имя темы мы не пишем, только сброс: {cmds:?}"
+    );
+    // The GTK theme in settings.ini is the person's on a full desktop; only our
+    // explicit cursor goes away.
+    assert_eq!(
+        io.written(),
+        vec![(
+            "/cfg/gtk-3.0/settings.ini".to_string(),
+            "[Settings]\ngtk-theme-name=Mine\n".to_string()
+        )]
+    );
+}
+
+/// Nothing reachable: the person is told so instead of a silent "done".
+#[test]
+fn recover_without_desktop_tools_says_so() {
+    let _lang = i18n_pin::en();
+    let io = arch()
+        .env_var("HOME", "/home/tester")
+        .env_var("XDG_CURRENT_DESKTOP", "XFCE");
+    let (rc, said) = recover_all(&io, &FakeParts::default());
+    assert_eq!(rc, 0);
+    assert!(
+        said.contains(&rexon_core::app::LOOK_TOOLS_MISSING_LINE.to_string()),
+        "{said:?}"
+    );
+}
+
+/// XFCE goes through xfconf, with `-r` (back to the system channel file).
+#[test]
+fn recover_on_xfce_resets_xfconf_properties() {
+    let _lang = i18n_pin::en();
+    let io = arch()
+        .env_var("HOME", "/home/tester")
+        .env_var("XDG_CURRENT_DESKTOP", "XFCE")
+        .tool("xfconf-query")
+        .reply("xfconf-query -c xfwm4 -p /general/theme -r", Reply::ok(""));
+    let (_, said) = recover_all(&io, &FakeParts::default());
+    assert!(
+        said.contains(&rexon_core::app::look_part_line(
+            rexon_core::app::LookPart::Windows
+        )),
+        "{said:?}"
+    );
+    let cmds = io.commands();
+    for prop in ["/Net/ThemeName", "/Net/IconThemeName", "/Gtk/FontName"] {
+        assert!(
+            cmds.iter().any(|c| c.ends_with(&format!("{prop} -r"))),
+            "{prop}: {cmds:?}"
+        );
+    }
+}
+
+/// sway: our managed cursor block goes away from the person's config; the
+/// GTK `settings.ini` is the real setting there and loses our keys.
+#[test]
+fn recover_on_sway_removes_our_cursor_block() {
+    let _lang = i18n_pin::en();
+    let cfg = "/cfg/sway/config";
+    let block = rexon_core::themes::upsert_managed_block(
+        "bindsym $mod+Return exec foot\n",
+        "#",
+        rexon_core::themes::CURSOR_BLOCK_TAG,
+        "include /cfg/sway/rexon-cursor.conf",
+    );
+    let io = arch()
+        .env_var("HOME", "/home/tester")
+        .env_var("XDG_CONFIG_HOME", "/cfg")
+        .env_var("XDG_CURRENT_DESKTOP", "sway")
+        .env_var("WAYLAND_DISPLAY", "wayland-1")
+        .file(cfg, &block)
+        .file(
+            "/cfg/gtk-3.0/settings.ini",
+            "[Settings]\ngtk-theme-name=Mine\ngtk-application-prefer-dark-theme=1\n",
+        );
+    let (_, said) = recover_all(&io, &FakeParts::default());
+    let written: BTreeMap<String, String> = io.written().into_iter().collect();
+    assert_eq!(
+        written.get(cfg).map(String::as_str),
+        Some("bindsym $mod+Return exec foot\n"),
+        "{said:?}"
+    );
+    assert_eq!(
+        written.get("/cfg/gtk-3.0/settings.ini").map(String::as_str),
+        Some("[Settings]\ngtk-application-prefer-dark-theme=1\n")
+    );
+}
+
+/// Deepin: Rexon changes nothing of the look there, and says so; the login
+/// screen and the boot splash are still looked at.
+#[test]
+fn recover_on_deepin_is_honest() {
+    let _lang = i18n_pin::en();
+    let io = arch()
+        .env_var("HOME", "/home/tester")
+        .env_var("XDG_CURRENT_DESKTOP", "Deepin")
+        .tool("gsettings");
+    let parts = FakeParts::default();
+    let (rc, said) = recover_all(&io, &parts);
+    assert_eq!(rc, 0);
+    assert!(
+        said.contains(&rexon_core::app::look_untouched_line("Deepin")),
+        "{said:?}"
+    );
+    assert!(
+        io.commands().iter().all(|c| !c.starts_with("gsettings")),
+        "{:?}",
         io.commands()
     );
+    assert_eq!(*parts.calls.borrow(), vec!["looks deepin", "panel deepin"]);
+}
+
+/// The Rexon picture on the LightDM login screen goes away through `pkexec`,
+/// and only our `background=` line is named in the script.
+#[test]
+fn recover_takes_our_picture_off_lightdm() {
+    let _lang = i18n_pin::en();
+    let io = gnome()
+        .env_var("XDG_CURRENT_DESKTOP", "MATE")
+        .tool("pkexec")
+        .file(
+            "/etc/lightdm/slick-greeter.conf",
+            "[Greeter]\nbackground=/usr/share/backgrounds/rexon-login.png\n",
+        );
+    let (_, said) = recover_all(&io, &FakeParts::default());
+    assert!(
+        said.contains(&rexon_core::app::LOGIN_BG_RESET_LINE.to_string()),
+        "{said:?}"
+    );
+    let cmd = io
+        .commands()
+        .into_iter()
+        .find(|c| c.starts_with("pkexec sh -c"))
+        .expect("корень только через pkexec");
+    assert!(cmd.contains("/etc/lightdm/slick-greeter.conf"), "{cmd}");
+    assert!(
+        !cmd.contains("lightdm-gtk-greeter"),
+        "чужое не трогаем: {cmd}"
+    );
+    assert!(!cmd.contains("gdm"), "{cmd}");
+}
+
+/// Plasma still takes the Plasma branch, untouched; the other modules are not asked.
+#[test]
+fn recover_on_plasma_keeps_plasma_branch() {
+    let _lang = i18n_pin::en();
+    let io = plasma();
+    let parts = FakeParts::default();
+    let (rc, said) = recover_all(&io, &parts);
+    assert_eq!(rc, 0, "{said:?}");
+    assert!(said.iter().any(|l| l.contains(SAVED_THEME)), "{said:?}");
+    assert!(parts.calls.borrow().is_empty());
 }
 
 /// An empty `$XDG_CURRENT_DESKTOP` means "unknown", not "another desktop":
