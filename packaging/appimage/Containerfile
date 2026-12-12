@@ -15,7 +15,10 @@ RUN dnf -y install --setopt=install_weak_deps=False \
         glib2 desktop-file-utils appstream gettext bsdtar binutils python3-pyyaml \
     && dnf clean all
 
-# micromamba (pinned; the build script verifies the same sha256 before use).
-COPY micromamba-linux-64 /usr/local/bin/micromamba
-RUN echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  /usr/local/bin/micromamba" \
+# micromamba of the machine's architecture (pinned in the build script's
+# TOOLS, which passes its name and sha256).
+ARG MICROMAMBA=micromamba-linux-64
+ARG MICROMAMBA_SHA256
+COPY ${MICROMAMBA} /usr/local/bin/micromamba
+RUN echo "${MICROMAMBA_SHA256}  /usr/local/bin/micromamba" \
         | sha256sum -c - && chmod 755 /usr/local/bin/micromamba

@@ -7,7 +7,9 @@
 # holder, a dead waiter, Ctrl+C and timeout of a waiter, a foreign flock on slot 0
 # (~/.local/bin/heavy-run); the token bank: the pool reaches cargo, three makes
 # share it, kill -9 and the refill, PSI pressure (fake PSI files), makepkg,
-# the keeper retiring and coming back. Run: scripts/tests/build-queue-fifo.sh
+# the keeper retiring and coming back; own target and build directories of the main
+# tree and of a git worktree, seeding without foreign freshness marks, the runner
+# guard. Run: scripts/tests/build-queue-fifo.sh
 
 set -uo pipefail
 set -m    # background jobs get their own groups — SIGINT arrives as Ctrl+C in a terminal
@@ -35,6 +37,7 @@ cat >"$T/bin/cargo" <<EOF
 echo "start \$1 \$(date +%s.%N)" >>"$LOG"
 if [ "\$2" = env ]; then
     echo "MAKEFLAGS=\${MAKEFLAGS:-} CARGO_MAKEFLAGS=\${CARGO_MAKEFLAGS:-} CARGO_BUILD_JOBS=\${CARGO_BUILD_JOBS:-unset}" >"$T/env.\$1"
+    env | grep -E '^(CARGO_TARGET_DIR|CARGO_BUILD_BUILD_DIR|CARGO_TARGET_[A-Z0-9_]*_RUNNER|BUILD_QUEUE_OWN_[A-Z]*)=' >>"$T/env.\$1"
 fi
 if [ "\$2" = hang ]; then exec sleep 300; fi
 sleep "\$3"
@@ -249,5 +252,46 @@ wait_for 8 keepers_eq 0 && ok "keeper gone after idle" || fail "keepers: $(keepe
 bqx 1 true; wait
 keepers_eq 1 && ok "started again on demand" || fail "keepers: $(keepers); $(tail -3 "$T/pool/bank.log"); $(cat "$T/err.x")"
 unset BUILD_QUEUE_POOL_TOKENS BUILD_QUEUE_BANK_SLOTS
+
+echo "15. Own target and build directory; the runner guard"
+BUILD_QUEUE_POOL=0 BUILD_QUEUE_SLOTS=1 CARGO_BUILD_BUILD_DIR=/elsewhere "$T/scripts/build-queue" M env 0 2>/dev/null
+grep -qx "CARGO_TARGET_DIR=$T/target-shared" "$T/env.M" && grep -qx "CARGO_BUILD_BUILD_DIR=$T/target-shared" "$T/env.M" \
+    && ok "main tree, slot 0: both directories are target-shared" || fail "env: $(cat "$T/env.M")"
+grep -q "^CARGO_TARGET_.*_RUNNER=$T/scripts/build-queue --run-guard$" "$T/env.M" && ok "the runner guard is set" || fail "env: $(cat "$T/env.M")"
+# A git worktree of a tree that already has a target-shared in the build-dir layout
+# of cargo 1.100: one of our packages, one from crates.io.
+W="$T/wt"
+git -C "$T" init -q && git -C "$T" add scripts && git -C "$T" -c user.name=t -c user.email=t@t commit -qm t \
+    && git -C "$T" worktree add -q --detach "$W" || fail "git worktree"
+mkdir -p "$W/rust"
+printf '[[package]]\nname = "rexon-core"\nversion = "0.1.0"\n\n[[package]]\nname = "serde"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n' >"$W/rust/Cargo.lock"
+for p in rexon-core serde; do mkdir -p "$T/target-shared/debug/build/$p/0123456789abcdef/fingerprint" "$T/target-shared/debug/build/$p/0123456789abcdef/out"; done
+mkdir -p "$T/target-shared/debug/.fingerprint/rexon-core-0123456789abcdef"
+BUILD_QUEUE_ROOT="$T" BUILD_QUEUE_POOL=0 BUILD_QUEUE_SLOTS=1 "$W/scripts/build-queue" W env 0 2>/dev/null
+grep -qx "CARGO_TARGET_DIR=$W/target-wt" "$T/env.W" && grep -qx "CARGO_BUILD_BUILD_DIR=$W/target-wt" "$T/env.W" \
+    && ok "worktree: both directories are its own target-wt" || fail "env: $(cat "$T/env.W")"
+[ ! -e "$W/target-wt/debug/build/rexon-core/0123456789abcdef/fingerprint" ] && [ ! -e "$W/target-wt/debug/.fingerprint/rexon-core-0123456789abcdef" ] \
+    && ok "seeding erased our marks (both layouts)" || fail "marks of rexon-core survived the seeding"
+[ -d "$W/target-wt/debug/build/serde/0123456789abcdef/fingerprint" ] && ok "foreign packages stay ready-made" || fail "serde was erased"
+[ -e "$W/target-wt/.build-queue-own-tree" ] && ok "the seeded directory is marked" || fail "no mark"
+# A target-wt seeded by the old script: no mark, marks of target-shared inside.
+rm -f "$W/target-wt/.build-queue-own-tree"; mkdir -p "$W/target-wt/debug/build/rexon-core/0123456789abcdef/fingerprint"
+BUILD_QUEUE_ROOT="$T" BUILD_QUEUE_POOL=0 BUILD_QUEUE_SLOTS=1 "$W/scripts/build-queue" W2 env 0 2>"$T/err.W2"
+[ ! -e "$W/target-wt/debug/build/rexon-core/0123456789abcdef/fingerprint" ] && [ -e "$W/target-wt/.build-queue-own-tree" ] \
+    && grep -q "rebuilt once" "$T/err.W2" && ok "an old target-wt is cleaned once" || fail "old target-wt: $(cat "$T/err.W2")"
+# The guard itself, as cargo calls it.
+guard() { BUILD_QUEUE_OWN_TARGET="$W/target-wt" BUILD_QUEUE_OWN_TREE="$W/rust" "$W/scripts/build-queue" --run-guard "$@"; }
+u="$W/target-wt/debug/build/rexon-core/0123456789abcdef/out"
+mkdir -p "$u" "$T/other/target-wt/debug/build/rexon-core/x/out"
+for e in "$u/t-1" "$T/other/target-wt/debug/build/rexon-core/x/out/t-1"; do printf '#!/bin/sh\necho ran\n' >"$e"; chmod +x "$e"; done
+printf '%s: a.rs\n\n# env-dep:CARGO_MANIFEST_DIR=%s\n' "$u/t-1" "$W/rust/rexon-core" >"$u/t-1.d"
+[ "$(guard "$u/t-1" 2>/dev/null)" = ran ] && ok "own binary runs" || fail "own binary refused"
+guard "$T/other/target-wt/debug/build/rexon-core/x/out/t-1" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 97 ] && ok "a binary of another copy is refused" || fail "another copy's binary: exit $rc"
+printf '%s: a.rs\n\n# env-dep:CARGO_MANIFEST_DIR=%s\n' "$u/t-1" "$T/other/rust/rexon-core" >"$u/t-1.d"
+guard "$u/t-1" >/dev/null 2>&1; rc=$?
+[ "$rc" -eq 97 ] && ok "a binary compiled from another tree is refused" || fail "foreign sources: exit $rc"
+[ "$(guard /bin/echo doc 2>/dev/null)" = doc ] && ok "binaries outside build directories (doctests) run" || fail "/bin/echo refused"
+[ "$(BUILD_QUEUE_NEXT_RUNNER="/bin/echo via" guard /bin/true 2>/dev/null)" = "via /bin/true" ] && ok "a caller's runner still runs" || fail "next runner"
 
 if [ "$fails" -eq 0 ]; then echo "ALL PASSED"; else echo "FAILURES: $fails"; exit 1; fi

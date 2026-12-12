@@ -55,6 +55,7 @@ pkexec logic (pacman provides root):
   is part of neither the "no password" rule nor anyone's `imply`. The file is taken from
   the build directory via `package-polkit --list-binaries` / `--path session`;
 - `/usr/share/applications/{rexon,rexon-recover}.desktop` — printed by the core's generator at build time;
+- `/usr/share/metainfo/io.github.wehrwolfmann.rexon.metainfo.xml` — the AppStream card (`packaging/`);
 - `/usr/share/icons/hicolor/{16…512}/apps/rexon.png` (the new icon has no vector version) + `/usr/share/pixmaps/rexon.png`;
 - `/usr/share/{gnome-shell,cinnamon}/extensions/rexon-wallpaper@rexon.app/` (+ compiled gschemas);
 - `/usr/share/licenses/rexon-git/{LICENSE,NOTICE,LICENSE.QmlMaterial,LICENSE.NotoSans-OFL-1.1}`

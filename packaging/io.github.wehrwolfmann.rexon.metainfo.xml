@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Rexon's card for software centers (Discover, GNOME Software).
+     Installed by the package into /usr/share/metainfo by scripts/package-build.
+     The menu entry keeps its old name rexon.desktop (printed by the core's
+     generator, rust/rexon-core/src/installer.rs): renaming it would break
+     launchers pinned to it. The launchable links the two; the old id stays
+     in provides. -->
+<component type="desktop-application">
+  <id>io.github.wehrwolfmann.rexon</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+
+  <name>Rexon</name>
+  <summary>Desktops, themes, wallpapers and widgets in one place</summary>
+  <summary xml:lang="de">Desktops, Designs, Hintergrundbilder und Miniprogramme an einem Ort</summary>
+  <summary xml:lang="es">Escritorios, temas, fondos de pantalla y widgets en un solo lugar</summary>
+  <summary xml:lang="fr">Bureaux, thèmes, fonds d'écran et widgets au même endroit</summary>
+  <summary xml:lang="ru">Рабочие столы, темы, обои и виджеты в одном месте</summary>
+  <summary xml:lang="uk">Стільниці, теми, шпалери та віджети в одному місці</summary>
+  <summary xml:lang="zh_CN">桌面环境、主题、壁纸和小部件，尽在一处</summary>
+
+  <developer id="io.github.wehrwolfmann">
+    <name>Wehrwolfmann</name>
+  </developer>
+
+  <description>
+    <p>
+      Rexon installs, switches and removes desktop environments, and applies
+      themes and live wallpapers in one window.
+    </p>
+    <p xml:lang="ru">
+      Rexon ставит, переключает и удаляет рабочие столы, применяет темы
+      оформления и живые обои — всё в одном окне.
+    </p>
+    <ul>
+      <li>Install and compare desktop environments: KDE Plasma, GNOME, Xfce, Cinnamon, MATE, Hyprland and others</li>
+      <li xml:lang="ru">Установка и сравнение рабочих столов: KDE Plasma, GNOME, Xfce, Cinnamon, MATE, Hyprland и другие</li>
+      <li>Backups of desktop settings and emergency appearance rollback</li>
+      <li xml:lang="ru">Резервные копии настроек рабочего стола и аварийный откат оформления</li>
+      <li>Themes and live wallpapers</li>
+      <li xml:lang="ru">Темы оформления и живые обои</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">rexon.desktop</launchable>
+  <provides>
+    <id>rexon</id>
+    <binary>rexon</binary>
+  </provides>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>The list of desktop environments with details of MATE</caption>
+      <image type="source" width="1920" height="1030">https://raw.githubusercontent.com/wehrwolfmann/rexon/main/.github/screenshots/desktops.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Global themes on MATE: the desktop's own themes first, with real previews</caption>
+      <image type="source" width="1920" height="1030">https://raw.githubusercontent.com/wehrwolfmann/rexon/main/.github/screenshots/global-themes.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The Wallpaper Engine tab with a library of live wallpapers</caption>
+      <image type="source" width="1920" height="1030">https://raw.githubusercontent.com/wehrwolfmann/rexon/main/.github/screenshots/wallpaper-engine.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Screen effects with live previews</caption>
+      <image type="source" width="1920" height="1030">https://raw.githubusercontent.com/wehrwolfmann/rexon/main/.github/screenshots/screen-effects.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A catalog of Conky widgets</caption>
+      <image type="source" width="1920" height="1030">https://raw.githubusercontent.com/wehrwolfmann/rexon/main/.github/screenshots/conky.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Qt application styles shown as live widget previews</caption>
+      <image type="source" width="1920" height="1030">https://raw.githubusercontent.com/wehrwolfmann/rexon/main/.github/screenshots/app-style.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Animated Steam screensaver backgrounds</caption>
+      <image type="source" width="1920" height="1030">https://raw.githubusercontent.com/wehrwolfmann/rexon/main/.github/screenshots/steam.png</image>
+    </screenshot>
+  </screenshots>
+
+  <url type="homepage">https://github.com/wehrwolfmann/rexon</url>
+  <url type="vcs-browser">https://github.com/wehrwolfmann/rexon</url>
+  <url type="bugtracker">https://github.com/wehrwolfmann/rexon/issues</url>
+  <url type="contribute">https://github.com/wehrwolfmann/rexon/blob/main/CONTRIBUTING.md</url>
+
+  <categories>
+    <category>Graphics</category>
+  </categories>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="0.1.3" date="2026-12-04"/>
+    <release version="0.1.2" date="2026-11-27"/>
+    <release version="0.1.1" date="2026-11-02"/>
+    <release version="0.1.0" date="2026-11-01"/>
+  </releases>
+</component>

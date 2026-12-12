@@ -1,0 +1,142 @@
+name: OWE plugin
+
+# Builds our Open Wallpaper Engine plugin zip, the one the bundled engine
+# takes (packaging/PKGBUILD.bundled-engine: _owe_zip), on a runner of each
+# architecture: upstream's commit _owe_commit with the version of _owe_ver in
+# lito.toml and packaging/owe-web-x11-session.patch, built exactly as upstream
+# CI builds its releases (scripts/build_waywallen_plugin.sh, the waywallen
+# bridge of tag v_ww_ver). The zip, its .sha256 and the renderers' debug
+# symbols are left as an artifact of the run; nothing is attached to a
+# release here. To ship it: attach the zip to the release _owe_release and pin
+# its sha256 for that CARCH in packaging/PKGBUILD.bundled-engine. A new build
+# of the plugin goes to a release of its own (tag owe-<_owe_file_ver>,
+# prerelease, not the latest), not to a Rexon release: the Rexon release page
+# carries the files users install and nothing else. Its source bundle travels
+# inside the packages and the AppImage's third-party-sources archive.
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: 'Architectures as a JSON list, for example ["aarch64"] or ["x86_64", "aarch64"]'
+        required: false
+        default: '["aarch64"]'
+
+permissions:
+  contents: read
+
+jobs:
+  plugin:
+    name: owe-plugin-${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(github.event.inputs.arch || '["aarch64"]') }}
+    env:
+      OWE: ${{ github.workspace }}/owe
+      BUILD_TYPE: RelWithDebInfo
+      DIST_DIR: ${{ github.workspace }}/owe/dist
+      INSTALL_DIR: ${{ github.workspace }}/owe/build/waywallen-plugin-install
+      OWE_CONDA_ENV: owe-plugin
+      OWE_CONDA_PREFIX: ${{ github.workspace }}/owe/build/conda-envs/owe-plugin
+      WAYWALLEN_SRC: ${{ github.workspace }}/owe/build/waywallen-src
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: rexon
+
+      # Everything pinned comes from the recipe, so the zip cannot drift from
+      # what the package and the AppImage expect.
+      - name: Read the pins of packaging/PKGBUILD.bundled-engine
+        id: pins
+        run: |
+          [[ "$(uname -m)" == "${{ matrix.arch }}" ]] || { echo "::error::runner is $(uname -m)"; exit 1; }
+          bash -c 'startdir=rexon/packaging/rexon CARCH=${{ matrix.arch }}
+            . rexon/packaging/PKGBUILD.bundled-engine
+            echo "commit=$_owe_commit"
+            echo "ver=$_owe_ver"
+            echo "file_ver=$_owe_file_ver"
+            echo "id=$_owe_id"
+            echo "zip=$_owe_zip"
+            echo "ww_ref=v$_ww_ver"' >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+      - name: Checkout open-wallpaper-engine
+        uses: actions/checkout@v4
+        with:
+          repository: waywallen/open-wallpaper-engine
+          ref: ${{ steps.pins.outputs.commit }}
+          path: owe
+
+      - name: Checkout waywallen bridge
+        uses: actions/checkout@v4
+        with:
+          repository: waywallen/waywallen
+          ref: ${{ steps.pins.outputs.ww_ref }}
+          path: owe/build/waywallen-src
+
+      # The two changes of ours, by the recipe's own function and patch file.
+      - name: Set the version and apply owe-web-x11-session.patch
+        run: |
+          [[ "$(git -C "$OWE" rev-parse HEAD)" == "${{ steps.pins.outputs.commit }}" ]]
+          bash -c 'startdir=rexon/packaging/rexon CARCH=${{ matrix.arch }}
+            . rexon/packaging/PKGBUILD.bundled-engine
+            _owe_set_version "$OWE/lito.toml"'
+          patch -d "$OWE" -p1 -N --no-backup-if-mismatch -i "$GITHUB_WORKSPACE/rexon/packaging/owe-web-x11-session.patch"
+          git -C "$OWE" diff --stat
+
+      # The packages of upstream's waywallen-plugin.yml, plus unzip for the check.
+      - name: Install OS prereqs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bzip2 ca-certificates curl file git glslang-tools libasound2t64 \
+            libegl1 libexpat1-dev libfontconfig1-dev libgbm-dev libgl1 \
+            libgtk-3-0 libnss3 libpipewire-0.3-dev libpulse-dev libspa-0.2-dev \
+            libxkbcommon0 pkg-config xz-utils unzip
+
+      - name: Install Miniconda
+        run: |
+          curl -fsSL -o /tmp/miniconda.sh \
+            "https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-${{ matrix.arch }}.sh"
+          bash /tmp/miniconda.sh -b -p "$HOME/miniconda"
+          echo "$HOME/miniconda/bin" >> "$GITHUB_PATH"
+          echo "$HOME/miniconda/condabin" >> "$GITHUB_PATH"
+
+      - name: Build the plugin
+        id: build
+        working-directory: owe
+        env:
+          WAYWALLEN_REF: ${{ steps.pins.outputs.ww_ref }}
+        run: bash ./scripts/build_waywallen_plugin.sh
+
+      # The checks of the recipe's prepare(), plus the architecture of the
+      # renderers; then the file name the recipe downloads.
+      - name: Check and name the zip
+        run: |
+          zip="$OWE/${{ steps.build.outputs.zip }}"
+          out="$RUNNER_TEMP/owe-plugin"
+          mkdir -p "$out/x"
+          unzip -q "$zip" plugin.toml bin/owe-scene bin/weweb/owe-web -d "$out/x"
+          grep -qx 'id = "${{ steps.pins.outputs.id }}"' "$out/x/plugin.toml"
+          grep -qx 'version = "${{ steps.pins.outputs.ver }}"' "$out/x/plugin.toml"
+          want=$([[ "${{ matrix.arch }}" == aarch64 ]] && echo 'ARM aarch64' || echo 'x86-64')
+          for b in bin/owe-scene bin/weweb/owe-web; do
+            file -b "$out/x/$b" | tee /dev/stderr | grep -q "$want"
+          done
+          rm -rf "$out/x"
+          cp "$zip" "$out/${{ steps.pins.outputs.zip }}"
+          cp "$OWE/${{ steps.build.outputs.symbols }}" \
+            "$out/open-wallpaper-engine-${{ steps.pins.outputs.file_ver }}-debug-symbols-linux-${{ matrix.arch }}.zip"
+          cd "$out"
+          sha256sum "${{ steps.pins.outputs.zip }}" > "${{ steps.pins.outputs.zip }}.sha256"
+          cat "${{ steps.pins.outputs.zip }}.sha256" >> "$GITHUB_STEP_SUMMARY"
+          ls -l
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: owe-plugin-${{ matrix.arch }}
+          path: ${{ runner.temp }}/owe-plugin/*
+          if-no-files-found: error

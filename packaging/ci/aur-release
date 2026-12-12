@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# The AUR recipe of a release tag, for the `rexon` package in the AUR
+# (maintained in https://github.com/shbernal/aur-packages):
+#
+#   packaging/ci/aur-release TAG OUTDIR [TARBALL]
+#
+# writes OUTDIR/rexon/{PKGBUILD,.SRCINFO,rexon.install} and
+# OUTDIR/rexon-VER-REL-aur.tar.gz (the same directory, ready to drop into
+# packages/), and checks the PKGBUILD with namcap.
+#
+# The PKGBUILD is packaging/rexon/PKGBUILD of the tag with one change of
+# source: GitHub's archive of the tag pinned by its sha256 instead of the
+# signed git tag (the AUR package then needs no keys/ directory). TARBALL is
+# a local copy of that archive; without it the archive is downloaded.
+# REXON_PKGREL sets pkgrel (1). .SRCINFO and namcap run in an Arch container
+# (podman, or docker), so this works on the GitHub runner and on any machine.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+RECIPE=$ROOT/packaging/rexon
+IMAGE=docker.io/library/archlinux:latest
+
+die() { printf '\033[1;31mci/aur-release:\033[0m %s\n' "$*" >&2; exit 1; }
+info() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
+
+# The header of the AUR package: its maintainer, we stay a contributor.
+HEADER='# Maintainer: shbernal <shbernal.01@gmail.com>
+# Contributor: Alexander Berg (Wehrwolfmann) <256216494+wehrwolfmann at users dot noreply dot github dot com>
+# Issues and fixes: https://github.com/shbernal/aur-packages'
+
+tag=${1:-}
+outdir=${2:-}
+tarball=${3:-}
+[[ $tag =~ ^v[0-9]+(\.[0-9]+)*$ && -n $outdir ]] || die "usage: packaging/ci/aur-release vX.Y.Z OUTDIR [TARBALL]"
+ver=${tag#v}
+rel=${REXON_PKGREL:-1}
+[[ $rel =~ ^[1-9][0-9]*$ ]] || die "not a pkgrel: '$rel'"
+
+mkdir -p "$outdir"
+outdir=$(cd "$outdir" && pwd)
+dir=$outdir/rexon
+rm -rf "$dir" "$outdir/rexon-$ver-$rel-aur.tar.gz"
+mkdir -p "$dir"
+
+if [[ -z $tarball ]]; then
+  tarball=$outdir/rexon-$ver.tar.gz
+  info "download the archive of $tag"
+  curl -fsSL --retry 3 -o "$tarball" "https://github.com/wehrwolfmann/rexon/archive/refs/tags/$tag.tar.gz"
+fi
+[[ -f $tarball ]] || die "no such archive: $tarball"
+# The archive must hold the tree under rexon-VER/, as GitHub makes it.
+tar -tzf "$tarball" "rexon-$ver/scripts/package-build" >/dev/null 2>&1 \
+  || die "$tarball has no rexon-$ver/scripts/package-build"
+sum=$(sha256sum "$tarball" | cut -d' ' -f1)
+info "rexon-$ver.tar.gz sha256 $sum"
+
+# Every edit is checked: a changed line of the recipe fails here instead of
+# producing a PKGBUILD that builds something else.
+expect() { # pattern what
+  grep -qE -- "$1" "$dir/PKGBUILD" || die "PKGBUILD: $2 (the recipe in packaging/rexon changed)"
+}
+{
+  printf '%s\n' "$HEADER"
+  tail -n +2 "$RECIPE/PKGBUILD"
+} > "$dir/PKGBUILD"
+grep -q '^# Maintainer: Alexander Berg' "$RECIPE/PKGBUILD" || die "the first line of packaging/rexon/PKGBUILD is not its Maintainer"
+src_git='"rexon::git+https://github.com/wehrwolfmann/rexon.git#tag=v${pkgver}?signed"'
+src_tar='"rexon-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz"'
+grep -qF "source=($src_git" "$dir/PKGBUILD" || die "PKGBUILD: the rexon source line changed"
+sed -i \
+  -e "s/^pkgver=.*/pkgver=$ver/" \
+  -e "s/^pkgrel=.*/pkgrel=$rel/" \
+  -e "s|^source=($src_git|source=($src_tar|" \
+  -e "s/^sha256sums=('SKIP'$/sha256sums=('$sum'/" \
+  -e '/^validpgpkeys=/d' \
+  -e 's|^prepare() {$|prepare() {\n  # The build scripts expect the tree in $srcdir/rexon.\n  ln -sfn "rexon-$pkgver" rexon|' \
+  "$dir/PKGBUILD"
+expect "^pkgver=$ver\$" "pkgver"
+expect "^pkgrel=$rel\$" "pkgrel"
+expect "^sha256sums=\('$sum'\$" "the first sha256sums entry"
+expect '^  ln -sfn "rexon-\$pkgver" rexon$' "prepare()"
+! grep -q 'validpgpkeys\|?signed' "$dir/PKGBUILD" || die "PKGBUILD: a signature check is left"
+cp "$RECIPE/rexon.install" "$dir/"
+
+info ".SRCINFO and namcap in $IMAGE"
+if command -v podman >/dev/null; then engine=podman; else engine=docker; fi
+command -v "$engine" >/dev/null || die "neither podman nor docker is installed"
+run=("$engine" run --rm -v "$dir:/pkg")
+[[ $engine == podman ]] && run+=(--security-opt label=disable)
+"${run[@]}" "$IMAGE" bash -euo pipefail -c '
+  for n in 1 2 3; do
+    pacman -Syu --noconfirm --needed base-devel namcap >/dev/null && break
+    [[ $n == 3 ]] && exit 1
+    sleep 15
+  done
+  useradd -m builder
+  cp -r /pkg /home/builder/pkg
+  chown -R builder /home/builder/pkg
+  cd /home/builder/pkg
+  runuser -u builder -- makepkg --printsrcinfo > /pkg/.SRCINFO
+  namcap PKGBUILD | tee /tmp/namcap
+  echo "namcap PKGBUILD: $(grep -c . /tmp/namcap || true) findings"
+  if grep -q " E: " /tmp/namcap; then echo "namcap: errors in PKGBUILD" >&2; exit 1; fi
+  chown --reference=/pkg/PKGBUILD /pkg/.SRCINFO
+'
+grep -q "^	pkgver = $ver$" "$dir/.SRCINFO" || die ".SRCINFO has no pkgver = $ver"
+
+tar -C "$outdir" --owner=0 --group=0 --numeric-owner -czf "$outdir/rexon-$ver-$rel-aur.tar.gz" rexon
+info "done"
+ls -la "$dir" "$outdir/rexon-$ver-$rel-aur.tar.gz"

@@ -7,12 +7,13 @@
 #   packaging/ci/run test TARGET    # install it into a clean container and check
 #   packaging/ci/run shell TARGET   # a shell in the build container
 #
-# TARGET: arch | debian-forky | ubuntu26.04 | fedora45 | tumbleweed
+# TARGET: arch | debian-trixie | debian-forky | ubuntu26.04 | fedora45 | tumbleweed
 #
-# Rexon needs Qt >= 6.9 and layer-shell-qt >= 6.5 (QImage::flipped,
-# QFontDatabase::addApplicationEmojiFontFamily, LayerShellQt::Window::setScreen):
-# Debian 13 (Qt 6.8.2, layer-shell-qt 6.3.4) does not build it, Debian is
-# served by testing (forky) until its next stable release.
+# Debian 13 (trixie, also LMDE 7) has Qt 6.8 and layer-shell-qt 6.3, the
+# oldest pair Rexon builds with: newer API is used only where the build finds
+# it (QImage::flipped and application emoji fonts from Qt 6.9,
+# LayerShellQt::Window::setScreen from 6.6). Debian testing is built
+# separately (forky): Qt's private API ties a package to one Qt minor version.
 #
 # arch builds packaging/rexon/PKGBUILD with makepkg (the engine comes from the
 # AUR packages waywallen and open-wallpaper-engine). The deb and rpm targets
@@ -46,11 +47,12 @@ info() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 image_of() {
   case $1 in
     arch) echo docker.io/library/archlinux:latest ;;
+    debian-trixie) echo docker.io/library/debian:trixie ;;
     debian-forky) echo docker.io/library/debian:forky ;;
     ubuntu26.04) echo docker.io/library/ubuntu:26.04 ;;
     fedora45) echo registry.fedoraproject.org/fedora:45 ;;
     tumbleweed) echo registry.opensuse.org/opensuse/tumbleweed:latest ;;
-    *) die "unknown target: $1 (arch, debian-forky, ubuntu26.04, fedora45, tumbleweed)" ;;
+    *) die "unknown target: $1 (arch, debian-trixie, debian-forky, ubuntu26.04, fedora45, tumbleweed)" ;;
   esac
 }
 

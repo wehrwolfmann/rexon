@@ -7,6 +7,15 @@
 #   packaging/appimage/check ubuntu-vm   [IMAGE]  # QEMU/KVM, Ubuntu 24.04 cloud image
 #   packaging/appimage/check fedora-minimal [IMAGE] # podman, Fedora without libpulse
 #   packaging/appimage/check licenses    [IMAGE]  # ldd of every ELF -> licenses
+#   packaging/appimage/check robot       [IMAGE]  # container, the accessibility robot
+#
+# `robot` is the check release.yml runs on the image it built: a clean
+# container of $CHECK_BASE (ubuntu:24.04, the machine's architecture) with
+# only what a desktop has, and the accessibility robot of the same build
+# ($CACHE/out/rexon-a11y-robot-<arch>) running the package scenarios of the
+# deb/rpm check (package-smoke, we-tab-rail) against the AppImage file
+# itself. The window must appear on the accessibility bus: it does only when
+# Qt's AT-SPI2 bridge is in the image. Journals in $CACHE/check/robot/.
 #
 # `licenses` extracts the image (into the check directory, not /tmp) and runs
 # ldd on every ELF: licenses.tsv lists, per binary or plugin, the licenses of
@@ -37,7 +46,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CACHE="${REXON_APPIMAGE_CACHE:-$HOME/build/rexon-appimage}"
-target=${1:?usage: packaging/appimage/check host|fedora|fedora-minimal|tumbleweed|ubuntu-vm|licenses [IMAGE]}
+target=${1:?usage: packaging/appimage/check host|fedora|fedora-minimal|tumbleweed|ubuntu-vm|licenses|robot [IMAGE]}
 image=${2:-$(ls -t "$CACHE"/out/Rexon-*.AppImage 2>/dev/null | head -n1)}
 [[ -f $image ]] || { echo "no AppImage: $image" >&2; exit 2; }
 image=$(realpath "$image")
@@ -327,6 +336,51 @@ PY
     echo "ldd not found: $(wc -l < "$out/ldd-not-found.txt") (ldd-not-found.txt)" >> "$out/summary.txt"
     [[ -f $out/pulse.txt ]] && cat "$out/pulse.txt" >> "$out/summary.txt"
     ;;
+  robot)
+    arch=$(uname -m)
+    robot="$CACHE/out/rexon-a11y-robot-$arch"
+    [[ -x $robot ]] || { echo "no robot of the build: $robot" >&2; exit 2; }
+    scenarios="$(cd "$HERE/../.." && pwd)/tools/robot-scenarios"
+    if command -v podman >/dev/null; then engine=(podman run --security-opt label=disable); else engine=(docker run); fi
+    lim=()
+    [[ -z ${GITHUB_ACTIONS:-} ]] && { wait_for_memory 6; lim=(--memory=8g --cpus=4); engine=(nice -n 19 ionice -c 3 "${engine[@]}"); }
+    # What a desktop installation has (X/GL, fonts, sound, D-Bus, AT-SPI2;
+    # every library of $CACHE/out/system-libraries.txt), plus the robot's
+    # tools (screenshots, key presses).
+    prep='apt-get install -y -qq --no-install-recommends xvfb xauth at-spi2-core dbus-x11 imagemagick xdotool
+            x11-apps libgl1 libegl1 libopengl0 libgl1-mesa-dri libglx-mesa0 libdrm2 libx11-xcb1
+            fontconfig fonts-dejavu-core libfontconfig1 libfreetype6 libfribidi0 libharfbuzz0b
+            libva-drm2 libva-x11-2
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1
+            libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libasound2t64 libdbus-1-3 libsm6 libice6
+            libpulse0 libva2 libvulkan1 libwayland-cursor0 libwayland-egl1 libwayland-client0
+            libnss3 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libcups2t64 libpango-1.0-0 libcairo2
+            ca-certificates procps file >/dev/null'
+    prep=${prep//$'\n'/ }
+    rc=0
+    "${engine[@]}" --rm --init "${lim[@]}" --shm-size=1g \
+      -v "$image:/rexon.AppImage:ro" -v "$robot:/usr/local/bin/rexon-a11y-robot:ro" \
+      -v "$scenarios:/scenarios:ro" -v "$out:/out" "${CHECK_BASE:-docker.io/library/ubuntu:24.04}" bash -c "
+        set -e
+        export DEBIAN_FRONTEND=noninteractive
+        for i in 1 2 3; do apt-get update -qq && break; sleep 10; done
+        $prep
+        useradd -m tester
+        mkdir -p /home/tester/robot && chown tester /home/tester/robot
+        rc=0
+        for scen in package-smoke we-tab-rail; do
+          r=0
+          runuser -u tester -- env HOME=/home/tester LANG=C.UTF-8 APPIMAGE_EXTRACT_AND_RUN=1 \
+            timeout 600 rexon-a11y-robot --scenario /scenarios/\$scen.toml \
+            --window /rexon.AppImage --out /home/tester/robot/\$scen || r=\$?
+          cp -r /home/tester/robot/\$scen /out/ 2>/dev/null || true
+          echo \"\$scen: exit \$r\" >> /out/summary.txt
+          [ \$r = 0 ] || rc=1
+        done
+        exit \$rc
+      " || rc=$?
+    robot_rc=$rc
+    ;;
   ubuntu-vm)
     # Ubuntu 24.04 as it is installed: FUSE through fusermount (libfuse2t64 as
     # the AppImage docs tell users), AppArmor restricting unprivileged user
@@ -404,3 +458,4 @@ if command -v coredumpctl >/dev/null; then
     || echo "coredumps on this machine: SEE coredumps.txt" >> "$out/summary.txt"
 fi
 cat "$out/summary.txt"
+exit "${robot_rc:-0}"

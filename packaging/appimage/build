@@ -43,7 +43,14 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ARCH=x86_64
+# The image is built natively (x86_64 on x86_64, aarch64 on aarch64): no
+# cross toolchain, the build tools of the image run on the machine.
+ARCH="$(uname -m)"
+case $ARCH in
+  x86_64) CONDA_PLATFORM=linux-64 ;;
+  aarch64) CONDA_PLATFORM=linux-aarch64 ;;
+  *) echo "appimage/build: unsupported architecture $ARCH" >&2; exit 1 ;;
+esac
 JOBS="${REXON_APPIMAGE_JOBS:-4}"
 IMAGE_TAG="localhost/rexon-appimage-build"
 
@@ -58,14 +65,31 @@ EMOJI_VERSION=2.057
 
 # Pinned tools: name|url|sha256. Tagged releases only (never "continuous"):
 # a moving build would change the image without a change in this file.
-TOOLS=(
+# The build tools of the machine's architecture:
+case $ARCH in
+  x86_64) TOOLS=(
   "micromamba-linux-64|https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64|701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd"
   "linuxdeploy-x86_64.AppImage|https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-x86_64.AppImage|c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d"
   "linuxdeploy-plugin-qt-x86_64.AppImage|https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-qt-x86_64.AppImage|15106be885c1c48a021198e7e1e9a48ce9d02a86dd0a1848f00bdbf3c1c92724"
   "appimagetool-x86_64.AppImage|https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage|ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
   "runtime-x86_64|https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64|2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"
   "lito-v0.8.13-linux-x86_64.tar.gz|https://github.com/litocpp/lito/releases/download/v0.8.13/lito-v0.8.13-linux-x86_64.tar.gz|055399f009c95977e6727cce0b0f918bb3fbf51c9f806b5064ece459a31bfc4f"
+  # Named without the architecture: packaging/ci/inside reads this pin too.
   "rustup-init|https://static.rust-lang.org/rustup/archive/1.29.0/x86_64-unknown-linux-gnu/rustup-init|4acc9acc76d5079515b46346a485974457b5a79893cfb01112423c89aeb5aa10"
+  ) ;;
+  aarch64) TOOLS=(
+  "micromamba-linux-aarch64|https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-aarch64|3bb56786e21b9b24024f599fe9185b4a59dc3f9f59937a42311ee583adbbb23c"
+  "linuxdeploy-aarch64.AppImage|https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20251107-1/linuxdeploy-aarch64.AppImage|620095110d693282b8ebeb244a95b5e911cf8f65f76c88b4b47d16ae6346fcff"
+  "linuxdeploy-plugin-qt-aarch64.AppImage|https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-qt-aarch64.AppImage|bf1c24aff6d749b5cf423afad6f15abd4440f81dec1aab95706b25f6667cdcf1"
+  "appimagetool-aarch64.AppImage|https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-aarch64.AppImage|f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158"
+  "runtime-aarch64|https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-aarch64|00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444"
+  "lito-v0.8.13-linux-aarch64.tar.gz|https://github.com/litocpp/lito/releases/download/v0.8.13/lito-v0.8.13-linux-aarch64.tar.gz|c6eef42f07675b5ce2d2ec7f81b5b1eee7f7387fece7a8aeab3f0e0689216431"
+  "rustup-init-aarch64|https://static.rust-lang.org/rustup/archive/1.29.0/aarch64-unknown-linux-gnu/rustup-init|9732d6c5e2a098d3521fca8145d826ae0aaa067ef2385ead08e6feac88fa5792"
+  ) ;;
+esac
+MICROMAMBA="micromamba-$CONDA_PLATFORM"
+# Architecture-independent downloads.
+TOOLS+=(
   # The source of the bundled ffmpeg (url and sha256 of conda-forge's recipe).
   "ffmpeg-9.1.tar.gz|https://ffmpeg.org/releases/ffmpeg-9.1.tar.gz|a7a5c7219a9232e2017f7584922b50e96c1d6d7b55737184f94e394a229d13c7"
   # conda-forge's libgcc/libstdcxx packages carry no license text: GCC's own.
@@ -77,7 +101,17 @@ TOOLS=(
 )
 # Source builds: name|git url|tag|commit. Versions as on the developer machine
 # (layer-shell-qt 6.8.3 needs extra-cmake-modules >= 6.30, conda-forge has 6.24).
+# qtbase: conda-forge's qt6-main is built without the AT-SPI2 bridge (its
+# recipe has no at-spi2-core, so Qt's configure turns the feature off), and
+# without the bridge the window is invisible to screen readers (Orca) and to
+# the accessibility robot. qtbase of the same tag is rebuilt here with the
+# recipe's own options plus the bridge and installed over the environment's
+# qtbase; the rest of qt6-main (Qt Quick, QML, SVG, ...) stays conda-forge's.
+# The bridge changes no installed header except the feature macro itself
+# (checked by qtbase_check_config before anything is built), so the modules
+# built by conda-forge keep the ABI they were built against.
 SOURCES=(
+  "qtbase|https://code.qt.io/qt/qtbase.git|v6.12.0|025bdad181de241e81bf853c8a2d7bf3d19261a9"
   "ecm|https://invent.kde.org/frameworks/extra-cmake-modules.git|v6.32.0|f694cada1ca4cba20bbf3848b2b142ec7f6a5de5"
   "qtgrpc|https://code.qt.io/qt/qtgrpc.git|v6.12.0|743a5066f9072e34835a193e045df233a1762e1c"
   "layer-shell-qt|https://invent.kde.org/plasma/layer-shell-qt.git|v6.8.3|aec8e40027e62823d8e1ac696f9f593715c74965"
@@ -93,7 +127,10 @@ RELEASE_GIT=(
 )
 # ffmpeg: the LGPL build of conda-forge (environment.yml), by its sha256.
 # Its source as conda-forge built it ships next to the image (LGPL §4/§6).
-FFMPEG_CONDA="ffmpeg-9.1.0-lgpl_hff9caec_800|e0078b05fffc3424242369f0f7ea153d415a1e7da287c636d104f719daad7ad4"
+case $ARCH in
+  x86_64) FFMPEG_CONDA="ffmpeg-9.1.0-lgpl_hff9caec_800|e0078b05fffc3424242369f0f7ea153d415a1e7da287c636d104f719daad7ad4" ;;
+  aarch64) FFMPEG_CONDA="ffmpeg-9.1.0-lgpl_h5c71f29_800|35796bef492c14b1bfe837f1cfa65ed1aade750e7a72347d11027f73605d1468" ;;
+esac
 # libmpv without the GPL parts (-Dgpl=false: LGPL-2.1-or-later). That build
 # loses only what the splash never uses: X11, DVD/Blu-ray/CD, DVB, JACK, OSS,
 # caca, Direct3D. The splash renders through the render API into its own EGL
@@ -141,12 +178,26 @@ wait_for_memory() { # GiB
   done
 }
 
+tool_sum() { # name -> its pinned sha256
+  local t name url sum
+  for t in "${TOOLS[@]}"; do
+    IFS='|' read -r name url sum <<<"$t"
+    [[ $name == "$1" ]] && { echo "$sum"; return; }
+  done
+  die "no pinned tool $1"
+}
+
 host_main() {
-  local root cache shell=0
+  local root cache shell=0 engine nice=()
   root="$(cd "$HERE/../.." && pwd)"
   cache="${REXON_APPIMAGE_CACHE:-$HOME/build/rexon-appimage}"
   [[ ${1:-} == --shell ]] && shell=1
-  command -v podman >/dev/null || die "podman is not installed"
+  # podman here; a GitHub runner may have docker only (as packaging/ci/run).
+  if command -v podman >/dev/null; then engine=podman; else engine=docker; fi
+  command -v "$engine" >/dev/null || die "neither podman nor docker is installed"
+  # On a developer machine the build shares it (see the header); a CI runner
+  # is the build's alone.
+  [[ -z ${GITHUB_ACTIONS:-} ]] && nice=(nice -n 19 ionice -c 3)
   # lito (QExtra) crashes on non-ASCII paths; the cache is mounted as /work
   # in the container, but keep the host path plain too.
   LC_ALL=C grep -q '[^ -~]' <<<"$cache" && die "the cache must be an ASCII-only path: $cache"
@@ -160,11 +211,13 @@ host_main() {
 
   # The build image, tagged by the hash of its recipe.
   local ctag
-  ctag="$IMAGE_TAG:$(sha256sum "$HERE/Containerfile" | cut -c1-12)"
-  if ! podman image exists "$ctag"; then
+  ctag="$IMAGE_TAG:$ARCH-$(sha256sum "$HERE/Containerfile" | cut -c1-12)"
+  if ! "$engine" image inspect "$ctag" >/dev/null 2>&1; then
     info "building the container image $ctag"
     cp "$HERE/Containerfile" "$cache/dl/Containerfile"
-    nice -n 19 ionice -c 3 podman build -t "$ctag" -f "$cache/dl/Containerfile" "$cache/dl"
+    "${nice[@]}" "$engine" build -t "$ctag" -f "$cache/dl/Containerfile" \
+      --build-arg "MICROMAMBA=$MICROMAMBA" \
+      --build-arg "MICROMAMBA_SHA256=$(tool_sum "$MICROMAMBA")" "$cache/dl"
   fi
 
   # The tree as committed plus uncommitted changes of tracked files
@@ -177,21 +230,30 @@ host_main() {
   rm -rf "$cache/src/new"
   mkdir -p "$cache/src/new"
   git -C "$root" archive --format=tar "$rev" | tar -x -C "$cache/src/new"
+  # REXON_APPIMAGE_RELEASE=1 (release.yml): the file is named
+  # Rexon-<version>-<arch>.AppImage, the name its .zsync is made for and the
+  # update information of every image looks for.
+  [[ ${REXON_APPIMAGE_RELEASE:-} == 1 ]] && desc=release
   echo "$desc" > "$cache/src/new/.appimage-build-version"
   mkdir -p "$cache/srcdir/rexon"
-  # --checksum: unchanged files keep their times, so cargo rebuilds only what changed.
-  rsync -a --checksum --delete --filter='P /rust/target/' "$cache/src/new/" "$cache/srcdir/rexon/"
+  # --checksum without -t (as packaging/ci/run): unchanged files keep their
+  # times, changed ones get the time of this copy. `git archive` stamps every
+  # file with the commit time, which is older than the previous build when an
+  # older commit or a branch merged earlier is built; with -a cargo then saw
+  # rerun-if-changed files "older than the last run" and kept the QML, qrc
+  # and translation catalogues of the previous build (08.12.2026).
+  rsync -rlp --checksum --delete --filter='P /rust/target/' "$cache/src/new/" "$cache/srcdir/rexon/"
   rm -rf "$cache/src/new"
 
-  local run=(nice -n 19 ionice -c 3 podman run --rm --init
-    --cgroup-parent=rexon-build.slice --memory=14g --cpus="$JOBS"
-    --security-opt label=disable
+  local run=("${nice[@]}" "$engine" run --rm --init
     -v "$cache:/work" -e "REXON_APPIMAGE_JOBS=$JOBS" -e "REXON_APPIMAGE_REDEPLOY=$REDEPLOY"
     -e "REXON_APPIMAGE_RELEASE_ONLY=$RELEASE_ONLY" -w /work)
+  [[ $engine == podman ]] && run+=(--security-opt label=disable)
+  [[ -z ${GITHUB_ACTIONS:-} ]] && run+=(--cgroup-parent=rexon-build.slice --memory=14g --cpus="$JOBS")
   if (( shell )); then
     exec "${run[@]}" -it "$ctag" bash
   fi
-  wait_for_memory 6
+  [[ -n ${GITHUB_ACTIONS:-} ]] || wait_for_memory 6
   info "building in the container (log: $cache/build.log)"
   "${run[@]}" "$ctag" bash /work/srcdir/rexon/packaging/appimage/build --inside 2>&1 | tee "$cache/build.log"
   local rc=${PIPESTATUS[0]}
@@ -213,13 +275,28 @@ ENV_PREFIX=$W/conda/env
 stamp_ok() { [[ -f $W/stamps/$1 && "$(cat "$W/stamps/$1")" == "$2" ]]; }
 stamp_set() { mkdir -p "$W/stamps"; echo "$2" > "$W/stamps/$1"; }
 
+# environment.yml names the x86_64 packages (linux-64 compilers and sysroot,
+# the x86_64 build of ffmpeg); the environment of another architecture is the
+# same file with those names swapped, each swap checked.
+arch_environment() { # out
+  local f=$1 ffmpeg
+  IFS='|' read -r ffmpeg _ <<<"$FFMPEG_CONDA"
+  ffmpeg=${ffmpeg#ffmpeg-9.1.0-}
+  sed -e "s/_linux-64=/_${CONDA_PLATFORM}=/" -e "s/^\(  - ffmpeg=9\.1\.0=\)lgpl_[a-z0-9]*_800\$/\1$ffmpeg/" \
+    "$HERE/environment.yml" > "$f"
+  grep -qx "  - ffmpeg=9.1.0=$ffmpeg" "$f" || die "environment.yml: no ffmpeg line to pin for $ARCH"
+  [[ $CONDA_PLATFORM == linux-64 ]] || ! grep -q '_linux-64=' "$f" || die "environment.yml: linux-64 names left"
+  (( $(grep -c "_${CONDA_PLATFORM}=" "$f") == 3 )) || die "environment.yml: expected 3 ${CONDA_PLATFORM} packages"
+}
+
 inside_env() {
-  local want
-  want="$(sha256sum "$HERE/environment.yml" | cut -c1-16)"
+  local want envfile=$W/environment-$ARCH.yml
+  arch_environment "$envfile"
+  want="$(sha256sum "$envfile" | cut -c1-16)"
   if ! stamp_ok env "$want"; then
     info "conda environment"
     rm -rf "$ENV_PREFIX"
-    MAMBA_ROOT_PREFIX=$W/conda micromamba create -y -p "$ENV_PREFIX" -f "$HERE/environment.yml"
+    MAMBA_ROOT_PREFIX=$W/conda micromamba create -y -p "$ENV_PREFIX" -f "$envfile"
     rm -f "$W"/stamps/src-*
     stamp_set env "$want"
   fi
@@ -247,7 +324,9 @@ inside_rust() {
   export RUSTUP_HOME=$W/rustup CARGO_HOME=$W/cargo
   if [[ ! -x $CARGO_HOME/bin/cargo ]]; then
     info "Rust toolchain"
-    install -m755 "$W/dl/rustup-init" "$W/rustup-init"
+    local ri=rustup-init
+    [[ $ARCH == x86_64 ]] || ri+=-$ARCH
+    install -m755 "$W/dl/$ri" "$W/rustup-init"
     "$W/rustup-init" -y --no-modify-path --profile minimal --default-toolchain stable
     rm -f "$W/rustup-init"
   fi
@@ -263,9 +342,39 @@ inside_lito() {
   if [[ ! -x $W/tools/lito/bin/lito ]]; then
     rm -rf "$W/tools/lito"
     mkdir -p "$W/tools/lito"
-    tar -xzf "$W/dl/lito-v0.8.13-linux-x86_64.tar.gz" -C "$W/tools/lito" --strip-components=1
+    tar -xzf "$W/dl/lito-v0.8.13-linux-$ARCH.tar.gz" -C "$W/tools/lito" --strip-components=1
   fi
   export LITO=$W/tools/lito/bin/lito
+}
+
+# qtbase's configuration must be conda-forge's qt6-main exactly, except the
+# AT-SPI2 bridge: every generated feature header of the configured tree is
+# compared with the installed one of the environment (still conda-forge's
+# at this point), and the bridge must be on. Not compared: the include
+# guards (conda-forge configures the whole qt-everywhere tree, so its guards
+# name qtbase/ in the path) and broken_threadlocal_dtors, a probe of the
+# sysroot's glibc (2.17 for conda-forge, without __cxa_thread_atexit_impl;
+# 2.28 here) that only QtCore's own sources read, no installed header.
+qtbase_check_config() { # build dir
+  local bld=$1 f name inst n=0 bad=0
+  local skip='QT_FEATURES_|accessibility_atspi_bridge|ACCESSIBILITY_ATSPI_BRIDGE|broken_threadlocal_dtors'
+  while IFS= read -r -d '' f; do
+    name=${f##*/}
+    inst=$(find "$CONDA_PREFIX/include/qt6" -name "$name" -print)
+    [[ -n $inst ]] || continue
+    [[ $(wc -l <<<"$inst") == 1 ]] || die "qtbase: $name is installed twice"
+    n=$((n + 1))
+    if ! diff -q <(grep -vE "$skip" "$f") <(grep -vE "$skip" "$inst") >/dev/null; then
+      echo "qtbase: $name differs from conda-forge's:"
+      diff <(grep -vE "$skip" "$inst") <(grep -vE "$skip" "$f") || true
+      bad=1
+    fi
+  done < <(find "$bld/src" -name '*-config.h' -print0 -o -name '*-config_p.h' -print0)
+  (( n >= 10 )) || die "qtbase: only $n feature headers to compare"
+  (( bad == 0 )) || die "qtbase is not configured as conda-forge's qt6-main (see above)"
+  grep -rqx '#define QT_FEATURE_accessibility_atspi_bridge 1' "$bld/src/gui" \
+    || die "qtbase: the AT-SPI2 bridge is off (at-spi2-core headers not found?)"
+  echo "qtbase: $n feature headers as conda-forge's, AT-SPI2 bridge on"
 }
 
 git_at() { # dir url commit
@@ -297,6 +406,66 @@ inside_source_builds() {
     git_at "$src" "$url" "$commit"
     rm -rf "$bld"
     case $name in
+      # The options of conda-forge's recipe (info/recipe/build.sh of
+      # qt6-main 6.12.0, build 4) plus the bridge. Three glibc functions
+      # conda-forge's sysroot (2.17) lacks are turned off as there, so
+      # QtCore behaves as theirs (and its minimum-kernel note is the same,
+      # QtCore/private/minimum-linux_p.h). eglfs_gbm is off as in their
+      # build: qt6-webengine brings libgbm into the environment, which
+      # configure would otherwise pick up. No CMAKE_SYSROOT: conda's
+      # clang has it in its configuration, and with it pkg-config's paths
+      # would be prefixed with the sysroot.
+      # shellcheck disable=SC2086
+      # The qmake spec conda-forge's Qt answers (built with GCC: linux-g++)
+      # is kept too; configure would derive linux-clang from our compiler.
+      qtbase) local spec
+              spec=$(LC_ALL=C.UTF-8 "$CONDA_PREFIX/bin/qmake6" -query QMAKE_XSPEC)
+              [[ -n $spec ]] || die "qtbase: conda-forge's qmake names no QMAKE_XSPEC"
+              PKG_CONFIG_PATH="$CONDA_PREFIX/lib/pkgconfig:$CONDA_PREFIX/share/pkgconfig" \
+              cmake -S "$src" -B "$bld" -G Ninja ${CMAKE_ARGS:-} -DCMAKE_BUILD_TYPE=Release \
+                -DQT_QMAKE_TARGET_MKSPEC="$spec" \
+                -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
+                -DCMAKE_PREFIX_PATH="$CONDA_PREFIX" -DCMAKE_INSTALL_PREFIX="$CONDA_PREFIX" \
+                -DCMAKE_FIND_FRAMEWORK=LAST -DCMAKE_INSTALL_RPATH:STRING="$CONDA_PREFIX/lib" \
+                -DCMAKE_UNITY_BUILD=ON -DCMAKE_UNITY_BUILD_BATCH_SIZE=32 \
+                -DINSTALL_BINDIR=lib/qt6/bin -DINSTALL_PUBLICBINDIR=bin -DINSTALL_LIBEXECDIR=lib/qt6 \
+                -DINSTALL_DOCDIR=share/doc/qt6 -DINSTALL_ARCHDATADIR=lib/qt6 -DINSTALL_DATADIR=share/qt6 \
+                -DINSTALL_INCLUDEDIR=include/qt6 -DINSTALL_MKSPECSDIR=lib/qt6/mkspecs \
+                -DINSTALL_EXAMPLESDIR=share/doc/qt6/examples \
+                -DFEATURE_vulkan=ON -DFEATURE_egl=ON -DFEATURE_eglfs=ON -DFEATURE_xcb=ON \
+                -DFEATURE_xcb_xlib=ON -DFEATURE_xkbcommon=ON -DFEATURE_wayland=ON -DFEATURE_liburing=OFF \
+                -DFEATURE_system_sqlite=ON -DFEATURE_framework=OFF -DFEATURE_gssapi=OFF \
+                -DFEATURE_enable_new_dtags=OFF -DFEATURE_openssl_linked=ON \
+                -DFEATURE_accessibility_atspi_bridge=ON \
+                -DFEATURE_copy_file_range=OFF -DFEATURE_getentropy=OFF -DFEATURE_renameat2=OFF \
+                -DFEATURE_eglfs_gbm=OFF \
+                -DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF
+              qtbase_check_config "$bld"
+              PKG_CONFIG_PATH="$CONDA_PREFIX/lib/pkgconfig:$CONDA_PREFIX/share/pkgconfig" \
+                cmake --build "$bld" --parallel "$JOBS"
+              # What qmake answers must not change. Called through bin/ it
+              # reads conda-forge's bin/qt6.conf, which names no host paths;
+              # with the rebuilt QtCore they then fall back to Qt's defaults
+              # (QT_HOST_BINS bin instead of lib/qt6/bin: qsb, moc, rcc not
+              # found). The host paths conda-forge's qmake answered are
+              # written into that file, then the whole answer is compared.
+              local query_before key val
+              query_before=$(LC_ALL=C.UTF-8 "$CONDA_PREFIX/bin/qmake6" -query)
+              cmake --install "$bld"
+              for key in Data:DATA Binaries:BINS LibraryExecutables:LIBEXECS Libraries:LIBS; do
+                val=$(sed -n "s|^QT_HOST_${key#*:}:||p" <<<"$query_before")
+                key=${key%%:*}
+                [[ -n $val ]] || die "qtbase: no host path $key in qmake -query"
+                grep -q "^Host$key = " "$CONDA_PREFIX/bin/qt6.conf" \
+                  || echo "Host$key = $val" >> "$CONDA_PREFIX/bin/qt6.conf"
+              done
+              diff <(echo "$query_before") <(LC_ALL=C.UTF-8 "$CONDA_PREFIX/bin/qmake6" -query) \
+                || die "qtbase: qmake -query changed after installing qtbase (see above)"
+              # What the image takes from this build (inside_licenses).
+              sed 's|.*/||' "$bld/install_manifest.txt" | sort -u > "$W/qtbase-files.txt"
+              rm -rf "$bld"
+              stamp_set "src-$name" "$commit-$env_stamp"
+              continue ;;
       ecm) cmake -S "$src" -B "$bld" "${cm[@]}" -DBUILD_DOC=OFF ;;
       qtgrpc) cmake -S "$src" -B "$bld" "${cm[@]}" -DQT_FEATURE_grpc=OFF \
                 -DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF ;;
@@ -374,7 +543,7 @@ inside_fetch_sources() {
 inside_deploy_qt() {
   local appdir=$1 tree=$2 tools=$W/tools/appimage
   mkdir -p "$tools"
-  cp "$W/dl/linuxdeploy-x86_64.AppImage" "$W/dl/linuxdeploy-plugin-qt-x86_64.AppImage" "$tools/"
+  cp "$W/dl/linuxdeploy-$ARCH.AppImage" "$W/dl/linuxdeploy-plugin-qt-$ARCH.AppImage" "$tools/"
   chmod 755 "$tools"/*.AppImage
   local deps=() f
   for f in "$appdir"/usr/lib/rexon/rexon-main-window "$appdir"/usr/lib/rexon/rexon-theme-shot \
@@ -384,6 +553,13 @@ inside_deploy_qt() {
   while IFS= read -r -d '' f; do
     deps+=(--deploy-deps-only "$f")
   done < <(find "$appdir/usr/lib/rexon/qml_modules" -name '*.so' -type f -print0)
+  # QtWebEngine: the wallpaper host opens it with dlopen in web mode only
+  # (rexon-gui/src/web_host.rs), so no binary names it. Deployed as a
+  # library, it makes the Qt plugin bring the rest of the module: the
+  # renderer usr/libexec/QtWebEngineProcess (with its qt.conf), usr/resources
+  # (*.pak, icudtl.dat) and usr/translations/qtwebengine_locales; the
+  # QtWebEngine QML import comes from WallpaperWeb.qml (QML_SOURCES_PATHS).
+  deps+=(--library "$CONDA_PREFIX/lib/libQt6WebEngineQuick.so.6")
 
   # linuxdeploy also deploys the dependencies of every ELF already in the
   # AppDir. Two parts are not ours to touch: the engine (waywallen's AppImage
@@ -410,7 +586,7 @@ inside_deploy_qt() {
   EXTRA_QT_PLUGINS="wayland-decoration-client;wayland-shell-integration;wayland-graphics-integration-client;platforminputcontexts;iconengines;imageformats;tls;networkinformation;multimedia" \
   QML_SOURCES_PATHS="$qml_src" \
   QML_MODULES_PATHS="$appdir/usr/lib/rexon/qml_modules" \
-    "$tools/linuxdeploy-x86_64.AppImage" --appdir "$appdir" "${deps[@]}" \
+    "$tools/linuxdeploy-$ARCH.AppImage" --appdir "$appdir" "${deps[@]}" \
       --desktop-file "$appdir/rexon.desktop" --plugin qt
   # The Qt plugin copies the modules of QML_MODULES_PATHS into usr/qml too;
   # Rexon imports its own from qml_modules, one copy is enough.
@@ -436,6 +612,46 @@ inside_deploy_qt() {
       patchelf --set-rpath '$ORIGIN/../../lib' "$appdir/usr/plugins/$kind/${plug##*/}"
     done
   done
+  # QtWebEngine's files besides libraries, all of them and whatever the Qt
+  # plugin's list holds (it names the .pak files, not v8_context_snapshot.bin,
+  # without which the renderer stops): where Qt looks with our qt.conf
+  # (Prefix = usr): Data -> usr/resources, Translations -> usr/translations,
+  # LibraryExecutables -> usr/libexec.
+  local qdata qexec qtr
+  qdata=$(LC_ALL=C.UTF-8 "$CONDA_PREFIX/bin/qmake6" -query QT_INSTALL_DATA)
+  qexec=$(LC_ALL=C.UTF-8 "$CONDA_PREFIX/bin/qmake6" -query QT_INSTALL_LIBEXECS)
+  qtr=$(LC_ALL=C.UTF-8 "$CONDA_PREFIX/bin/qmake6" -query QT_INSTALL_TRANSLATIONS)
+  [[ -f $qdata/resources/v8_context_snapshot.bin && -x $qexec/QtWebEngineProcess ]] \
+    || die "QtWebEngine: no resources in $qdata or no QtWebEngineProcess in $qexec"
+  mkdir -p "$appdir/usr/resources" "$appdir/usr/libexec" "$appdir/usr/translations"
+  cp -a "$qdata/resources/." "$appdir/usr/resources/"
+  rm -rf "$appdir/usr/translations/qtwebengine_locales"
+  cp -a "$qtr/qtwebengine_locales" "$appdir/usr/translations/"
+  # Not shipped: the DevTools front end (only the inspector reads it, and
+  # Rexon never opens one) and the locales of Chromium's own strings (error
+  # pages, context menu, form hints) in languages Rexon is not translated
+  # into: those fall back to en-US. The language a page sees
+  # (navigator.language, Intl formats) does not come from these files but
+  # from the system locale, which Qt passes on (checked with ja_JP and no
+  # ja.pak: navigator.language stays "ja", dates stay Japanese).
+  rm -f "$appdir/usr/resources/qtwebengine_devtools_resources.pak"
+  local pak lang keep l
+  [[ -f $appdir/usr/translations/qtwebengine_locales/en-US.pak ]] || die "QtWebEngine: no en-US.pak"
+  for pak in "$appdir"/usr/translations/qtwebengine_locales/*.pak; do
+    lang=${pak##*/}
+    lang=${lang%.pak}
+    keep=0
+    [[ $lang == en-US ]] && keep=1
+    # po/LINGUAS names pt_BR, Chromium pt-BR; a language without a region
+    # (es) keeps its regional variants too (es-419).
+    while read -r l; do
+      [[ -z $l || $l == \#* ]] && continue
+      [[ $lang == "${l/_/-}" || ( $l != *_* && $lang == "$l"-* ) ]] && keep=1
+    done < "$tree/po/LINGUAS"
+    (( keep )) || rm -f "$pak"
+  done
+  install -m755 "$qexec/QtWebEngineProcess" "$appdir/usr/libexec/QtWebEngineProcess"
+  patchelf --set-rpath '$ORIGIN/../lib' "$appdir/usr/libexec/QtWebEngineProcess"
   mv "$aside/engine" "$appdir/usr/lib/rexon/engine"
   mv "$aside/kpackage" "$appdir/usr/lib/rexon/rexon/kpackage"
   mv -f "$aside/rexon.desktop" "$appdir/usr/share/applications/rexon.desktop"
@@ -450,6 +666,10 @@ inside_qt_conf() {
     > "$appdir/usr/bin/qt.conf"
   printf '[Paths]\nPrefix = ../../\nPlugins = plugins\nImports = qml\nQml2Imports = qml\nTranslations = translations\n' \
     > "$appdir/usr/lib/rexon/qt.conf"
+  # QtWebEngine's renderer (the host sets QTWEBENGINEPROCESS_PATH to it):
+  # its resources and locales are found from the same prefix.
+  printf '[Paths]\nPrefix = ../\nPlugins = plugins\nImports = qml\nQml2Imports = qml\nTranslations = translations\n' \
+    > "$appdir/usr/libexec/qt.conf"
 }
 
 # The AppImage entry: the window, or `rexon doctor` (login rescue, no Qt).
@@ -500,6 +720,38 @@ inside_prune_and_check() {
   # The Qt plugin's AppRun hook exports QT_PLUGIN_PATH and friends; our
   # AppRun never sources it (see the header), so it must not ship either.
   rm -rf "$appdir/apprun-hooks"
+  # Qt PDF comes with the imageformats plugins (qpdf) and the QtQuick.Pdf
+  # import; Rexon reads no PDF. Should anything still need libQt6Pdf, the
+  # check below fails the build ("not in the image").
+  rm -rf "$appdir/usr/qml/QtQuick/Pdf"
+  rm -f "$appdir/usr/plugins/imageformats/libqpdf.so" "$lib"/libQt6Pdf*.so*
+  # The libraries of our QML modules (QmlMaterial, waywallen.control) lie
+  # next to their plugins in qml_modules, as in the package, and the
+  # plugins find them there ($ORIGIN). linuxdeploy copies them into usr/lib
+  # as well, with another RUNPATH, so squashfs cannot merge the two copies
+  # (~30 MiB). The usr/lib copy goes unless something outside qml_modules
+  # needs it.
+  local name
+  local -A own=()
+  while IFS= read -r -d '' f; do
+    name=${f##*/}
+    [[ -f $lib/$name && ! -L $lib/$name ]] && own[$name]=1
+  done < <(find "$appdir/usr/lib/rexon/qml_modules" -name '*.so*' -type f -print0)
+  if (( ${#own[@]} )); then
+    while IFS= read -r -d '' f; do
+      [[ "$(head -c4 "$f" | od -An -c | tr -d ' ')" == '177ELF' ]] || continue
+      for name in $(patchelf --print-needed "$f" 2>/dev/null); do
+        [[ -n ${own[$name]:-} ]] || continue
+        echo "kept usr/lib/$name: needed by ${f#"$appdir"/}"
+        unset "own[$name]"
+      done
+    done < <(find "$appdir" \( -path "$appdir/usr/lib/rexon/qml_modules" -o -path "$appdir/usr/lib/rexon/engine" \
+                   -o -path "$appdir/usr/lib/rexon/rexon/kpackage" \) -prune -o -type f -print0)
+    for name in "${!own[@]}"; do
+      rm -f "$lib/$name"
+      echo "removed usr/lib/$name (in qml_modules)"
+    done
+  fi
   # libstdc++ and libgcc_s of conda (GCC 16): newer than on any target base.
   cp -L "$CONDA_PREFIX/lib/libstdc++.so.6" "$CONDA_PREFIX/lib/libgcc_s.so.1" "$lib/"
 
@@ -524,6 +776,20 @@ inside_prune_and_check() {
   while IFS= read -r -d '' f; do
     patchelf --set-rpath '$ORIGIN/../../lib' "$f"
   done < <(find "$appdir/usr/plugins" -mindepth 2 -maxdepth 2 -name '*.so' -type f -print0)
+  # Symbol tables. linuxdeploy strips nothing with an $ORIGIN RUNPATH, so
+  # almost all of conda's libraries kept theirs (libQt6WebEngineCore alone:
+  # 83 MiB of .symtab/.strtab). --strip-unneeded keeps the dynamic
+  # symbols; strip runs after the last patchelf. The engine and the kpackage
+  # stay as upstream shipped them.
+  local stripped=0
+  while IFS= read -r -d '' f; do
+    [[ "$(head -c4 "$f" | od -An -c | tr -d ' ')" == '177ELF' ]] || continue
+    readelf -S -W "$f" 2>/dev/null | grep -q ' \.symtab ' || continue
+    "$CONDA_PREFIX/bin/llvm-strip" --strip-unneeded "$f"
+    stripped=$((stripped + 1))
+  done < <(find "$appdir" \( -path "$appdir/usr/lib/rexon/engine" \
+                 -o -path "$appdir/usr/lib/rexon/rexon/kpackage" \) -prune -o -type f -print0)
+  echo "stripped: $stripped files"
 
   info "checking the image"
   local bad=0 max
@@ -569,6 +835,11 @@ inside_prune_and_check() {
   done < <(find "$appdir" -type f -print0)
   sort -u "$sys.all" > "$sys"
   rm -f "$sys.all"
+  # Screen readers and the accessibility robot see the window only through
+  # Qt's AT-SPI2 bridge (qtbase is rebuilt for it, see SOURCES); the bridge
+  # talks D-Bus itself and needs no libatspi.
+  grep -qa 'org.a11y.Bus' "$lib/libQt6Gui.so.6" || { echo "libQt6Gui has no AT-SPI2 bridge"; bad=1; }
+  grep -q '^libatspi' "$sys" && { echo "a bundled ELF needs libatspi"; bad=1; }
   echo "libraries taken from the system: $(wc -l < "$sys") ($sys)"
   (( bad == 0 )) || die "the image check failed"
 }
@@ -639,6 +910,10 @@ SRC = [
     (re.compile(r'^(libQt6Protobuf|libprotobufquickplugin|libprotobuf.*plugin)'), 'qtgrpc',
      'LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only', ['LICENSES']),
 ]
+# qtbase is built here too (installed over conda-forge's qt6-main, which still
+# owns those paths in conda-meta): every file its install wrote.
+QTBASE = (None, 'qtbase', 'LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only', ['LICENSES'])
+qtbase_files = set(open('/work/qtbase-files.txt').read().split())
 # conda-forge labels qt6-multimedia GPL-3.0-only as a whole because of Qt
 # Spatial Audio for Quick3D, which is not in the image. What is (Qt6Multimedia,
 # Qt6MultimediaQuick, the QML plugin, the ffmpeg media plugin) is under Qt's
@@ -646,8 +921,12 @@ SRC = [
 # src/multimediaquick and src/plugins/multimedia/ffmpeg (checked for 6.12.0).
 # ffmpeg: conda-forge says LGPL-2.1-or-later, but its build is configured
 # with --enable-version3 (avutil_license(): "LGPL version 3 or later").
+# qt6-webengine: conda-forge says BSD-3-Clause (Chromium's), but Qt WebEngine
+# itself is Qt's LGPL-3.0 OR GPL module like the rest, and its source goes
+# next to the image.
 LICENSE_OVERRIDE = {
     'qt6-multimedia': 'LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only',
+    'qt6-webengine': 'LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only',
     'ffmpeg': 'LGPL-3.0-or-later',
 }
 # Extra license texts: package -> files in the download cache or other packages.
@@ -655,6 +934,7 @@ EXTRA_TEXTS = {
     'libgcc': ['/work/dl/gcc-16.2.0-COPYING3', '/work/dl/gcc-16.2.0-COPYING.RUNTIME'],
     'libstdcxx': ['/work/dl/gcc-16.2.0-COPYING3', '/work/dl/gcc-16.2.0-COPYING.RUNTIME'],
     'qt6-multimedia': ['pkg:qt6-main'],
+    'qt6-webengine': ['pkg:qt6-main'],
     'ffmpeg': ['/work/dl/gcc-16.2.0-COPYING3'],
 }
 owner = {}
@@ -681,6 +961,8 @@ for root, dirs, files in os.walk(appdir):
         if OWN.match(fn) and fn not in owner:
             continue
         hit = next((x for x in SRC if x[0].search(fn)), None)
+        if hit is None and fn in qtbase_files:
+            hit = QTBASE
         if hit:
             n, lic = hit[1], hit[2]
             url, tag, commit = builds[n]
@@ -781,6 +1063,12 @@ built from (URL and sha256) and the conda-forge recipe (feedstock commit) of
 the build. The license texts of each package are in the directory of the
 same name. Rexon's own licenses are one directory up.
 
+Qt's base module (qtbase: Qt Core, Gui, Widgets, DBus, Network, the platform
+plugins) is built from its unmodified source at the tag and commit in
+LIBRARIES.tsv, with conda-forge's options for qt6-main plus the AT-SPI2
+accessibility bridge (-DFEATURE_accessibility_atspi_bridge=ON), so that
+screen readers see the window; the other Qt modules are conda-forge's.
+
 Libraries under the GNU Lesser General Public License (Qt, ffmpeg, libmpv,
 libplacebo, PulseAudio's libpulse, GLib, and the others marked LGPL in
 LIBRARIES.tsv) are dynamically linked, unmodified, and can be replaced: the
@@ -804,8 +1092,9 @@ when the system has no colour emoji font of its own.
 The complete corresponding source of every LGPL- or GPL-licensed component
 of this AppImage, exactly as built here (the upstream archives, conda-forge's
 recipes with their patches, the source builds at their commits), is published
-next to the AppImage on its release page, with SOURCES.txt listing each
-archive's component, version, license and sha256.
+on the AppImage's release page in Rexon-$pkgver-third-party-sources.tar, whose
+$ARCH/SOURCES-$ARCH.txt lists each archive's component, version, license and
+sha256.
 
 Sources of the LGPL/GPL components: https://github.com/wehrwolfmann/rexon/releases/tag/v$pkgver
 README
@@ -820,7 +1109,7 @@ inside_emoji_font() {
 }
 
 # release-assets/: the complete corresponding source of every LGPL/GPL part
-# of the image, to be uploaded next to it on the release page (GPL-3 §6(d),
+# of the image, published on its release page (GPL-3 §6(d),
 # which LGPL-3 refers to; LGPL-2.1 §4 and GPL-2 §3 accept the same: source
 # offered from the same place as the binary). What goes in is the plan
 # inside_licenses wrote from the AppDir (release-plan.json): for each
@@ -828,7 +1117,7 @@ inside_emoji_font() {
 # sha256 or md5, and the recipe with its patches and build scripts; for the
 # source builds a git archive at the pinned commit; plus the OWE source
 # bundle and RELEASE_GIT. Downloads are cached in dl/src and hard-linked.
-# SOURCES.txt lists every file with its component, version, license and
+# SOURCES-<arch>.txt lists every file with its component, version, license and
 # sha256.
 inside_release_assets() {
   local out=$W/out/release-assets s name url tag commit lic owe
@@ -844,9 +1133,9 @@ inside_release_assets() {
   [[ ${#owe[@]} == 1 && -f ${owe[0]} ]] || die "no single OWE source bundle in $srcdir/owe-src"
   printf 'file\t%s\t%s\t%s\t%s\t%s\n' open-wallpaper-engine "$(basename "${owe[0]}" | sed -E 's/^open-wallpaper-engine-(.*)-src\.tar\.xz$/\1/')" \
     GPL-2.0-only "https://github.com/waywallen/open-wallpaper-engine" "${owe[0]}" >> "$W/release-extra.tsv"
-  /usr/bin/python3 -I - "$W/release-plan.json" "$W/release-extra.tsv" "$W/dl/src" "$out" <<'PY'
+  /usr/bin/python3 -I - "$W/release-plan.json" "$W/release-extra.tsv" "$W/dl/src" "$out" "$ARCH" <<'PY'
 import hashlib, json, os, re, subprocess, sys
-plan_file, extra_file, cache, out = sys.argv[1:5]
+plan_file, extra_file, cache, out, arch = sys.argv[1:6]
 plan = json.load(open(plan_file))
 for line in open(extra_file):
     kind, name, ver, lic, url, ref = line.rstrip('\n').split('\t')
@@ -931,7 +1220,9 @@ for item in plan:
         add(dst, item, 'complete source bundle (tag, everything lito builds in, CEF wrapper)', item['url'])
 
 total = sum(os.path.getsize(os.path.join(out, f)) for f in os.listdir(out))
-with open(os.path.join(out, 'SOURCES.txt'), 'w') as fh:
+# One list per architecture: release.yml puts the sources of both images in
+# one archive, a complete folder <arch>/ each.
+with open(os.path.join(out, 'SOURCES-%s.txt' % arch), 'w') as fh:
     fh.write('Sources of the LGPL/GPL components of the Rexon AppImage\n'
              '========================================================\n\n'
              'Every LGPL- or GPL-licensed component the AppImage bundles, as built\n'
@@ -963,6 +1254,10 @@ inside_main() {
   }
   # shellcheck disable=SC1091
   source "$tree/packaging/PKGBUILD.bundled-engine"
+  [[ $_owe_zip_sha != SKIP ]] || die "no $ARCH build of our OWE plugin is published ($_owe_zip):" \
+    "build it with .github/workflows/owe-plugin.yml (arch [\"$ARCH\"]), attach the zip of" \
+    "the run to the release $_owe_release" \
+    "and pin its sha256 in packaging/PKGBUILD.bundled-engine"
   local build_id
   build_id="$(cat "$tree/.appimage-build-version")"
   info "Rexon $pkgver ($build_id), sources"
@@ -984,6 +1279,10 @@ inside_main() {
          CMAKE_PREFIX_PATH=$CONDA_PREFIX OPENSSL_DIR=$CONDA_PREFIX OPENSSL_NO_VENDOR=1 \
          PKG_CONFIG_PATH=$CONDA_PREFIX/lib/pkgconfig:$CONDA_PREFIX/share/pkgconfig \
          JAVA_HOME=$CONDA_PREFIX/lib/jvm MAKEFLAGS="-j$JOBS" CARGO_BUILD_JOBS=$JOBS
+  # The accessibility robot of the same build is copied to $W/out for
+  # `packaging/appimage/check robot`; scripts/package-build builds it only
+  # when asked (it is not part of the package).
+  export REXON_BUILD_ROBOT=1
   export RUSTFLAGS="-C link-arg=-Wl,-rpath-link,$CONDA_PREFIX/lib"
   [[ -d $JAVA_HOME ]] || JAVA_HOME=$CONDA_PREFIX
 
@@ -1025,17 +1324,28 @@ inside_main() {
 
   info "appimagetool"
   local tools=$W/tools/appimage out
-  cp "$W/dl/appimagetool-x86_64.AppImage" "$tools/"
-  chmod 755 "$tools/appimagetool-x86_64.AppImage"
+  cp "$W/dl/appimagetool-$ARCH.AppImage" "$tools/"
+  chmod 755 "$tools/appimagetool-$ARCH.AppImage"
   out="$W/out/Rexon-$pkgver-$build_id-$ARCH.AppImage"
+  [[ $build_id == release ]] && out="$W/out/Rexon-$pkgver-$ARCH.AppImage"
   rm -f "$out" "$out.zsync"
   # appimagetool writes the .zsync into the working directory.
   cd "$W/out"
-  APPIMAGE_EXTRACT_AND_RUN=1 ARCH=$ARCH "$tools/appimagetool-x86_64.AppImage" \
-    --no-appstream --runtime-file "$W/dl/runtime-x86_64" \
+  # zstd level 19 on 1 MiB blocks instead of appimagetool's level 15 on
+  # 128 KiB: 37 MiB smaller (554 -> 517 MiB, 11.12.2026). Reading what the
+  # window and the web host load at start (~470 MiB) through the runtime's
+  # squashfuse took 0.69-0.75 s instead of 0.66-0.71 s, 1874 small QML and
+  # catalogue files 67-80 ms instead of 60-63 ms; level 22 gave nothing more.
+  APPIMAGE_EXTRACT_AND_RUN=1 ARCH=$ARCH "$tools/appimagetool-$ARCH.AppImage" \
+    --no-appstream --runtime-file "$W/dl/runtime-$ARCH" \
+    --mksquashfs-opt -b --mksquashfs-opt 1M \
+    --mksquashfs-opt -Xcompression-level --mksquashfs-opt 19 \
     --updateinformation "gh-releases-zsync|wehrwolfmann|rexon|latest|Rexon-*-$ARCH.AppImage.zsync" \
     "$appdir" "$out"
-  sha256sum "$out" > "$out.sha256"
+  sha256sum "${out##*/}" > "$out.sha256"
+  # The accessibility robot of the same build, for the image's check
+  # (packaging/appimage/check robot): not a release file.
+  install -m755 "$tree/rust/target/release/rexon-a11y-robot" "$W/out/rexon-a11y-robot-$ARCH"
   # The sources of every LGPL/GPL part, for the release page next to the image.
   rm -f "$W/out"/*-src.tar.xz "$W/out"/ffmpeg-*.tar.gz "$W/out"/*-conda-forge-recipe.tar.xz
   inside_release_assets

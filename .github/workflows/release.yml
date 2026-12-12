@@ -2,16 +2,25 @@ name: Release packages
 
 # Builds the installable packages of a release tag, installs each one into a
 # clean container of its distribution, checks that it starts, and attaches it
-# with its .sha256 to the GitHub release of the tag. The AppImage is not built
-# here (packaging/appimage/build).
+# to the GitHub release of the tag. The AppImage of each architecture is built
+# here too (job appimage, packaging/appimage/build) with its .zsync and the
+# sources of its LGPL/GPL parts.
+#
+# The release page carries one file per system and nothing else:
+#   Rexon-<v>-<arch>.AppImage and its .zsync, the deb and rpm packages, the
+#   Arch package, Rexon-<v>-third-party-sources.tar (the LGPL/GPL sources of
+#   the AppImages, a folder per architecture) and one SHA256SUMS for
+#   all of them. The AUR recipe stays an artifact of the run; the Open
+#   Wallpaper Engine plugin zip lives on the release _owe_release of
+#   packaging/PKGBUILD.bundled-engine, not on every release.
 #
 # Every step is packaging/ci/run, the same command a developer runs locally:
 #   packaging/ci/run build ubuntu26.04 && packaging/ci/run test ubuntu26.04
 #
 # The deb and rpm packages bundle the wallpaper engine like the AppImage
 # (packaging/PKGBUILD.bundled-engine). Its Open Wallpaper Engine plugin zip is
-# a file of the Rexon release itself: upload it to the release before pushing
-# the tag, or run this workflow again by hand once it is there.
+# taken from the release the recipe names (_owe_release), where it was
+# attached once by hand (.github/workflows/owe-plugin.yml builds it).
 
 on:
   push:
@@ -27,6 +36,10 @@ on:
         default: ''
       pkgrel:
         description: 'Arch pkgrel (empty: 1); 2 or more also takes packaging/rexon from the workflow revision'
+        required: false
+        default: ''
+      appimage:
+        description: 'AppImage architectures as a JSON list (empty: all, [] none), for example ["x86_64"]'
         required: false
         default: ''
 
@@ -81,15 +94,15 @@ jobs:
             /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           df -h /
 
-      - name: Fetch the OWE plugin zip of the release
+      - name: Fetch the OWE plugin zip
         if: matrix.target != 'arch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          zip=$(bash -c 'startdir=packaging/rexon CARCH=x86_64; . packaging/PKGBUILD.bundled-engine; echo "$_owe_zip"')
+          read -r zip rel < <(bash -c 'startdir=packaging/rexon CARCH=x86_64; . packaging/PKGBUILD.bundled-engine; echo "$_owe_zip $_owe_release"')
           mkdir -p "$REXON_PKG_CI_CACHE/dl/src"
-          gh release download "$TAG" --pattern "$zip" --dir "$REXON_PKG_CI_CACHE/dl/src" --clobber \
-            || echo "::warning::$zip is not on the release $TAG yet"
+          gh release download "$rel" --pattern "$zip" --dir "$REXON_PKG_CI_CACHE/dl/src" --clobber \
+            || echo "::warning::$zip is not on the release $rel; makepkg downloads it itself"
 
       - name: Build
         env:
@@ -117,12 +130,150 @@ jobs:
             ${{ env.REXON_PKG_CI_CACHE }}/out/${{ matrix.target }}/*.deb
             ${{ env.REXON_PKG_CI_CACHE }}/out/${{ matrix.target }}/*.rpm
             ${{ env.REXON_PKG_CI_CACHE }}/out/${{ matrix.target }}/*.pkg.tar.zst
-            ${{ env.REXON_PKG_CI_CACHE }}/out/${{ matrix.target }}/*.sha256
+          if-no-files-found: error
+
+  # The AppImage: packaging/appimage/build in its podman/docker container on a
+  # runner of the architecture (conda-forge toolchain on a glibc 2.28 sysroot,
+  # qtbase rebuilt with the AT-SPI2 bridge, the bundled engine of
+  # packaging/PKGBUILD.bundled-engine), then the accessibility robot against
+  # the image in a clean Ubuntu container (packaging/appimage/check robot).
+  # Attached: Rexon-<version>-<arch>.AppImage and its .zsync (the update
+  # information of the image looks for Rexon-*-<arch>.AppImage.zsync on the
+  # latest release). release-assets/, the complete sources of the image's
+  # LGPL/GPL parts, goes into Rexon-<version>-third-party-sources.tar (job
+  # publish).
+  appimage:
+    name: appimage-${{ matrix.arch }}
+    if: github.event.inputs.appimage != '[]'
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(github.event.inputs.appimage || '["x86_64", "aarch64"]') }}
+    env:
+      REXON_APPIMAGE_CACHE: /home/runner/rexon-appimage
+      REXON_APPIMAGE_JOBS: "4"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+
+      # As for the packages: the product from the tag, the build harness
+      # (packaging/appimage) from the revision of this workflow.
+      - name: Take packaging/appimage from the workflow revision
+        run: git checkout ${{ github.sha }} -- packaging/appimage
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      - name: Build
+        env:
+          REXON_APPIMAGE_RELEASE: "1"
+        run: |
+          ver=$(bash -c 'startdir=packaging/rexon; . packaging/rexon/PKGBUILD; echo "$pkgver"')
+          [[ "v$ver" == "$TAG" ]] || { echo "::error::packaging/rexon/PKGBUILD is $ver, the tag $TAG"; exit 1; }
+          packaging/appimage/build
+
+      - name: Accessibility robot in a clean container
+        run: packaging/appimage/check robot
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-appimage-${{ matrix.arch }}
+          path: |
+            ${{ env.REXON_APPIMAGE_CACHE }}/build.log
+            ${{ env.REXON_APPIMAGE_CACHE }}/out/system-libraries.txt
+            ${{ env.REXON_APPIMAGE_CACHE }}/check/robot
+          if-no-files-found: ignore
+
+      - name: Collect the release files
+        run: |
+          # The sources under <arch>/: job publish merges both architectures.
+          a="$RUNNER_TEMP/appimage-assets" s="$RUNNER_TEMP/appimage-sources/${{ matrix.arch }}"
+          mkdir -p "$a" "$s"
+          o="$REXON_APPIMAGE_CACHE/out"
+          # cp, not ln: with docker the files belong to root (protected_hardlinks).
+          cp "$o"/Rexon-*-${{ matrix.arch }}.AppImage{,.zsync} "$a/"
+          cp "$o"/release-assets/* "$s/"
+          ls -l "$a" "$s"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-appimage-${{ matrix.arch }}
+          path: ${{ runner.temp }}/appimage-assets/*
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sources-appimage-${{ matrix.arch }}
+          path: ${{ runner.temp }}/appimage-sources
+          if-no-files-found: error
+
+  # The recipe of the AUR package `rexon` (maintained by shbernal in
+  # github.com/shbernal/aur-packages): packaging/rexon/PKGBUILD of the tag with
+  # the tag's archive pinned by sha256, its .SRCINFO, a namcap check. The
+  # package build itself is the arch target above (the same recipe). The
+  # recipe is an artifact of the run (aur-recipe), not a release file: the
+  # AUR package builds from the signed tag and downloads nothing from the
+  # release page.
+  aur:
+    name: AUR recipe
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Take packaging/ci from the workflow revision
+        run: |
+          git fetch --depth=1 origin ${{ github.sha }}
+          git checkout ${{ github.sha }} -- packaging/ci
+
+      - name: Take packaging/rexon from the workflow revision
+        if: github.event.inputs.pkgrel != '' && github.event.inputs.pkgrel != '1'
+        run: git checkout ${{ github.sha }} -- packaging/rexon
+
+      - name: PKGBUILD and .SRCINFO
+        env:
+          REXON_PKGREL: ${{ github.event.inputs.pkgrel }}
+        run: |
+          packaging/ci/aur-release "$TAG" "$RUNNER_TEMP/aur"
+          ver=${TAG#v} rel=${REXON_PKGREL:-1}
+          mkdir -p aur-assets
+          cp "$RUNNER_TEMP/aur/rexon-$ver-$rel-aur.tar.gz" aur-assets/
+          # Release assets cannot start with a dot.
+          cp "$RUNNER_TEMP/aur/rexon/PKGBUILD" aur-assets/PKGBUILD
+          cp "$RUNNER_TEMP/aur/rexon/.SRCINFO" aur-assets/SRCINFO
+
+      # Off until the maintainer of the AUR package agrees on the way
+      # (repository variable REXON_AUR_PR=true turns it on): push the recipe
+      # to a fork of shbernal/aur-packages and open a pull request, with a
+      # token allowed only to push to the fork and open pull requests.
+      - name: Pull request to shbernal/aur-packages
+        if: vars.REXON_AUR_PR == 'true'
+        run: |
+          echo "::error::the pull request to shbernal/aur-packages is not set up yet"
+          exit 1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aur-recipe
+          path: aur-assets/*
           if-no-files-found: error
 
   publish:
     name: Attach to the release
-    needs: package
+    needs: [package, appimage, aur]
+    # The AppImage job may be left out (input appimage: []).
+    if: ${{ !cancelled() && needs.package.result == 'success' && needs.aur.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.appimage.result) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -130,11 +281,74 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: package-*
-          path: packages
+          path: release
           merge-multiple: true
+
+      # Each artifact holds <arch>/: one directory per architecture.
+      - uses: actions/download-artifact@v4
+        if: needs.appimage.result == 'success'
+        with:
+          pattern: sources-appimage-*
+          path: tp/Rexon-${{ env.TAG }}-third-party-sources
+          merge-multiple: true
+
+      # The sources of both AppImages in one uncompressed archive (its parts
+      # are compressed already): <name>/<arch>/ with SOURCES-<arch>.txt each,
+      # every folder complete by itself.
+      - name: Archive the sources of the AppImages
+        if: needs.appimage.result == 'success'
+        run: |
+          name="Rexon-${TAG#v}-third-party-sources"
+          mv "tp/Rexon-$TAG-third-party-sources" "tp/$name"
+          ls "tp/$name"
+          tar -C tp -cf "release/$name.tar" --sort=name --owner=0 --group=0 --numeric-owner "$name"
+          size=$(stat -c %s "release/$name.tar")
+          echo "$name.tar: $((size / 1048576)) MiB"
+          # GitHub takes release files up to 2 GiB.
+          (( size < 2 * 1024 ** 3 )) || { echo "::error::$name.tar is over 2 GiB"; exit 1; }
+
+      # One SHA256SUMS for the whole release. A rerun for some targets only
+      # (inputs targets, appimage) keeps the lines of the files it leaves alone.
+      - name: SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release
+          rm -f -- *.sha256 SHA256SUMS
+          sha256sum -- * > ../new.sums
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir ../old 2>/dev/null || true
+          {
+            if [[ -f ../old/SHA256SUMS ]]; then
+              awk 'NR == FNR { new[$2] = 1; next } !($2 in new)' ../new.sums ../old/SHA256SUMS
+            fi
+            cat ../new.sums
+          } | LC_ALL=C sort -k2 > SHA256SUMS
+          cat SHA256SUMS
 
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
-          files: packages/*
+          files: release/*
           fail_on_unmatched_files: true
+
+      # "Which file to download" (.github/release-downloads.md) under the
+      # release text, once: a marker line keeps a rerun from adding it again.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/release-downloads.md
+          sparse-checkout-cone-mode: false
+          path: src
+
+      - name: Add the download table to the release text
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PKGREL: ${{ github.event.inputs.pkgrel || '1' }}
+        run: |
+          body=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body -q .body)
+          if grep -q 'rexon-downloads-table' <<<"$body"; then
+            echo "the table is already there"
+            exit 0
+          fi
+          table=$(sed -e "s/@VERSION@/${TAG#v}/g" -e "s/@PKGREL@/$PKGREL/g" src/.github/release-downloads.md)
+          printf '%s\n\n%s\n' "$body" "$table" > notes.md
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md

@@ -44,7 +44,9 @@ _owe_ver="${_owe_base}+git${_owe_commit:0:8}.${_owe_local}"
 _owe_file_ver="${_owe_base}.git${_owe_commit:0:8}.${_owe_local}"
 _owe_id=org.waywallen.open-wallpaper-engine
 _owe_zip="open-wallpaper-engine-${_owe_file_ver}-linux-${CARCH}.zip"
-# Rexon release that carries this zip and its source bundle (GPL-2 §3(a)).
+# Release that carries this zip and its source bundle (GPL-2 §3(a)). A new
+# zip goes to a release of its own, tag owe-${_owe_file_ver}, marked
+# prerelease and not the latest (.github/workflows/owe-plugin.yml).
 _owe_release=v0.1.3
 _owe_zip_url="https://github.com/wehrwolfmann/rexon/releases/download/${_owe_release}/${_owe_zip}"
 # What lito compiles into the plugin, from the commit's lito.lock.
@@ -113,12 +115,31 @@ source+=("${_ww_appimage}::https://github.com/waywallen/waywallen/releases/downl
          "${_cef_archive}::${_cef_url}"
          "${_wwd_zip}::https://github.com/waywallen/waywallen-display/releases/download/v${_wwd_ver}/${_wwd_zip}"
          "owe-web-x11-session.patch")
-sha256sums+=('148cffac6a744e7b28e7d421ac9a069283a270ca5f5652365855149b00c2a238'
+# The engine files of the architecture: waywallen's AppImage, our OWE plugin
+# zip and the Plasma plugin. Our plugin zip of each architecture is built by
+# .github/workflows/owe-plugin.yml (run by hand on a runner of that
+# architecture; the zip is an artifact of the run): attach it to the release
+# $_owe_release and pin its sha256 below.
+# The source bundle (_owe_source_bundle) is the same for both architectures:
+# the CEF wrapper sources of the linux64 and linuxarm64 archives of this CEF
+# version are byte-identical (include/, libcef_dll/, cmake/, CMakeLists.txt,
+# LICENSE.txt, README.txt), so the linux64 archive serves both.
+case $CARCH in
+  aarch64)
+    _ww_sha=31df228e9ffb883dea107d246839a1d7621b22eac9c5efbe6985d7619da97844
+    _owe_zip_sha=3105a7e16eac3527781242bdde9be5382afbe1cb88d5024a5a26332aff9c9005
+    _wwd_sha=564aed36359f9b551b18f4bfd6982ee9c2f750637a46e21f655d6512c9b14746 ;;
+  *)
+    _ww_sha=148cffac6a744e7b28e7d421ac9a069283a270ca5f5652365855149b00c2a238
+    _owe_zip_sha=c260f2511651af35aefdb7d64073711438623db330ac4ccfc61dd9856131ff4f
+    _wwd_sha=ed0438b4789d3987fca7cc844387b3b69916f07e06ecf794d933a377f2aa659f ;;
+esac
+sha256sums+=("$_ww_sha"
              '2d1edaf74e77c63e166ed948c2fee17a50dd15f73d8e9db249117e5fde8bef24'
-             'c260f2511651af35aefdb7d64073711438623db330ac4ccfc61dd9856131ff4f'
+             "$_owe_zip_sha"
              'SKIP'
              "$_cef_sha"
-             'ed0438b4789d3987fca7cc844387b3b69916f07e06ecf794d933a377f2aa659f'
+             "$_wwd_sha"
              'c69ebf658d5f8adb2380af2ea73a725f65d96a5e28153e4c768c453932200471')
 noextract+=("${_owe_zip}" "${_cef_archive}" "${_wwd_zip}")
 for _x in "${_owe_git[@]}"; do
