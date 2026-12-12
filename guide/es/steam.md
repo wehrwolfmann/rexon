@@ -1,4 +1,4 @@
-[English](../en/steam.md) | [Русский](../ru/steam.md) | [Deutsch](../de/steam.md) | [简体中文](../zh-CN/steam.md) | [Français](../fr/steam.md) | Español | [Українська](../uk/steam.md)
+[English](../en/steam.md) | [Русский](../ru/steam.md) | [Deutsch](../de/steam.md) | [简体中文](../zh-CN/steam.md) | [Français](../fr/steam.md) | Español | [Українська](../uk/steam.md) | [Polski](../pl/steam.md) | [Português (Brasil)](../pt-BR/steam.md)
 
 # Steam
 
@@ -35,7 +35,7 @@ Qué hay en la pantalla:
   mostrará «…»».
 - Las casillas **Mostrar al iniciar sesión**, **Un vídeo nuevo en cada inicio
   de sesión** y **🔊 Sonido**.
-- La búsqueda por nombre, juego o evento y el botón **📁 Archivo propio…**
+- La búsqueda por nombre, juego o evento y el botón **➕ Añadir vídeo propio…**
   para elegir tu propio vídeo (webm, mp4, mkv).
 - Debajo, todos los vídeos encontrados en tarjetas.
 
@@ -47,7 +47,7 @@ Qué hay en la pantalla:
 
 1. Abre **Steam** → **🎬 Vídeo de inicio**.
 2. Haz clic en la tarjeta de un vídeo: aparecerá en la vista previa grande.
-   Para usar tu propio vídeo, pulsa **📁 Archivo propio…**.
+   Para usar tu propio vídeo, pulsa **➕ Añadir vídeo propio…**.
 3. Si quieres, pruébalo con el botón **▶️ Ver a pantalla completa**.
 4. Activa la casilla **Mostrar al iniciar sesión**. Bajo la vista previa
    aparecerá «✅ Listo: en el próximo inicio de sesión se mostrará «…»».
@@ -83,8 +83,8 @@ Para ello hace falta:
    «🎮 equipado en el perfil». Para pasar de página, usa **‹ Ant.** y
    **Sig. ›**.
 3. Pulsa **«Aplicar»** en la tarjeta. Un fondo animado se convertirá en fondo
-   de vídeo; la casilla **🔊 Sonido de los fondos de vídeo** decide si tendrá
-   sonido.
+   de pantalla animado; la casilla **🔊 Sonido de los fondos de pantalla
+   animados** decide si tendrá sonido.
 
 ## Escaparates del perfil
 
@@ -139,8 +139,8 @@ la carpeta de Steam; lo activas tú en los ajustes de Steam.
 
 Qué hay en la pantalla:
 
-- La línea de estado: «⚪ Todavía no está instalado.» o «✅ Instalado: …
-  imágenes.».
+- La línea de estado: «⚪ Todavía no hay ningún salvapantallas de Rexon instalado
+  en Steam.» o «✅ Instalado en Steam: …».
 - **Mostrar**: **Presentación de diapositivas** (las ilustraciones de los
   juegos recientes y tus capturas de pantalla se van alternando) o
   **Logotipo rebotando**.
@@ -171,9 +171,9 @@ para eliminar»**.
 ## Si algo sale mal
 
 - **«No se ha encontrado Steam…».** Instala Steam y ábrelo al menos una vez.
-- **«No se han encontrado vídeos de inicio».** Steam no está instalado o los
+- **«No se encontraron vídeos de inicio».** Steam no está instalado o los
   vídeos aún no se han descargado. Puedes elegir tu propio vídeo con el botón
-  **📁 Archivo propio…**.
+  **➕ Añadir vídeo propio…**.
 - **«Primero elige un vídeo de inicio».** Haz clic en la tarjeta de un vídeo
   y después activa **Mostrar al iniciar sesión** o **Ver a pantalla
   completa**.

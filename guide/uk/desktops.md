@@ -1,4 +1,4 @@
-[English](../en/desktops.md) | [Русский](../ru/desktops.md) | [Deutsch](../de/desktops.md) | [简体中文](../zh-CN/desktops.md) | [Français](../fr/desktops.md) | [Español](../es/desktops.md) | Українська
+[English](../en/desktops.md) | [Русский](../ru/desktops.md) | [Deutsch](../de/desktops.md) | [简体中文](../zh-CN/desktops.md) | [Français](../fr/desktops.md) | [Español](../es/desktops.md) | Українська | [Polski](../pl/desktops.md) | [Português (Brasil)](../pt-BR/desktops.md)
 
 # Стільниці
 
@@ -178,6 +178,6 @@ Rexon звірить список пакунків стільниці й дос�
 - [Вигляд](appearance.md) — теми, піктограми, курсори, шрифти, екран входу
 - [Розширення](extensions.md) — пакунки `.rxn` і теми Windows
 - [Wallpaper Engine](wallpaper-engine.md) — живі шпалери
-- [Steam](steam.md) — заставка під час входу та тла профілю
+- [Steam](steam.md) — відеозаставка під час входу та тла профілю
 - [Налаштування](settings.md) — резервні копії та параметри Rexon
 - [Зміст посібника](../README.md)

@@ -1,10 +1,10 @@
-[English](../en/extensions.md) | [Русский](../ru/extensions.md) | Deutsch | [简体中文](../zh-CN/extensions.md) | [Français](../fr/extensions.md) | [Español](../es/extensions.md) | [Українська](../uk/extensions.md)
+[English](../en/extensions.md) | [Русский](../ru/extensions.md) | Deutsch | [简体中文](../zh-CN/extensions.md) | [Français](../fr/extensions.md) | [Español](../es/extensions.md) | [Українська](../uk/extensions.md) | [Polski](../pl/extensions.md) | [Português (Brasil)](../pt-BR/extensions.md)
 
 # Erweiterungen
 
 In diesem Reiter liegen `.rxn`-Pakete — das eigene Erweiterungsformat von
 Rexon: Designs, Hintergrundsammlungen, Schriften, Desktop-Werkzeuge und
-Plugins. Hierher können Sie auch ein Windows-Design oder Windows-Zeiger
+Plugins. Hierher können Sie auch ein Windows-Design oder Windows-Mauszeiger
 ziehen — Rexon wandelt sie für Linux um.
 
 Erweiterungen für die GNOME Shell und für Cinnamon werden nicht hier
@@ -49,12 +49,12 @@ Abschnitten „GNOME-Erweiterungen“ und „Cinnamon-Erweiterungen“.
 
 Noch einfacher: Ziehen Sie die Datei direkt in das Rexon-Fenster.
 
-### Ein Windows-Design oder Windows-Zeiger installieren
+### Ein Windows-Design oder Windows-Mauszeiger installieren
 
 In das Fenster ziehen oder über **Aus Datei** öffnen:
 
 - Designs: `.themepack`, `.deskthemepack`, `.theme`, `.msstyles`;
-- Zeiger: `.cur`, `.ani`, `.inf`, `.curxptheme`;
+- Mauszeiger: `.cur`, `.ani`, `.inf`, `.curxptheme`;
 - Symbolpakete: `.7tsp`.
 
 Rexon wandelt sie in ein `.rxn`-Paket um und installiert es: Das Paket

@@ -1,4 +1,4 @@
-English | [Русский](../ru/appearance.md) | [Deutsch](../de/appearance.md) | [简体中文](../zh-CN/appearance.md) | [Français](../fr/appearance.md) | [Español](../es/appearance.md) | [Українська](../uk/appearance.md)
+English | [Русский](../ru/appearance.md) | [Deutsch](../de/appearance.md) | [简体中文](../zh-CN/appearance.md) | [Français](../fr/appearance.md) | [Español](../es/appearance.md) | [Українська](../uk/appearance.md) | [Polski](../pl/appearance.md) | [Português (Brasil)](../pt-BR/appearance.md)
 
 # Appearance
 

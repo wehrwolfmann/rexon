@@ -1,4 +1,4 @@
-[English](../en/settings.md) | [Русский](../ru/settings.md) | Deutsch | [简体中文](../zh-CN/settings.md) | [Français](../fr/settings.md) | [Español](../es/settings.md) | [Українська](../uk/settings.md)
+[English](../en/settings.md) | [Русский](../ru/settings.md) | Deutsch | [简体中文](../zh-CN/settings.md) | [Français](../fr/settings.md) | [Español](../es/settings.md) | [Українська](../uk/settings.md) | [Polski](../pl/settings.md) | [Português (Brasil)](../pt-BR/settings.md)
 
 # Einstellungen
 
@@ -20,16 +20,16 @@ wo sie Sinn ergeben (zum Beispiel der Leistenschutz nur auf Desktops, deren Leis
 | **Einführung beim ersten Start** | Kurze Hinweise über dem Fenster |
 | 🔔 **Symbol im Infobereich** | Das Symbol neben der Uhr und der Autostart |
 | 📁 **Dateimanager** | Welches Programm Ordner öffnet |
-| 🔧 **Anwendungen schnell wiederherstellen** | Die eigenen Programme der aktuellen Arbeitsfläche zurückholen |
-| 🧩 **Vollständigkeit der Desktop-Umgebung** | Prüfen, ob alles installiert ist, was die Arbeitsfläche braucht |
+| 🔧 **Anwendungen schnell wiederherstellen** | Die eigenen Programme des aktuellen Desktops zurückholen |
+| 🧩 **Vollständigkeit des Desktops** | Prüfen, ob alles installiert ist, was der Desktop braucht |
 | 🎬 **Hintergrundbild (Bild / Video / YouTube / Web)** | Hintergrund aus einer Datei, einem YouTube- oder Vimeo-Video, einer Webseite |
 | 📚 **Hintergrundbibliothek** | Hintergrundpakete von Rexon (.rxn) |
 | 🪟 **Windows-Designs importieren** | Das Aussehen des alten Windows-PCs übernehmen |
-| 🔒 **Schutz der Standardanwendungen** | Verhindert, dass eine neue Arbeitsfläche Ihre Programme ersetzt |
+| 🔒 **Schutz der Standardanwendungen** | Verhindert, dass ein neuer Desktop Ihre Programme ersetzt |
 | 🛡️ **Leistenschutz** | Kopien von Leisten, Applets und Tastenkürzeln jedes Desktops |
-| 🪟 **Erscheinungsbild der Desktop-Umgebung** | Nur mit einem installierten Plasma-Ableger (AeroShell u. Ä.) |
+| 🪟 **Erscheinungsbild des Desktops** | Nur mit einem installierten Plasma-Ableger (AeroShell u. Ä.) |
 
-Animation, Schriftarten, Titelleistenknöpfe, Startrückmeldung, Symbole
+Animation, Schriftarten, Schaltflächen der Titelleiste, Startrückmeldung, Symbole
 in Anwendungen, das Weichzeichnen des Hintergrunds, Hintergrundgeräusche
 und Systemklänge finden Sie im Reiter „Erscheinungsbild“ – dort, wo sie auch
 die KDE-Systemeinstellungen führen.
@@ -50,8 +50,8 @@ Rexon wieder nach dem Passwort.
    „Synthwave / Neon Space Retro“ oder „System (wie im System)“. Der Skin
    wechselt sofort.
 
-Der Skin ändert nur die Farben des Rexon-Fensters, nicht das Design der
-ganzen Arbeitsfläche. Das Design der Arbeitsfläche ändern Sie im Reiter
+Der Skin ändert nur die Farben des Rexon-Fensters, nicht das Design des
+ganzen Desktops. Das Design des Desktops ändern Sie im Reiter
 „Erscheinungsbild“.
 
 ## Einführung beim ersten Start
@@ -88,22 +88,22 @@ hinzugefügt, und die Schließen-Schaltfläche beendet das Programm wie gewohnt.
 ## Dateimanager
 
 Wählen Sie, welches Programm Ordner öffnet — in Rexon und im ganzen System.
-**„Automatisch (nach Desktop)“** nimmt den eigenen Dateimanager der
-aktuellen Arbeitsfläche. Neben jedem steht, ob er installiert ist. Klicken
+**„Automatisch (nach Desktop)“** nimmt den eigenen Dateimanager des
+aktuellen Desktops. Neben jedem steht, ob er installiert ist. Klicken
 Sie auf **„Dateimanager-Einstellungen anwenden“**. Hyprland und andere
 Fenstermanager haben keinen eigenen Dateimanager — jeder aus der Liste
 passt.
 
 ## Standardanwendungen zurückholen
 
-Nach der Installation einer anderen Arbeitsfläche können Terminal,
+Nach der Installation eines anderen Desktops können Terminal,
 Dateimanager und Texteditor auf deren eigene umgestellt sein.
 
-![Anwendungen schnell wiederherstellen und Vollständigkeit der Desktop-Umgebung](../images/settings-quick-restore.png)
+![Anwendungen schnell wiederherstellen und Vollständigkeit des Desktops](../images/settings-quick-restore.png)
 
 **Schnell:** Klicken Sie unter **🔧 Anwendungen schnell wiederherstellen** auf
-**„…-Anwendungen wiederherstellen“** (dort steht der Name Ihrer
-Arbeitsfläche, zum Beispiel „MATE-Anwendungen wiederherstellen“).
+**„…-Anwendungen wiederherstellen“** (dort steht der Name Ihres
+Desktops, zum Beispiel „MATE-Anwendungen wiederherstellen“).
 
 **Ihre eigenen Programme:** unter **🔒 Schutz der Standardanwendungen**:
 
@@ -148,21 +148,38 @@ hellem bei einem hellen.
 **🛡️ Leistenschutz** speichert das Aussehen der Leiste, die Applets und die
 Tastenkürzel Ihres Desktops und stellt sie wieder her, wenn nach der
 Installation eines anderen Desktops etwas kaputtgegangen ist. Er funktioniert
-auf allen Desktops, die Rexon kennt.
+auf allen Desktops, die Rexon kennt: KDE Plasma, GNOME, Cinnamon, MATE, XFCE,
+Budgie, Pantheon, LXQt, COSMIC, Deepin, Wayfire, Hyprland, Sway, niri und
+river.
 
 1. Klicken Sie auf **„📦 Sicherung erstellen“**. Der Hinweis über der
    Schaltfläche sagt, was auf diesem Desktop kopiert wird.
-2. Pro Desktop werden bis zu 10 Kopien aufbewahrt; die allererste
-   (**„⭐ das Original, vor Rexon“**) wird nie gelöscht.
+2. Die Kopien dieses Desktops erscheinen in der Liste „Gespeicherte
+   Sicherungen“. Pro Desktop werden bis zu 10 Kopien aufbewahrt; die
+   allererste (**„⭐ das Original, vor Rexon“**) wird nie gelöscht.
 3. Vor dem Installieren oder Wechseln eines Desktops kopiert Rexon die Leisten
-   **aller installierten Desktops** selbst.
+   **aller installierten Desktops** selbst: Meist geht nicht der Desktop
+   kaputt, der installiert wird, sondern ein anderer.
 4. Ist eine Leiste kaputt, klicken Sie bei der gewünschten Kopie auf
-   **„Wiederherstellen“**. Kopien anderer Desktops liegen im eingeklappten
-   Block **„Kopien anderer Desktops“**; der Desktop übernimmt sie bei der
-   nächsten Anmeldung.
+   **„Wiederherstellen“** und bestätigen Sie. Kopien anderer Desktops liegen
+   darunter im eingeklappten Block **„Kopien anderer Desktops“**: Auch sie
+   lassen sich von hier aus zurückholen, und der Desktop übernimmt die Kopie
+   bei der nächsten Anmeldung.
 
-GNOME, Budgie und Pantheon teilen sich einen Teil der Tastenkürzel: Rexon
-nennt die mitbetroffenen Desktops in der Rückfrage.
+Gut zu wissen:
+
+- GNOME, Budgie und Pantheon lesen einen Teil der Tastenkürzel aus
+  gemeinsamen Einstellungen. Holen Sie die Kürzel eines dieser Desktops
+  zurück, ändern sich auch die der anderen; Rexon nennt sie in der Rückfrage.
+- Unter KDE Plasma sind die Tastenkürzel sofort wieder da. Ließ sich ein
+  Kürzel nicht an den laufenden Desktop übergeben, sagt Rexon, wie viele erst
+  nach einer erneuten Anmeldung wirken. Unter river gelten die Kürzel immer
+  erst nach einer erneuten Anmeldung.
+- Unter Deepin starten beim Zurückholen der Tastenkürzel die Dienste des
+  Desktops kurz neu: Design, Hintergrund-Diashow und Energieeinstellungen
+  können kurz flackern. Rexon warnt vorher.
+- Design, Hintergrund, Schriftarten und Farben lässt der Leistenschutz in
+  Ruhe: Dafür gibt es eigene Bereiche mit jeweils eigenem „Zurücksetzen“.
 
 ## Hintergrund, Klänge und mehr
 
@@ -184,8 +201,8 @@ nennt die mitbetroffenen Desktops in der Rückfrage.
   Designs (.themepack, .theme), visuelle Stile (.msstyles), Symbole,
   Mauszeiger und DreamScene-Videohintergründe. Das fertige Design erscheint
   im Reiter „Erweiterungen“.
-- **🧩 Vollständigkeit der Desktop-Umgebung** — **„Prüfen und
-  nachinstallieren“** prüft, ob alles installiert ist, was die Arbeitsfläche
+- **🧩 Vollständigkeit des Desktops** — **„Prüfen und
+  nachinstallieren“** prüft, ob alles installiert ist, was der Desktop
   braucht (Designs, Schriftarten, Erweiterungen), und installiert Fehlendes.
   Das System fragt nach dem Passwort.
 
@@ -198,7 +215,7 @@ nennt die mitbetroffenen Desktops in der Rückfrage.
   trotzdem bei der Anmeldung.
 - **„Autostart konnte nicht geändert werden“.** Die Details stehen im
   Protokoll von Rexon.
-- **Nach der Installation einer Arbeitsfläche sind die Standardprogramme
+- **Nach der Installation eines Desktops sind die Standardprogramme
   andere.** Klicken Sie auf **„…-Anwendungen wiederherstellen“** oder im
   Schutz der Standardanwendungen auf **„↩️ Zurücksetzen“**.
 - **„⚠️ Die Hintergrund-Engine wurde nicht geladen – dieser Abschnitt ist

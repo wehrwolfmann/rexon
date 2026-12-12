@@ -1,4 +1,4 @@
-English | [Русский](../ru/steam.md) | [Deutsch](../de/steam.md) | [简体中文](../zh-CN/steam.md) | [Français](../fr/steam.md) | [Español](../es/steam.md) | [Українська](../uk/steam.md)
+English | [Русский](../ru/steam.md) | [Deutsch](../de/steam.md) | [简体中文](../zh-CN/steam.md) | [Français](../fr/steam.md) | [Español](../es/steam.md) | [Українська](../uk/steam.md) | [Polski](../pl/steam.md) | [Português (Brasil)](../pt-BR/steam.md)
 
 # Steam
 
@@ -33,7 +33,7 @@ What's on the screen:
   "✅ Ready: the next login plays "…"".
 - The check boxes **Play at login**, **New movie at every login** and
   **🔊 Sound**.
-- Search by title, game or event, and **📁 Choose File…** to pick your own
+- Search by title, game or event, and **➕ Add Your Own Movie…** to pick your own
   video (webm, mp4, mkv).
 - Below, all movies found, as cards.
 
@@ -46,7 +46,7 @@ own Steam.*
 
 1. Open **Steam** → **🎬 Startup Movie**.
 2. Click a movie card — it shows up in the large preview. To use your own
-   video, press **📁 Choose File…**.
+   video, press **➕ Add Your Own Movie…**.
 3. If you like, check it with **▶️ Watch Full Screen**.
 4. Tick **Play at login**. Under the preview you'll see "✅ Ready: the next
    login plays "…"".
@@ -130,7 +130,8 @@ on yourself in the Steam settings.
 
 What's on screen:
 
-- The status line: "⚪ Not installed yet" or "✅ Installed — … pictures".
+- The status line: "⚪ No Rexon screensaver is installed in Steam yet." or
+  "✅ Installed in Steam: …".
 - **Show**: **Slideshow** (artwork of your recent games and your screenshots
   take turns) or **Bouncing logo**.
 - For the slideshow — the **Game artwork** and **My screenshots** checkboxes
@@ -157,7 +158,7 @@ settings. To take the screensaver out of Steam, press **"Remove"** and then
 
 - **"Steam not found…".** Install Steam and start it at least once.
 - **"No startup movies found".** Steam isn't installed or the movies haven't
-  been downloaded yet. You can pick your own video with **📁 Choose File…**.
+  been downloaded yet. You can pick your own video with **➕ Add Your Own Movie…**.
 - **"Choose a startup movie first".** Click a movie card first, then tick
   **Play at login** or press **Watch Full Screen**.
 - **"mpv isn't installed (it's needed for playback)".** Install the mpv

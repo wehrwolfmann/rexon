@@ -1,4 +1,4 @@
-[English](../en/appearance.md) | [Русский](../ru/appearance.md) | [Deutsch](../de/appearance.md) | [简体中文](../zh-CN/appearance.md) | Français | [Español](../es/appearance.md) | [Українська](../uk/appearance.md)
+[English](../en/appearance.md) | [Русский](../ru/appearance.md) | [Deutsch](../de/appearance.md) | [简体中文](../zh-CN/appearance.md) | Français | [Español](../es/appearance.md) | [Українська](../uk/appearance.md) | [Polski](../pl/appearance.md) | [Português (Brasil)](../pt-BR/appearance.md)
 
 # Apparence
 
@@ -22,7 +22,7 @@ section choisie. Au-dessus du contenu :
   **AUR** ou **Tous** (les deux dans une seule liste). Les sections Cinnamon
   utilisent à la place le catalogue Cinnamon Spices, le même que dans les
   paramètres de Cinnamon.
-- **Environnement actuel :** — pour quel environnement de bureau afficher
+- **Bureau actuel :** — pour quel bureau afficher
   l'apparence. En général, il est détecté tout seul d'après la session en
   cours. Vous pouvez choisir un autre bureau, par exemple pour préparer à
   l'avance les thèmes d'un bureau vers lequel vous comptez passer. Les
@@ -58,7 +58,7 @@ Les autres sections sont réparties en groupes. Le titre du groupe répond à
 la question « sur quoi cela agira-t-il » :
 
 - **Bureau « … »** — l'apparence propre du bureau choisi dans le champ
-  « Environnement actuel ».
+  « Bureau actuel ».
 - **Pour toutes les applications** — ce que toutes les applications
   reprennent : icônes, curseurs, thèmes GTK, polices, sons, fonds d'écran.
 - **Applications Qt et KDE** — apparaît hors de KDE et LXQt. On y règle les
@@ -493,7 +493,7 @@ Pour désactiver l'effet, choisissez **Désactivé** et cliquez sur
 
 - **Une section manque dans la barre latérale.** Cela signifie qu'elle ne
   fonctionne pas sur le bureau choisi. Vérifiez le champ
-  **Environnement actuel :** — le mauvais bureau est peut-être
+  **Bureau actuel :** — le mauvais bureau est peut-être
   sélectionné.
 - **Le thème est appliqué, mais une application garde son ancien
   aspect.** Les applications déjà ouvertes ne reprennent souvent la

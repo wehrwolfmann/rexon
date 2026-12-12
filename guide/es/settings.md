@@ -1,4 +1,4 @@
-[English](../en/settings.md) | [Русский](../ru/settings.md) | [Deutsch](../de/settings.md) | [简体中文](../zh-CN/settings.md) | [Français](../fr/settings.md) | Español | [Українська](../uk/settings.md)
+[English](../en/settings.md) | [Русский](../ru/settings.md) | [Deutsch](../de/settings.md) | [简体中文](../zh-CN/settings.md) | [Français](../fr/settings.md) | Español | [Українська](../uk/settings.md) | [Polski](../pl/settings.md) | [Português (Brasil)](../pt-BR/settings.md)
 
 # Ajustes
 
@@ -24,7 +24,7 @@ protección del panel, solo en escritorios cuyo panel Rexon sabe guardar).
 | 🔧 **Restauración rápida de aplicaciones** | Recuperar las aplicaciones propias del escritorio actual |
 | 🧩 **Integridad del escritorio** | Comprobar que el escritorio tiene instalado todo lo que necesita |
 | 🎬 **Fondo de pantalla (imagen / vídeo / YouTube / web)** | Fondos de pantalla desde un archivo, un vídeo de YouTube o Vimeo, una página web |
-| 📚 **Biblioteca de fondos de pantalla** | Paquetes de fondos de pantalla de Rexon (.rxn) |
+| 📚 **Biblioteca de fondos de pantalla** | Colecciones de fondos de Rexon (.rxn) |
 | 🪟 **Importar temas de Windows** | Traer la apariencia de tu antiguo ordenador con Windows |
 | 🔒 **Protección de aplicaciones predeterminadas** | Impedir que un escritorio nuevo sustituya tus aplicaciones |
 | 🛡️ **Protección del panel** | Copias de los paneles, los applets y los atajos de teclado de cualquier escritorio |
@@ -68,16 +68,16 @@ los fondos de pantalla y la apariencia.
 - El botón **«Repetir el recorrido»** inicia el recorrido en cualquier
   momento.
 
-## Icono en la bandeja e inicio automático
+## Icono en la bandeja del sistema e inicio automático
 
 ![El icono en la bandeja del sistema y el gestor de archivos](../images/settings-tray.png)
 
 Rexon mantiene un icono junto al reloj: desde allí tienes a mano los fondos
 de pantalla, las secciones y la salida, sin abrir la ventana. Mientras el
-icono está ahí, la cruz de la ventana esconde Rexon en la bandeja en lugar de
+icono está ahí, la cruz de la ventana esconde Rexon en la bandeja del sistema en lugar de
 cerrarlo.
 
-- **«Iniciar al iniciar sesión»**: Rexon se abrirá en la bandeja al iniciar
+- **«Iniciar al iniciar sesión»**: Rexon se abrirá en la bandeja del sistema al iniciar
   sesión, sin mostrar la ventana.
 - **«Descargar automáticamente los iconos y cursores que necesite el
   tema»**: si al tema elegido le faltan iconos o cursor, Rexon los descarga
@@ -150,21 +150,40 @@ claro para uno claro.
 ## Copias del panel
 
 **🛡️ Protección del panel** guarda el aspecto del panel, los applets y los
-atajos de teclado de su escritorio y los recupera si algo se estropeó tras
-instalar otro escritorio. Funciona en todos los escritorios que conoce Rexon.
+atajos de teclado de tu escritorio y los recupera si algo se estropeó tras
+instalar otro escritorio. Funciona en todos los escritorios que conoce Rexon:
+KDE Plasma, GNOME, Cinnamon, MATE, XFCE, Budgie, Pantheon, LXQt, COSMIC,
+Deepin, Wayfire, Hyprland, Sway, niri y river.
 
-1. Pulse **«📦 Guardar copia»**. La pista sobre el botón dice qué se copia en
+1. Pulsa **«📦 Guardar copia»**. La pista sobre el botón dice qué se copia en
    este escritorio.
-2. Se guardan hasta 10 copias por escritorio; la primera de todas
+2. Las copias de este escritorio aparecen en la lista «Copias guardadas». Se
+   guardan hasta 10 copias por escritorio; la primera de todas
    (**«⭐ la original, antes de Rexon»**) no se borra nunca.
 3. Antes de instalar o cambiar de escritorio, Rexon copia por sí mismo los
-   paneles de **todos los escritorios instalados**.
-4. Si un panel se estropeó, pulse **«Restaurar»** junto a la copia que quiera.
-   Las copias de otros escritorios están en el bloque plegado **«Copias de
-   otros escritorios»**; ese escritorio la tomará al volver a iniciar sesión.
+   paneles de **todos los escritorios instalados**: lo que suele estropearse no
+   es el escritorio que se instala, sino otro.
+4. Si un panel se estropeó, pulsa **«Restaurar»** junto a la copia que
+   quieras y confirma. Las copias de otros escritorios están debajo, en el
+   bloque plegado **«Copias de otros escritorios»**: también puedes
+   restaurarlas desde aquí, y ese escritorio tomará la copia la próxima vez
+   que inicies sesión en él.
 
-GNOME, Budgie y Pantheon comparten parte de los atajos: Rexon nombra en la
-pregunta los escritorios que también cambiarán.
+Conviene saber:
+
+- GNOME, Budgie y Pantheon leen parte de los atajos de teclado de unos ajustes
+  comunes. Si restauras los atajos de uno de ellos, cambian también los de los
+  otros; Rexon los nombra en la pregunta antes de restaurar.
+- En KDE Plasma los atajos vuelven al momento. Si algún atajo no se pudo
+  pasar al escritorio en marcha, Rexon dice cuántos se aplicarán después de
+  volver a iniciar sesión. En river los atajos siempre se aplican solo después
+  de volver a iniciar sesión.
+- En Deepin, al restaurar los atajos, los servicios del escritorio se
+  reinician un instante: el tema, la presentación de fondos de pantalla y los
+  ajustes de energía pueden parpadear. Rexon avisa antes.
+- La protección del panel no toca el tema, el fondo de pantalla, los tipos de
+  letra ni los colores: tienen sus propias secciones y su propio «Restaurar
+  como estaba».
 
 ## Fondos de pantalla, sonidos y demás
 

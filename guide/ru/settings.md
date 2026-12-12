@@ -1,4 +1,4 @@
-[English](../en/settings.md) | Русский | [Deutsch](../de/settings.md) | [简体中文](../zh-CN/settings.md) | [Français](../fr/settings.md) | [Español](../es/settings.md) | [Українська](../uk/settings.md)
+[English](../en/settings.md) | Русский | [Deutsch](../de/settings.md) | [简体中文](../zh-CN/settings.md) | [Français](../fr/settings.md) | [Español](../es/settings.md) | [Українська](../uk/settings.md) | [Polski](../pl/settings.md) | [Português (Brasil)](../pt-BR/settings.md)
 
 # Настройки
 
@@ -174,8 +174,8 @@ Hyprland, Sway, niri и river.
   «Скачать») и веб-обои по ссылке или из HTML-файла. Для YouTube нужна
   программа yt-dlp: если её нет, Rexon предложит её поставить. **«⏹️
   Остановить живые обои»** убирает живые обои.
-- Там же — звук обоев: громкость, «Приглушать, когда звук идёт из другой
-  программы» и «Останавливать обои, когда их не видно за окном». Звук
+- Там же — звук обоев: громкость, «Выключать звук, когда играет другая
+  программа» и «Останавливать обои, когда их не видно за окном». Звук
   меняется сразу, переставлять обои не нужно.
 
   ![Раздел «Обои»](../images/settings-wallpaper.png)

@@ -1,4 +1,4 @@
-[English](../en/extensions.md) | [Русский](../ru/extensions.md) | [Deutsch](../de/extensions.md) | [简体中文](../zh-CN/extensions.md) | Français | [Español](../es/extensions.md) | [Українська](../uk/extensions.md)
+[English](../en/extensions.md) | [Русский](../ru/extensions.md) | [Deutsch](../de/extensions.md) | [简体中文](../zh-CN/extensions.md) | Français | [Español](../es/extensions.md) | [Українська](../uk/extensions.md) | [Polski](../pl/extensions.md) | [Português (Brasil)](../pt-BR/extensions.md)
 
 # Extensions
 

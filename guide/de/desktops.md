@@ -1,4 +1,4 @@
-[English](../en/desktops.md) | [Русский](../ru/desktops.md) | Deutsch | [简体中文](../zh-CN/desktops.md) | [Français](../fr/desktops.md) | [Español](../es/desktops.md) | [Українська](../uk/desktops.md)
+[English](../en/desktops.md) | [Русский](../ru/desktops.md) | Deutsch | [简体中文](../zh-CN/desktops.md) | [Français](../fr/desktops.md) | [Español](../es/desktops.md) | [Українська](../uk/desktops.md) | [Polski](../pl/desktops.md) | [Português (Brasil)](../pt-BR/desktops.md)
 
 # Desktops
 
@@ -188,7 +188,7 @@ XFCE ↔ KDE). Zurück geht es mit **← Desktops**.
 
 ## Siehe auch
 
-- [Erscheinungsbild](appearance.md) — Designs, Symbole, Zeiger, Schriften,
+- [Erscheinungsbild](appearance.md) — Designs, Symbole, Mauszeiger, Schriften,
   Anmeldebildschirm
 - [Erweiterungen](extensions.md) — `.rxn`-Pakete und Windows-Designs
 - [Wallpaper Engine](wallpaper-engine.md) — Live-Hintergründe
