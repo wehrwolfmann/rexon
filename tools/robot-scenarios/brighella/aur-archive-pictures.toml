@@ -1,0 +1,362 @@
+# AUR wallpaper sets and README previews on a stand with RECORDED answers:
+# the window never reaches the network (offline), every request is answered
+# from tools/robot-scenarios/brighella/data/aur-archive-pictures (the core's
+# REXON_NET_REPLAY; each answer is written to window.log as
+# "rexon net-replay: GET|HEAD <url> -> <status>").
+# Format: Brighella's robot.md (https://github.com/wehrwolfmann/brighella/blob/main/docs/robot.md).
+name = "aur-archive-pictures"
+description = """
+Appearance → HD Wallpapers → AUR. rexon-demo-wallpapers (a GitHub repository
+of six wallpapers): the tile shows ONE large wallpaper; in the card the first
+frame is a wallpaper and the second a collage of the others. ubuntu-wallpapers
+(pictures only inside its source archive): the card offers "Show pictures
+(download …)" and downloads nothing by itself (only the size is asked); the
+button takes the pictures out and shows them. Boot Splash → AUR:
+rexon-demo-plymouth-theme, whose README starts with a "Buy Me a Coffee" button
+and a 64-px icon, shows its screenshot on the tile, and the donation button
+is never even downloaded. Nothing is installed."""
+branch = "feat/aur-archive-pictures"
+language = "en"
+# "Show pictures" says in its description that "Nothing is installed" (the
+# safety door reads the word "install" there); no Install button is pressed.
+allow = ["Show pictures*"]
+settle = 1.5
+
+[stand]
+offline = true
+env = { REXON_NET_REPLAY = "~/net-replay" }
+
+[[stand.file]]
+path = "~/net-replay/index.json"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/index.json"
+
+[[stand.file]]
+path = "~/net-replay/wall-0.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-0.jpg"
+
+[[stand.file]]
+path = "~/net-replay/wall-1.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-1.jpg"
+
+[[stand.file]]
+path = "~/net-replay/wall-2.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-2.jpg"
+
+[[stand.file]]
+path = "~/net-replay/wall-3.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-3.jpg"
+
+[[stand.file]]
+path = "~/net-replay/wall-4.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-4.jpg"
+
+[[stand.file]]
+path = "~/net-replay/wall-5.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-5.jpg"
+
+[[stand.file]]
+path = "~/net-replay/kofi.png"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/kofi.png"
+
+[[stand.file]]
+path = "~/net-replay/small-icon.png"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/small-icon.png"
+
+[[stand.file]]
+path = "~/net-replay/screenshot.png"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/screenshot.png"
+
+[[stand.file]]
+path = "~/net-replay/ubuntu-wallpapers_26.04.2.orig.tar.gz"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/ubuntu-wallpapers_26.04.2.orig.tar.gz"
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "HD Wallpapers"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "the AUR store"
+name = "AUR"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the rexon-demo-wallpapers tile"
+name = "rexon-demo-wallpapers"
+role = "list item"
+timeout = 60
+
+# The tile's magnifier exists only over a real picture and covers it whole:
+# one large wallpaper, not a collage (the collage is for the card).
+[[step]]
+do = "wait"
+label = "the tile has a picture"
+name = "Open large view"
+in = "rexon-demo-wallpapers"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "the tile picture is large"
+name = "Open large view"
+in = "rexon-demo-wallpapers"
+min_width = 150
+min_height = 80
+
+[[step]]
+do = "assert"
+label = "the tile is not a collage"
+contains = "collage"
+in = "rexon-demo-wallpapers"
+gone = true
+
+[[step]]
+do = "press"
+label = "open the card"
+name = "rexon-demo-wallpapers"
+role = "list item"
+
+[[step]]
+do = "wait"
+label = "the first frame"
+name = "Click the picture to view it full screen"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "the first frame is a wallpaper, not the collage"
+name = "Click the picture to view it full screen"
+contains = "collage"
+gone = true
+
+[[step]]
+do = "wait"
+label = "six frames: a wallpaper, the collage, four wallpapers"
+contains = "1/6"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "the next frame"
+role = "push button"
+contains = "Next"
+
+[[step]]
+do = "wait"
+label = "the second frame is the collage"
+name = "Click the picture to view it full screen"
+contains = "A collage of other wallpapers of this set"
+timeout = 20
+
+[[step]]
+do = "press"
+label = "back to the catalog"
+contains = "Back to Catalog"
+role = "push button"
+
+# The archive set has no pictures online: its tile keeps the section's
+# sign (no magnifier: it exists only over a real picture).
+[[step]]
+do = "wait"
+label = "the ubuntu-wallpapers tile"
+name = "ubuntu-wallpapers"
+role = "list item"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "the archive set's tile has no picture yet"
+name = "Open large view"
+in = "ubuntu-wallpapers"
+gone = true
+
+[[step]]
+do = "remember"
+label = "the logs before the archive set's card"
+mark = "archive"
+area = { x = 0, y = 0, w = 64, h = 64 }
+
+[[step]]
+do = "press"
+label = "open the archive set"
+name = "ubuntu-wallpapers"
+role = "list item"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the offer names the size"
+role = "push button"
+contains = "Show pictures (download"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the offer says nothing is downloaded until asked"
+contains = "Nothing is downloaded until you ask"
+timeout = 10
+
+[[step]]
+do = "log"
+label = "only the size was asked"
+log = "window"
+contains = "net-replay: HEAD https://launchpad.net/"
+mark = "archive"
+# A few seconds with the card open: nothing more may come by itself.
+settle = 6
+
+[[step]]
+do = "log"
+label = "the archive was NOT downloaded by itself"
+log = "window"
+contains = "net-replay: GET https://launchpad.net/"
+mark = "archive"
+gone = true
+
+[[step]]
+do = "press"
+label = "Show pictures"
+role = "push button"
+contains = "Show pictures (download"
+
+[[step]]
+do = "wait"
+label = "the pictures from the archive"
+name = "Click the picture to view it full screen"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the archive set's gallery: a wallpaper, the collage, four wallpapers"
+contains = "1/6"
+timeout = 30
+
+[[step]]
+do = "log"
+label = "the archive was downloaded once, on the button"
+log = "window"
+contains = "net-replay: GET https://launchpad.net/"
+mark = "archive"
+
+[[step]]
+do = "wait"
+label = "the offer is gone"
+role = "push button"
+contains = "Show pictures"
+gone = true
+timeout = 10
+
+[[step]]
+do = "press"
+label = "the next frame of the archive set"
+role = "push button"
+contains = "Next"
+
+[[step]]
+do = "wait"
+label = "the archive set's second frame is the collage"
+name = "Click the picture to view it full screen"
+contains = "A collage of other wallpapers of this set"
+timeout = 20
+
+# The tile gets the first picture taken out of the archive at once.
+[[step]]
+do = "press"
+label = "back to the catalog from the archive set"
+contains = "Back to Catalog"
+role = "push button"
+
+[[step]]
+do = "wait"
+label = "the archive set's tile has a picture now"
+name = "Open large view"
+in = "ubuntu-wallpapers"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "the archive set's tile picture is large"
+name = "Open large view"
+in = "ubuntu-wallpapers"
+min_width = 150
+min_height = 80
+
+# ── README previews without donation buttons and icons ────────────────────
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = ["Boot Splash", "Boot Splash (Plymouth)"]
+timeout = 60
+
+[[step]]
+do = "press"
+label = "the AUR store"
+name = "AUR"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the rexon-demo-plymouth-theme tile"
+name = "rexon-demo-plymouth-theme"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the tile has a picture"
+name = "Open large view"
+in = "rexon-demo-plymouth-theme"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "the tile picture is large"
+name = "Open large view"
+in = "rexon-demo-plymouth-theme"
+min_width = 150
+min_height = 80
+
+# The README's first picture is the "Buy Me a Coffee" button, the second a
+# 64-px icon: the tile shows the screenshot after them.
+[[step]]
+do = "log"
+label = "the screenshot was taken"
+log = "window"
+contains = "net-replay: GET https://raw.githubusercontent.com/rexon-demo/demo-plymouth/HEAD/screenshots/preview.png -> 200"
+
+[[step]]
+do = "log"
+label = "the donation button was not even downloaded"
+log = "window"
+contains = "demo-plymouth/HEAD/assets/support.png"
+gone = true
+
+[[step]]
+do = "press"
+label = "open the card"
+name = "rexon-demo-plymouth-theme"
+role = "list item"
+
+[[step]]
+do = "wait"
+label = "the card picture"
+name = "Click the picture to view it full screen"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "the card picture is large"
+name = "Click the picture to view it full screen"
+min_width = 300
+min_height = 160
+
+[[step]]
+do = "log"
+label = "the donation button was never downloaded"
+log = "window"
+contains = "demo-plymouth/HEAD/assets/support.png"
+gone = true

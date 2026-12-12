@@ -1,0 +1,389 @@
+# rows-left-fixtures.toml in the narrowest window, 1100×1000: the same rows
+# still keep their controls next to the name and inside the window (a long
+# name wraps or elides, the buttons never go past the right edge).
+#
+# List rows of the other tabs with seeded data, maximized 1920×1080 (branch
+# fix/settings-rows-left): every row's status or buttons stand right after its
+# name, in the reading column under the section title — not at the far edge
+# of the window. The stand gets made-up data only (two extensions, two
+# downloaded translation models, a playlist of three, a local Conky widget,
+# an ambient sound with a stub mpv); nothing of this machine is read.
+# `position … max_gap`, `[stand]` are Brighella's: run with `brighella --window …`.
+name = "rows-left-fixtures-narrow"
+description = """
+Extensions as a list (a long and a short name), downloaded translation models,
+the wallpaper playlist (3 items), the Conky screen map, widget sets and widget
+settings headers, an active ambient sound, at 1100×1000: each row's trailing controls are at
+most a short gap from its name and inside the window."""
+branch = "fix/settings-rows-left"
+language = "en"
+allow = ["Open"]
+
+[stand]
+window_size = [1100, 1000]
+offline = true
+
+# ── made-up data ───────────────────────────────────────────────────────────
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/rexon/extensions/robot-long/manifest.json"
+text = """{"id": "robot-long", "name": "Robot Extension With A Rather Long Name For The List View",
+ "type": "desktop-tool", "version": "1.0", "author": "rexon-robot",
+ "description": "A made-up extension of the accessibility robot, long enough to wrap."}"""
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/rexon/extensions/robot-short/manifest.json"
+text = """{"id": "robot-short", "name": "Robot Rx", "type": "desktop-tool", "version": "1.0",
+ "author": "rexon-robot", "description": "Short."}"""
+
+[[stand.file]]
+path = "$XDG_DATA_HOME/rexon/translate/deen/model.deen.intgemm.alphas.bin"
+text = "robot: not a real model"
+
+[[stand.file]]
+path = "$XDG_DATA_HOME/rexon/translate/deen/vocab.deen.spm"
+text = "robot"
+
+[[stand.file]]
+path = "$XDG_DATA_HOME/rexon/translate/fren/model.fren.intgemm.alphas.bin"
+text = "robot: not a real model"
+
+[[stand.file]]
+path = "$XDG_DATA_HOME/rexon/translate/fren/vocab.fren.spm"
+text = "robot"
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/rexon/settings.json"
+text = """{"wallpaper_playlist": {"playlists": [{"enabled": false, "order": "sequential",
+ "interval_min": 0, "on_login": false, "target": "all", "items": [
+ {"source": {"kind": "file", "path": "{home}/Pictures/robot-dusk.png", "format": "static"},
+  "name": "Robot ocean waves at dusk, a long name for the playlist row to see it elide"},
+ {"source": {"kind": "file", "path": "{home}/Pictures/robot-sunrise.png", "format": "static"}, "name": "Robot sunrise"},
+ {"source": {"kind": "file", "path": "{home}/Pictures/robot-forest.png", "format": "static"}, "name": "Robot forest"}]}]}}"""
+
+[[stand.file]]
+path = "~/.config/conky/RobotLocal/conky.conf"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    alignment = 'top_left', gap_x = 20, gap_y = 20,
+    minimum_width = 200, minimum_height = 40,
+    update_interval = 2, double_buffer = false,
+    default_color = 'white', color1 = 'orange',
+}
+conky.text = [[${color1}Robot local widget]]
+"""
+
+[[stand.file]]
+path = "~/robot-rain.ogg"
+text = "robot: not a real sound (mpv is a stub here)"
+
+[[stand.command]]
+name = "mpv"
+text = '''#!/bin/sh
+case "$1" in -V|--version) echo "mpv 0.0 (robot stub)"; exit 0;; esac
+exec sleep 600'''
+
+# ── Extensions as a list ──────────────────────────────────────────────────
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "No, thanks"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Extensions"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "list view"
+name = "List"
+role = "push button"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the extension rows"
+name = "Remove"
+role = "push button"
+timeout = 30
+
+[[step]]
+do = "position"
+label = "Extensions: Disable right after the long name (it wraps or elides, no push off)"
+name = "Disable"
+role = "push button"
+right_of = { contains = "Robot Extension With" }
+max_gap = 120
+within = "window"
+
+[[step]]
+do = "position"
+label = "Extensions: the row buttons in the column of the counts line"
+name = "Remove"
+role = "push button"
+below = { contains = "Installed:" }
+within = "window"
+
+[[step]]
+do = "shot"
+
+# ── Settings → Translation: downloaded models ──────────────────────────────
+
+[[step]]
+do = "open"
+section = "Settings"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the downloaded models"
+contains = "German →"
+timeout = 30
+
+[[step]]
+do = "position"
+label = "Translation: Update right after the model's name"
+name = "Update German"
+role = "push button"
+right_of = { contains = "German →" }
+max_gap = 120
+within = "window"
+
+[[step]]
+do = "position"
+label = "Translation: Delete of the second model in the column of the section title"
+name = "Delete French"
+role = "push button"
+below = { name = "🌍 Translation" }
+
+[[step]]
+do = "shot"
+
+# ── Appearance → HD Wallpapers → Settings: the playlist ───────────────────
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "HD Wallpapers"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "the section's settings view"
+name = "⚙️ Settings"
+role = ["push button", "toggle button"]
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the playlist rows"
+contains = "Robot ocean waves"
+timeout = 30
+
+[[step]]
+do = "position"
+label = "Playlist: the kind right after the first (long) item's name"
+name = "Static image"
+right_of = { contains = "Robot ocean waves", role = "label" }
+max_gap = 40
+within = "window"
+
+[[step]]
+do = "position"
+label = "Playlist: Move down right after the kind"
+name = "Move down"
+role = "push button"
+right_of = { name = "Static image" }
+max_gap = 80
+within = "window"
+
+[[step]]
+do = "position"
+label = "Playlist: Remove in the column of the block title"
+name = "Remove from the playlist"
+role = "push button"
+below = { name = "Wallpaper playlist" }
+
+[[step]]
+do = "shot"
+
+# ── Appearance → Conky Widgets: screen map, sets, widget settings ──────────
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Conky Widgets"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the RobotLocal tile"
+name = "RobotLocal"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "Start RobotLocal"
+name = "Start"
+role = "push button"
+in = "RobotLocal"
+
+[[step]]
+do = "wait"
+label = "the screen map of running widgets"
+name = "Undo moves"
+role = "push button"
+timeout = 30
+
+[[step]]
+do = "position"
+label = "Conky map: Undo moves right after the title"
+name = "Undo moves"
+role = "push button"
+right_of = { name = "Where the widgets are on the screen" }
+max_gap = 120
+within = "window"
+
+[[step]]
+do = "position"
+label = "Conky sets: the name field right after the hint"
+name = "Set name"
+role = "text"
+right_of = { contains = "A set starts several widgets" }
+max_gap = 40
+within = "window"
+
+[[step]]
+do = "position"
+label = "Conky sets: Save above the «no sets yet» line, in its column"
+name = "Save running as a set"
+role = "push button"
+above = { contains = "No sets yet" }
+within = "window"
+
+[[step]]
+do = "shot"
+
+[[step]]
+do = "press"
+label = "open the details of RobotLocal"
+name = "RobotLocal"
+role = "list item"
+
+[[step]]
+do = "wait"
+label = "the widget settings"
+name = "Widget settings"
+timeout = 30
+
+[[step]]
+do = "position"
+label = "Conky details: «As the author made it» right after «Widget settings»"
+contains = "As the author made it"
+role = "push button"
+right_of = { name = "Widget settings" }
+max_gap = 120
+within = "window"
+
+[[step]]
+do = "position"
+label = "Conky details: «As the author made it» in the column of the settings below it"
+contains = "As the author made it"
+role = "push button"
+above = { name = "Distance from the side edge" }
+
+[[step]]
+do = "position"
+label = "Conky details: the map's «Undo moves» in the column of the settings above it"
+name = "Undo moves"
+role = "push button"
+below = { name = "Distance from the side edge" }
+
+[[step]]
+do = "shot"
+
+# ── Appearance → Sounds → Settings: an active ambient sound ───────────────
+
+[[step]]
+do = "key"
+label = "close the details"
+key = "Escape"
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Sounds"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "the section's settings view"
+name = "⚙️ Settings"
+role = ["push button", "toggle button"]
+window = "main"
+timeout = 30
+
+[[step]]
+do = "press"
+label = "add an ambient sound"
+name = "➕ Add File…"
+role = "push button"
+timeout = 30
+
+# The chooser is the desktop's own (GTK through the platform theme), not on
+# the window's accessibility tree: the only file of the stand HOME that fits
+# the filter is already selected; «Open» is found on screen (OCR).
+[[step]]
+do = "sleep"
+label = "the file chooser comes up"
+seconds = 3
+
+[[step]]
+do = "press"
+label = "the file chooser: Open (robot-rain.ogg is selected)"
+name = "Open"
+ocr = true
+timeout = 20
+
+[[step]]
+do = "wait"
+label = "the sound plays (stub mpv)"
+name = "Stop this sound"
+role = "push button"
+timeout = 30
+
+[[step]]
+do = "position"
+label = "Ambient: «set volume» right after the sound's name and volume"
+name = "Set this sound's volume from the slider"
+role = "push button"
+right_of = { contains = "robot-rain.ogg" }
+max_gap = 100
+within = "window"
+
+[[step]]
+do = "position"
+label = "Ambient: Stop right after «set volume»"
+name = "Stop this sound"
+role = "push button"
+right_of = { name = "Set this sound's volume from the slider" }
+max_gap = 20
+within = "window"
+
+[[step]]
+do = "position"
+label = "Ambient: Stop in the column of the section title"
+name = "Stop this sound"
+role = "push button"
+below = { name = "🔊 Ambient Sounds" }
+
+[[step]]
+do = "shot"

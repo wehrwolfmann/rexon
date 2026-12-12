@@ -1,0 +1,132 @@
+# Steam item titles on the person's real Steam, English interface: no title
+# of a startup movie or a profile background is shown in Cyrillic, although
+# the Steam client of this machine is Russian (branch
+# feat/steam-screensaver-layout, checked with fix/steam-pages-fit).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# Needs Brighella with the steps position, not_blank, script and the XDG
+# share (github.com/wehrwolfmann/brighella, steps/layout-relations): run with
+# `brighella --window …/rexon-main-window`, not the old rexon-a11y-robot.
+# Read-only on purpose: allow is empty, nothing is saved or applied.
+name = "steam-item-titles-live-en"
+description = """
+English interface over this machine's Russian Steam client (read-only, no
+network): the bought startup movie is «Special Delivery», not Steam's Russian
+«Специальная доставка»; no card of Startup Movie (title or source badge), no
+text of Steam Backgrounds and no row of the background list of Profile
+Showcases has a Cyrillic letter; all 9 clips are listed whatever the
+language of the cached Steam tags."""
+branch = "fix/steam-pages-fit"
+language = "en"
+allow = []
+
+[stand]
+# The real Steam of this machine and Rexon's own cache of it, READ-ONLY
+# (bubblewrap --ro-bind), and no network (--unshare-net): the window reads
+# the account as it is, writes nothing into it and sends nothing to Steam.
+# The cache files are named by the account number; `*` keeps it out of here.
+# On a machine without a Steam account the steps below fail on "not found".
+offline = true
+window_size = [1920, 1000]
+share = [
+  "~/.local/share/Steam",
+  "~/.steam",
+  "$XDG_CACHE_HOME/rexon/steam_profile_inventory_*.json",
+  "$XDG_CACHE_HOME/rexon/steam_splash_items_*.json",
+  "$XDG_CACHE_HOME/rexon/steam_profile_thumb",
+  "$XDG_CACHE_HOME/rexon/steam_profile_bg",
+  "$XDG_DATA_HOME/rexon/steam-shop-movies",
+]
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "No, thanks"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Startup Movie"
+timeout = 60
+
+# Every clip stays: 7 built into Steam and 2 bought in the Points Shop
+# (shared from Rexon's own folder, no network). A tag cache of another
+# language must hide only its texts, never a clip.
+[[step]]
+do = "wait"
+label = "all nine startup movies are listed"
+contains = "Startup movies available: 9"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the bought clip under its original title"
+name = "Special Delivery"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "not under Steam's Russian title"
+name = "Специальная доставка"
+role = "list item"
+gone = true
+
+[[step]]
+do = "script"
+label = "no startup movie card in Cyrillic"
+script = "cyrillic"
+role = "list item"
+max_count = 0
+timeout = 5
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Steam Backgrounds"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the background cards are there"
+name = "Lady Z"
+role = "label"
+timeout = 60
+
+# A background card is a list item named by the background, with its texts
+# as labels inside: both are counted.
+[[step]]
+do = "script"
+label = "no background card in Cyrillic"
+script = "cyrillic"
+role = ["list item", "label"]
+max_count = 0
+timeout = 5
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Profile Showcases"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "open the list of backgrounds"
+contains = "(on your profile)"
+role = "combo box"
+timeout = 30
+
+[[step]]
+do = "script"
+label = "no row of the background list in Cyrillic"
+script = "cyrillic"
+role = "label"
+window = "any"
+max_count = 0
+timeout = 5
+
+[[step]]
+do = "key"
+label = "close the list without a choice"
+key = "Escape"

@@ -1,0 +1,113 @@
+# Every main tab and the busiest Appearance pages without toolkit warnings
+# in the window's output (Qt/QML: binding loops, values of the wrong type,
+# script errors). Such a warning shows on no screenshot, yet each is a
+# defect somewhere: on 08.12.2026 the danger buttons of every page whose
+# palette lacked their colours printed «Unable to assign [undefined] to
+# QColor/double» (fixed by "Give every page palette the danger button
+# colours", fix/lmde-ui-issues).
+# Red on master (0.1.3): RexonDangerButton.qml:37/40/43.
+# Known and excused below, each with its reason.
+name = "tabs-no-qml-warnings"
+description = """
+The main tabs (Desktops, Appearance with Global Themes, Conky Widgets and
+HD Wallpapers, Extensions, Wallpaper Engine, Steam, Settings) open without
+a new Qt/QML warning in the window's output."""
+branch = "fix/lmde-ui-issues"
+language = "en"
+allow = []
+settle = 1.5
+
+[stand]
+offline = true
+warnings = "fail"
+warnings_allow = [
+    # Known: the empty-state column of an Appearance page decides its own
+    # visibility from its children (seen 08.12.2026, no visible effect yet).
+    'AppearancePage.qml:3039:13: QML ColumnLayout: Binding loop detected for property "visible"',
+]
+
+[[step]]
+do = "remember"
+label = "before the tabs"
+mark = "start"
+
+[[step]]
+do = "open"
+section = "Desktops"
+timeout = 60
+
+[[step]]
+do = "sleep"
+seconds = 3
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Global Themes"
+timeout = 60
+
+[[step]]
+do = "sleep"
+seconds = 3
+
+[[step]]
+do = "no_warnings"
+label = "Desktops and Global Themes print no warnings"
+mark = "start"
+except = [
+    'AppearancePage.qml:3039:13: QML ColumnLayout: Binding loop detected for property "visible"',
+]
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Conky Widgets"
+
+[[step]]
+do = "sleep"
+seconds = 3
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "HD Wallpapers"
+
+[[step]]
+do = "sleep"
+seconds = 3
+
+[[step]]
+do = "open"
+section = "Extensions"
+timeout = 30
+
+[[step]]
+do = "sleep"
+seconds = 3
+
+[[step]]
+do = "open"
+section = "Wallpaper Engine"
+timeout = 30
+
+[[step]]
+do = "sleep"
+seconds = 5
+
+[[step]]
+do = "open"
+section = "Steam"
+timeout = 30
+
+[[step]]
+do = "sleep"
+seconds = 3
+
+[[step]]
+do = "open"
+section = "Settings"
+timeout = 30
+
+[[step]]
+do = "sleep"
+seconds = 3

@@ -1,0 +1,43 @@
+# Wallpaper Engine tab: the engine's own window stays under Rexon on the
+# stand, the tab finds the daemon and its rail is up — «Plugins» and
+# «Settings», and no «About» item (Wehrwolfmann, 12.12.2026: the tab has no
+# «About» of its own, waywallen is credited in Rexon's «About»). The package
+# checks (packaging/ci/inside, packaging/appimage/check) run it with the
+# bundled engine, so it reads AT-SPI only, no OCR.
+# The full check with OCR and Rexon's «About»:
+# brighella/we-rail-no-vendor-branding.toml.
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+name = "we-tab-rail"
+description = """
+The stand's wallpaper engine maps a full-screen desktop window ("waywallen
+screen"); with no window manager the robot keeps it under the Rexon window.
+The rail items «Плагины» and «Настройки» (QmlMaterial, published to
+accessibility by PageHost.qml) are there, «О waywallen» is not."""
+language = "ru"
+allow = []
+settle = 1.5
+
+[[step]]
+do = "open"
+section = "Wallpaper Engine"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "rail Settings"
+name = "Настройки"
+role = "push button"
+timeout = 90
+
+[[step]]
+do = "assert"
+label = "rail Plugins"
+name = "Плагины"
+role = "push button"
+
+[[step]]
+do = "assert"
+label = "no About item in the rail"
+name = ["О waywallen", "О программе", "About waywallen", "About"]
+role = "push button"
+gone = true

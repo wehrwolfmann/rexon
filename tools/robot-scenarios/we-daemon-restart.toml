@@ -1,0 +1,65 @@
+# Wallpaper Engine tab: the waywallen daemon restarts while the tab is open
+# (`systemctl --user restart rexon-wallpaper-engine` on a person's machine).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+name = "we-daemon-restart"
+description = """
+The tab is open and talks to the daemon Rexon started. The stand stops that
+daemon (SIGTERM, as a service manager does) and starts it again with the same
+command line and environment. The window must live through the dropped
+connection — its error toast crashed Rexon with SIGSEGV until 11.12.2026
+(PageHost.qml handed the composite singleton W.Global to createObject) — and
+the tab must answer again afterwards."""
+language = "ru"
+allow = []
+settle = 1.5
+
+[[step]]
+do = "open"
+section = "Wallpaper Engine"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the tab is up"
+name = "Настройки"
+role = "push button"
+timeout = 90
+
+[[step]]
+do = "stand_process"
+label = "stop the daemon Rexon started"
+process = "daemon"
+stop = "TERM"
+
+[[step]]
+do = "wait"
+label = "the window lived through the dropped connection"
+name = "Настройки"
+role = "push button"
+timeout = 20
+
+[[step]]
+do = "stand_process"
+label = "start the daemon again"
+process = "daemon"
+start = true
+
+[[step]]
+do = "sleep"
+seconds = 5
+
+[[step]]
+do = "press"
+label = "rail Settings after the restart"
+name = "Настройки"
+role = "push button"
+timeout = 60
+
+# The vendor Settings page publishes nothing to AT-SPI (QmlMaterial), so its
+# section header is read from the stand's screen.
+[[step]]
+do = "wait"
+label = "the page answers"
+contains = "Автопауза"
+ocr = true
+timeout = 30

@@ -1,0 +1,11 @@
+Windows theme files of the windows-* robot scenarios: robot-mini.themepack
+and robot-cursors.zip.
+
+Every picture, cursor, icon and .theme/.inf text in them was drawn or
+written from scratch for Rexon's tests; nothing comes from Microsoft or any
+third-party theme. They are dedicated to the public domain under CC0 1.0
+Universal: https://creativecommons.org/publicdomain/zero/1.0/
+
+windows-msstyles-import uses Wine's own aero.msstyles from the system Wine
+(/usr/lib/wine/x86_64-windows/aero.msstyles, LGPL-2.1-or-later); it is not
+stored here.

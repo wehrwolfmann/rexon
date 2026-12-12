@@ -1,0 +1,357 @@
+name = "a11y-names"
+description = "Every control of every section and subsection has a role and a name a screen reader can say"
+branch = "test/a11y-audit"
+# Written in English; run it with `--language ru` as well: in a window of
+# another language an English control name is a finding too.
+language = "en"
+settle = 2.0
+
+[stand]
+env = { XDG_CURRENT_DESKTOP = "MATE", REXON_FIRST_RUN = "never" }
+offline = true
+
+# Store cards without the network: a grid card, its buttons and badges are
+# judged like everything else.
+[[stand.store_item]]
+section = "conky"
+id = "9000001"
+name = "Robot Store Clock"
+author = "rexon-robot"
+description = "A test widget of the accessibility robot."
+
+[[stand.store_item]]
+section = "marco"
+id = "9000002"
+name = "Robot Window Frame"
+author = "rexon-robot"
+description = "A test window frame of the accessibility robot."
+
+[[step]]
+do = "open"
+section = ["Desktops", "Рабочие столы"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "desktops"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Extensions", "Расширения"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "extensions"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Wallpaper Engine"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "wallpaper-engine"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Steam"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "steam"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Steam"]
+sub = ["Startup Movie", "Видеозаставка"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "steam-startup-movie"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Steam"]
+sub = ["Steam Backgrounds", "Steam-фоны"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "steam-steam-backgrounds"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Steam"]
+sub = ["Profile Showcases", "Витрины профиля"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "steam-profile-showcases"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Steam"]
+sub = ["Screensaver", "Заставка"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "steam-screensaver"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Settings", "Настройки"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "settings"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Global Themes", "Глобальные темы"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-global-themes"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["GTK Themes", "GTK-темы"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-gtk-themes"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Icons", "Значки"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-icons"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Cursors", "Курсоры"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-cursors"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Window Borders", "Рамки окон"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-window-borders"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Sounds", "Звуки"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-sounds"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Fonts", "Шрифты"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-fonts"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Conky Widgets", "Виджеты Conky"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-conky-widgets"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Panel Applets", "Апплеты панели"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-panel-applets"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Panel Layout", "Раскладка панели"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-panel-layout"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Application Menu", "Меню приложений"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-application-menu"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Caja Actions", "Действия Caja"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-caja-actions"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["HD Wallpapers", "Обои HD"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-hd-wallpapers"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Screen effects", "Эффекты экрана"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-screen-effects"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Qt App Colors", "Цвета Qt-программ"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-qt-app-colors"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Qt App Style (Kvantum)", "Стиль Qt-программ (Kvantum)"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-qt-app-style-kvantum"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["Active", "Активные"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-active"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]
+
+[[step]]
+do = "open"
+section = ["Appearance", "Оформление"]
+sub = ["System", "Системные"]
+optional = true
+
+[[step]]
+do = "accessible"
+label = "appearance-system"
+optional = true
+allow_english = ["Steam", "Wallpaper Engine", "Conky", "Caja", "Kvantum", "MATE", "AUR", "waywallen"]

@@ -1,0 +1,161 @@
+# The Debian 13 package on a real LMDE 7: the robot boots the LMDE 7 live
+# session in a virtual machine of its own ([stand] vm, ~/VMs/lmde/brighella-vm.toml),
+# installs the newest rexon_*+trixie_amd64.deb with apt (its dependencies
+# come from the Debian 13 and LMDE repositories: an unresolvable one fails
+# the delivery), starts the window and walks it. The package runs on the
+# system Qt 6.8, which has the AT-SPI bridge, so the window is on the
+# accessibility bus. Before the machine goes down it brings the window's
+# log and the user journal back.
+# Build the package first: packaging/ci/run build debian-trixie.
+# Format: Brighella's robot.md (https://github.com/wehrwolfmann/brighella/blob/main/docs/robot.md), "A virtual machine: [stand] vm".
+name = "vm-lmde-deb-smoke"
+description = """
+On LMDE 7 (live, in a VM) the Debian 13 package installs with apt, opens its
+window with every section tab, offers no AUR source and no AUR question, the
+Desktops page loads its desktops, a Wallhaven picture becomes the Cinnamon
+desktop background (the X11 path), and the window's output has no crash."""
+language = "en"
+allow = ["Install", "🎨 Apply", "Apply"]   # the store picture: install it, make it the background
+settle = 1.5
+
+[stand]
+vm = "lmde"
+distro = "lmde"
+warnings = "report"
+
+[stand.deliver]
+package = "~/build/rexon-pkg-ci-trixie/out/debian-trixie/rexon_*+trixie_amd64.deb"
+run = "/usr/lib/rexon/rexon-main-window"
+collect = ["~/.cache/rexon", "~/.local/state/rexon", "~/.config/rexon"]
+
+[[step]]
+do = "wait"
+label = "the window is up: the Desktops tab"
+name = "Desktops"
+role = "page tab"
+timeout = 120
+
+# A fresh profile: Rexon offers its tour in a modal window over the page,
+# and the wheel does not reach the lists under it.
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "No, thanks"
+timeout = 30
+optional = true
+
+[[step]]
+do = "assert"
+label = "the Appearance tab"
+name = "Appearance"
+role = "page tab"
+
+[[step]]
+do = "assert"
+label = "the Wallpaper Engine tab"
+name = "Wallpaper Engine"
+role = "page tab"
+
+[[step]]
+do = "assert"
+label = "the Steam tab"
+name = "Steam"
+role = "page tab"
+
+[[step]]
+do = "assert"
+label = "the Settings tab"
+name = "Settings"
+role = "page tab"
+
+[[step]]
+do = "open"
+label = "Desktops loads"
+section = "Desktops"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the desktops are listed (GNOME)"
+name = "GNOME"
+role = "push button"
+timeout = 90
+
+[[step]]
+do = "assert"
+label = "Cinnamon is listed too"
+name = "Cinnamon"
+role = "push button"
+
+[[step]]
+do = "open"
+section = "Settings"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "no question about building from the AUR on Debian"
+name = "Ask before building theme parts from the AUR"
+gone = true
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "HD Wallpapers"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "no AUR source on Debian"
+name = "AUR"
+gone = true
+
+[[step]]
+do = "press"
+label = "the Wallhaven store"
+name = "Wallhaven"
+role = ["push button", "toggle button", "check box"]
+timeout = 60
+
+[[step]]
+do = "type"
+label = "find a picture by its tag"
+contains = "Wallhaven"
+role = ["text", "entry"]
+text = "Raja Ampat"
+
+[[step]]
+do = "press"
+label = "open the 5120 × 2880 card"
+name = "5120 × 2880"
+role = "list item"
+timeout = 180
+
+[[step]]
+do = "press"
+label = "install the picture (a 16 MiB download on a slow line)"
+name = "Install"
+role = "push button"
+window = "main"
+timeout = 120
+
+[[step]]
+do = "press"
+label = "make it the desktop background"
+contains = "Apply"
+role = "push button"
+window = "main"
+timeout = 900
+
+[[step]]
+do = "wait"
+label = "Rexon says the background is set (gsettings of Cinnamon on X11)"
+contains = "Wallpaper set as the desktop background"
+timeout = 120
+
+[[step]]
+do = "log"
+label = "the window's output has no crash"
+log = "window"
+contains = ["panicked at", "Segmentation fault", "SIGSEGV", "core dumped", "Aborted", "could not connect to display"]
+gone = true

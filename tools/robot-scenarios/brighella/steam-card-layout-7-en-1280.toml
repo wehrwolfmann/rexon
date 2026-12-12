@@ -1,0 +1,186 @@
+# Steam → Startup Movie and Screensaver, English, in a maximized window
+# of a 1280×800 screen: the cards lay out well — titles whole, the rows even,
+# nothing of a card over anything (branch fix/screensaver-card-titles),
+# with a fixed grid of 7 startup movie cards.
+# The steps full_text, rows and no_overlap (with ink) are Brighella's
+# (github.com/wehrwolfmann/brighella, steps/layout-rows).
+name = "steam-card-layout-7-en-1280"
+description = """
+Startup Movie is opened first, as a person opens the Steam tab. Every card
+title reads whole; the cards of a row have
+one height and one top edge (a title on two lines grows the whole row);
+no title, star or badge runs out of its card or into another part; the
+text on screen stays where the tree says it is."""
+branch = "fix/screensaver-card-titles"
+language = "en"
+allow = []
+
+[stand]
+# A Steam of its own in the stand profile, no network, so the grid always
+# holds the same cards: the 7 built-in startup movies (stand-in files under steamui/movies)
+# and nothing bought — 7 cards. The live grid depends on what
+# the network brings in time; this one does not.
+offline = true
+window_size = [1280, 720]
+
+[[stand.file]]
+path = "~/.steam/registry.vdf"
+text = """
+"Registry"
+{
+	"HKCU"
+	{
+		"Software"
+		{
+			"Valve"
+			{
+				"Steam"
+				{
+					"language"		"english"
+				}
+			}
+		}
+	}
+}
+"""
+
+[[stand.file]]
+path = "~/.local/share/Steam/config/config.vdf"
+text = """
+"InstallConfigStore"
+{
+}
+"""
+
+[[stand.file]]
+path = "~/.local/share/Steam/steamui/movies/deck_startup.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/steamui/movies/oled_startup.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/steamui/movies/bigpicture_startup.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/steamui/movies/steam_os_startup.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/steamui/movies/startup_machine.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/steamui/movies/steamframe_startup_450x450.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/steamui/movies/steam_os_family_startup.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/userdata/1/config/localconfig.vdf"
+text = """
+"UserLocalConfigStore"
+{
+}
+"""
+
+# A fresh profile on the stand: Rexon offers its tour over the page.
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "No, thanks"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Startup Movie"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the movie cards are loaded"
+name = "Steam Deck OLED"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "full_text"
+label = "all 7 movie card titles are there and whole"
+name = ["Steam Deck (Default)", "Steam Deck OLED", "Big Picture", "SteamOS", "Steam Machine", "Steam Frame", "Steam Deck (Factory Image)"]
+role = "label"
+min_count = 7
+timeout = 10
+
+[[step]]
+do = "full_text"
+label = "the source badges are whole, or say themselves whole in a tool tip"
+name = ["Built into Steam"]
+role = "label"
+min_count = 1
+tooltip = true
+timeout = 10
+
+# The cards of a row: one height, one top edge (a card pushed down by a
+# second title line would be a row of its own).
+[[step]]
+do = "rows"
+label = "the movie cards stand in even rows"
+role = "list item"
+timeout = 20
+
+# Nothing of a card runs into anything: its title, star, badge and picture
+# inside the card and apart; no card over its neighbour or the row below.
+# `ink`: the text read off the screen stays in the rectangles the tree gives
+# (a text squeezed by its layout draws past them, and the tree never knows).
+[[step]]
+do = "no_overlap"
+label = "nothing of the movie cards runs into anything"
+role = "list item"
+ink = true
+timeout = 20
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Screensaver"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the screensaver cards are loaded"
+name = "Bouncing Logo"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "full_text"
+label = "the screensaver card titles are whole"
+name = ["Game Slideshow", "Bouncing Logo"]
+role = "label"
+min_count = 2
+timeout = 10
+
+# The cards of a row: one height, one top edge (a card pushed down by a
+# second title line would be a row of its own).
+[[step]]
+do = "rows"
+label = "the screensaver cards stand in even rows"
+role = "list item"
+timeout = 20
+
+# Nothing of a card runs into anything: its title, star, badge and picture
+# inside the card and apart; no card over its neighbour or the row below.
+# `ink`: the text read off the screen stays in the rectangles the tree gives
+# (a text squeezed by its layout draws past them, and the tree never knows).
+[[step]]
+do = "no_overlap"
+label = "nothing of the screensaver cards runs into anything"
+role = "list item"
+ink = true
+timeout = 20

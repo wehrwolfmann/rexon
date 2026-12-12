@@ -1,0 +1,77 @@
+# The first «Uninstall Rexon» froze the window for 3.7 s on LMDE 7
+# (08.12.2026): the question asked dpkg who owns Rexon's files on the main
+# thread. The stand's dpkg answers after 1.5 s per question, as a slow
+# package database does; the window must come up at once and fill its list
+# from the background.
+# Red on test/debian-lmde (64d9eca9): «Cancel» comes only after every dpkg call.
+name = "lmde-uninstall-window-at-once"
+description = """
+LMDE with a slow dpkg: the uninstall window opens at once («Cancel» within
+2 s), then shows what will be removed."""
+branch = "fix/lmde-small-issues"
+language = "en"
+allow = ["Uninstall Rexon*"]
+settle = 0.5
+
+[stand]
+distro = "lmde"
+offline = true
+
+[[stand.system_file]]
+path = "/usr/local/lib/rexon/rexon-main-window"
+text = "stand: an installed window"
+
+[[stand.system_file]]
+path = "/usr/local/bin/rexon"
+text = "#!/bin/sh\n"
+
+[[stand.command]]
+name = "dpkg"
+text = '''#!/bin/sh
+echo "dpkg (stand) $*" >> "$HOME/dpkg-calls.txt"
+sleep 1.5
+echo "dpkg-query: no path found matching pattern $2" >&2
+exit 1'''
+
+[[step]]
+do = "press"
+label = "the window menu"
+name = ["Menu", "☰"]
+role = ["menu", "menu item", "push button"]
+window = "main"
+timeout = 30
+
+[[step]]
+do = "press"
+label = "Uninstall Rexon"
+contains = "Uninstall Rexon"
+role = "menu item"
+window = "main"
+timeout = 15
+settle = 0
+
+[[step]]
+do = "wait"
+label = "the window is there at once"
+name = "Cancel"
+role = "push button"
+within_seconds = 2
+timeout = 20
+
+[[step]]
+do = "wait"
+label = "then the list of what goes"
+contains = "/usr/local/lib/rexon"
+timeout = 30
+
+[[step]]
+do = "file"
+label = "dpkg was asked"
+path = "~/dpkg-calls.txt"
+contains = "-S"
+
+[[step]]
+do = "press"
+label = "Cancel"
+name = "Cancel"
+role = "push button"

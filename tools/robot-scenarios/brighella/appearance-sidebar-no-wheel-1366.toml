@@ -1,0 +1,55 @@
+# The Appearance section panel on a laptop screen: every section is reached
+# without a mouse wheel (branch fix/sidebar-scrollbar).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# `reachable` is Brighella's (a newer one than 6db4392).
+name = "appearance-sidebar-no-wheel-1366"
+description = """
+Owner, Linux Mint, 1366×768, a touchpad without scrolling (11.12.2026): in
+Appearance the section panel is taller than the window and had no scroll
+bar, so the sections below «Обои HD» could only be reached with a mouse
+wheel. The robot reached them anyway, by turning the wheel itself.
+`reachable` moves scroll bars only: «Обои HD», «Звуки» and the lowest
+section of the panel must be in view or brought into view by a bar.
+A maximized window on 1366×768 with a panel: 1366×700. Read-only."""
+branch = "fix/sidebar-scrollbar"
+language = "ru"
+allow = []
+settle = 1.5
+
+[stand]
+window_size = [1366, 700]
+offline = true
+
+[[step]]
+do = "open"
+section = "Оформление"
+sub = "Глобальные темы"
+timeout = 60
+
+[[step]]
+do = "reachable"
+label = "«Обои HD» without the wheel"
+name = "Обои HD"
+role = "list item"
+timeout = 30
+
+[[step]]
+do = "reachable"
+label = "«Звуки» without the wheel"
+name = "Звуки"
+role = "list item"
+timeout = 30
+
+[[step]]
+do = "reachable"
+label = "Plymouth, the lowest section, without the wheel"
+name = "Заставка загрузки (Plymouth)"
+role = "list item"
+timeout = 30
+
+[[step]]
+do = "open"
+label = "the lowest section opens"
+section = "Оформление"
+sub = "Заставка загрузки (Plymouth)"
+timeout = 60

@@ -1,0 +1,45 @@
+# Steam → Screensaver, Russian, in a small 1280×720 window: a card title is
+# either shown whole or, cut for want of room, says itself whole in a tool tip
+# (branch fix/screensaver-card-titles). The step `full_text` is Brighella's.
+name = "steam-screensaver-card-titles-1280"
+description = """
+Steam → Screensaver in a 1280×720 window: every card title reads whole on
+screen, or — where the card is really too narrow — ends with an ellipsis and
+hovering it shows the whole title."""
+branch = "fix/screensaver-card-titles"
+language = "ru"
+allow = []
+
+[stand]
+share = ["~/.local/share/Steam", "~/.steam"]
+window_size = [1280, 720]
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Заставка"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the cards are loaded"
+name = "Отскакивающий логотип"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "full_text"
+label = "the card titles are whole or have a tool tip"
+name = ["Игровое слайд-шоу", "Прыгающий логотип", "Отскакивающий логотип"]
+role = "label"
+# The three card labels and the large title of the chosen card above them.
+min_count = 4
+tooltip = true
+timeout = 10

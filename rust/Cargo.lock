@@ -402,6 +402,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "brighella"
+version = "0.1.0"
+source = "git+https://github.com/wehrwolfmann/brighella?rev=772e30b0682281d42620fcab32bba49d9a9c14da#772e30b0682281d42620fcab32bba49d9a9c14da"
+dependencies = [
+ "image",
+ "libc",
+ "serde",
+ "toml",
+ "x11-dl",
+ "zbus",
+]
+
+[[package]]
 name = "bstr"
 version = "1.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3424,6 +3437,16 @@ dependencies = [
  "cxx-qt",
  "cxx-qt-build",
  "cxx-qt-lib",
+]
+
+[[package]]
+name = "rexon-robot"
+version = "0.1.3"
+dependencies = [
+ "brighella",
+ "prost",
+ "rexon-core",
+ "serde_json",
 ]
 
 [[package]]

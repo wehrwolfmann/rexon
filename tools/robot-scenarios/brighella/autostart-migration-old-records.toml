@@ -1,0 +1,63 @@
+# Smart autostart: an old installation is moved to the new scheme by itself.
+name = "autostart-migration-old-records"
+description = """
+What Rexon 0.1.3 left: a record with `NotShowIn=sway;Hyprland;niri;river;labwc;Wayfire;wayfire;`
+(names XDG does not register: desktop-file-validate refuses it) and a bare
+`exec <rexon> --tray` in Rexon's old `rexon:tray` block of the sway config.
+`rexon --autostart-sync` rewrites both; the session (sway-systemd, where XDG
+autostart DOES run) then starts Rexon once, through the generator's unit."""
+branch = "feat/smart-autostart"
+language = "en"
+allow = []
+
+[stand]
+session = "sway-systemd"
+sync_args = ["--autostart-sync"]
+beacon = ["rexon@rexon:tray"]
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/autostart/rexon.desktop"
+text = """
+[Desktop Entry]
+Type=Application
+Name=Rexon
+Exec={app} --tray
+Icon=rexon
+Terminal=false
+NotShowIn=sway;Hyprland;niri;river;labwc;Wayfire;wayfire;
+X-GNOME-Autostart-enabled=true
+"""
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/sway/config"
+text = """
+# >>> rexon:tray >>> managed by Rexon, edits are overwritten
+exec {app} --tray
+# <<< rexon:tray <<<
+"""
+
+[[step]]
+do = "file"
+path = "$XDG_CONFIG_HOME/autostart/rexon.desktop"
+contains = ["--tray"]
+lacks = ["NotShowIn=sway;Hyprland;niri;river;labwc;Wayfire;wayfire;"]
+label = "the record lost the NotShowIn of unregistered names"
+
+[[step]]
+do = "file"
+path = "$XDG_CONFIG_HOME/sway/config"
+contains = ["# >>> rexon:tray", "start-once"]
+label = "the old bare line in Rexon's block became the guarded one"
+
+[[step]]
+do = "starts"
+program = "rexon"
+expect = 1
+how = "unit"
+label = "Rexon started once, by the unit"
+
+[[step]]
+do = "run"
+args = ["--autostart-check"]
+expect = 0
+label = "Rexon's own check: no problem"

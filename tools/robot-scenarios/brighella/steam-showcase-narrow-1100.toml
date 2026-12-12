@@ -1,0 +1,92 @@
+# Steam → Profile Showcases in a narrow 1100×700 window (branch fix/steam-pages-fit).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# The step `fits` and `[stand] window_size` are Brighella's
+# (github.com/wehrwolfmann/brighella): run with
+# `brighella --window …/rexon-main-window`, not the old rexon-a11y-robot.
+name = "steam-showcase-narrow-1100"
+description = """
+Steam → Profile Showcases, Russian, in a 1100×700 window: the settings and the
+preview stand one under another (scrolling is fine here), nothing runs past
+the right edge and every control is reachable."""
+branch = "fix/steam-pages-fit"
+language = "ru"
+allow = []
+
+[stand]
+# A Steam of its own in the stand profile, no network: the page draws
+# without a library, the real Steam of the machine is never shared.
+offline = true
+window_size = [1100, 700]
+
+[[stand.file]]
+path = "~/.steam/registry.vdf"
+text = """
+"Registry"
+{
+	"HKCU"
+	{
+		"Software"
+		{
+			"Valve"
+			{
+				"Steam"
+				{
+					"language"		"russian"
+				}
+			}
+		}
+	}
+}
+"""
+
+[[stand.file]]
+path = "~/.local/share/Steam/userdata/1/config/localconfig.vdf"
+text = """
+"UserLocalConfigStore"
+{
+}
+"""
+
+# A fresh profile on the stand: Rexon offers its tour over the page.
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Витрины профиля"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the page is built"
+name = "Выбрать картинку…"
+timeout = 30
+
+[[step]]
+do = "fits"
+label = "nothing runs past the right edge"
+axis = "horizontal"
+
+[[step]]
+do = "assert"
+label = "Вид витрины: is on screen"
+name = "Вид витрины:"
+
+[[step]]
+do = "assert"
+label = "Фон профиля: is on screen"
+name = "Фон профиля:"
+
+[[step]]
+do = "assert"
+label = "Свой фон… is on screen"
+name = "Свой фон…"
+role = "push button"
+
+[[step]]
+do = "shot"

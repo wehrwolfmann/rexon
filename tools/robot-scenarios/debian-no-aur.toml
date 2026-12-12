@@ -1,0 +1,53 @@
+# The AUR is Arch's: on Debian (LMDE, 08.12.2026) the store still offered
+# "AUR" and "All" and Settings still asked about building theme parts from
+# the AUR. The stand shows the window Debian's os-release ([stand] distro),
+# so the defect shows on an Arch machine too.
+# Red on master (0.1.3): the AUR chip and the setting are there.
+# Green with fix/debian-package-installs.
+name = "debian-no-aur"
+description = """
+On Debian (the stand's os-release) Appearance → HD Wallpapers offers no AUR
+source and Settings has no question about building from the AUR."""
+branch = "fix/debian-package-installs"
+language = "en"
+allow = []
+settle = 1.5
+
+[stand]
+distro = "debian"
+offline = true
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "HD Wallpapers"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the KDE Store source is there"
+name = "KDE Store"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "no AUR source on Debian"
+name = "AUR"
+gone = true
+
+[[step]]
+do = "open"
+section = "Settings"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "the theme parts setting (scrolled into view)"
+name = "Download icons and cursors for the theme automatically"
+role = "check box"
+
+[[step]]
+do = "assert"
+label = "no question about building from the AUR on Debian"
+name = "Ask before building theme parts from the AUR"
+gone = true

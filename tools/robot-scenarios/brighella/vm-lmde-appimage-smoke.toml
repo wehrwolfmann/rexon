@@ -1,0 +1,114 @@
+# The AppImage on a real LMDE: the robot boots the LMDE 7 live session in a
+# virtual machine of its own ([stand] vm, ~/VMs/lmde/brighella-vm.toml),
+# brings the newest AppImage in, starts it there and walks it. Before the
+# machine goes down it brings the guest's output, the window's log and the
+# user journal back. The same file runs on this machine's stand with
+# --no-vm (and in --all): the window then sees Debian's os-release.
+# Red on 08.12.2026 (Rexon-0.1.3-g64d9eca9): the AppImage's bundled Qt has
+# no AT-SPI bridge, the window never reaches the accessibility bus (nor a
+# screen reader). Green with --no-vm on the same commit's window.
+# Format: Brighella's robot.md (https://github.com/wehrwolfmann/brighella/blob/main/docs/robot.md), "A virtual machine: [stand] vm".
+name = "vm-lmde-appimage-smoke"
+description = """
+On LMDE 7 (live, in a VM) the Rexon AppImage opens its window with every
+section tab, offers no AUR source and no AUR question, the Desktops page
+loads its desktops, and the window's output has no crash."""
+language = "en"
+allow = []
+settle = 1.5
+
+[stand]
+vm = "lmde"
+distro = "lmde"
+offline = true
+warnings = "report"
+
+[stand.deliver]
+appimage = "~/build/rexon-appimage/out/Rexon-*-x86_64.AppImage"
+collect = ["~/.cache/rexon", "~/.local/state/rexon", "~/.config/rexon"]
+
+[[step]]
+do = "wait"
+label = "the window is up: the Desktops tab"
+name = "Desktops"
+role = "page tab"
+timeout = 120
+
+[[step]]
+do = "assert"
+label = "the Appearance tab"
+name = "Appearance"
+role = "page tab"
+
+[[step]]
+do = "assert"
+label = "the Wallpaper Engine tab"
+name = "Wallpaper Engine"
+role = "page tab"
+
+[[step]]
+do = "assert"
+label = "the Steam tab"
+name = "Steam"
+role = "page tab"
+
+[[step]]
+do = "assert"
+label = "the Settings tab"
+name = "Settings"
+role = "page tab"
+
+[[step]]
+do = "open"
+label = "Desktops loads"
+section = "Desktops"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the desktops are listed (GNOME)"
+name = "GNOME"
+role = "push button"
+timeout = 90
+
+[[step]]
+do = "assert"
+label = "Cinnamon is listed too"
+name = "Cinnamon"
+role = "push button"
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "HD Wallpapers"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the KDE Store source is there"
+name = "KDE Store"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "no AUR source on Debian"
+name = "AUR"
+gone = true
+
+[[step]]
+do = "open"
+section = "Settings"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "no question about building from the AUR on Debian"
+name = "Ask before building theme parts from the AUR"
+gone = true
+
+[[step]]
+do = "log"
+label = "the window's output has no crash"
+log = "window"
+contains = ["panicked at", "Segmentation fault", "SIGSEGV", "core dumped", "Aborted", "could not connect to display"]
+gone = true

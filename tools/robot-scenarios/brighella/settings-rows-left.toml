@@ -1,0 +1,69 @@
+# Settings in a maximized 1920×1080 window: the status of a list row stands
+# right after its label, in the reading column of the section — not pressed
+# to the far edge of the window (branch fix/settings-rows-left).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# `max_gap` of `position` and `[stand] window_size` are Brighella's
+# (github.com/wehrwolfmann/brighella): run with
+# `brighella --window …/rexon-main-window`, not the old rexon-a11y-robot.
+name = "settings-rows-left"
+description = """
+Settings, Russian, 1920×1080. File manager: the status of «Nemo» («✅ установлен»
+or «❌ не установлен») stands right of the Nemo radio button at most 160 px away,
+and under the section title — inside the column of the title and the
+explanations (800 px), not at the window edge 1300 px away. The same for the
+hint «← по рабочему столу» of the automatic choice."""
+branch = "fix/settings-rows-left"
+language = "ru"
+allow = []
+
+[stand]
+window_size = [1920, 1080]
+
+# A fresh profile on the stand: Rexon offers its tour over the page.
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = ["Настройки", "Settings"]
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the file manager list is built"
+contains = "Nemo"
+role = "radio button"
+timeout = 30
+
+[[step]]
+do = "position"
+label = "Nemo: the status right after the name"
+name = ["✅ установлен", "❌ не установлен"]
+right_of = { contains = "Nemo", role = "radio button" }
+max_gap = 160
+
+[[step]]
+do = "position"
+label = "Nemo: the status in the column of the section title"
+name = ["✅ установлен", "❌ не установлен"]
+below = { name = "📁 Файловый менеджер" }
+
+[[step]]
+do = "position"
+label = "Automatic: the hint right after the name"
+name = "← по рабочему столу"
+right_of = { contains = "Автоматически", role = "radio button" }
+max_gap = 160
+
+[[step]]
+do = "position"
+label = "Automatic: the hint in the column of the section title"
+name = "← по рабочему столу"
+below = { name = "📁 Файловый менеджер" }
+
+[[step]]
+do = "shot"

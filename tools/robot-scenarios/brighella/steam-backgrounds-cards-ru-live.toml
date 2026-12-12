@@ -1,0 +1,80 @@
+# Steam → Steam Backgrounds WITH the inventory loaded, Russian, in a
+# maximized window of a 1920×1080 screen (branch fix/screensaver-card-titles):
+# the person’s own inventory cache, read-only.
+# The steps full_text, script, rows and no_overlap (with ink) are Brighella's
+# (github.com/wehrwolfmann/brighella, steps/layout-rows).
+name = "steam-backgrounds-cards-ru-live"
+description = """
+The background cards of a loaded inventory: the Russian names Steam gave;
+the cards of a row have one height, their Apply buttons on one line; no
+name, game or button runs out of its card or into another; the text on
+screen stays where the tree says it is."""
+branch = "fix/screensaver-card-titles"
+language = "ru"
+allow = []
+
+[stand]
+# The real Steam of this machine and Rexon's own cache of its inventory and
+# its preview pictures, READ-ONLY (bubblewrap --ro-bind), and no network: the
+# window shows the person's own backgrounds as the cache keeps them, writes
+# nothing into them and sends nothing to Steam. The cache files are named by
+# the account number; `*` keeps it out of here. On a machine without a Steam
+# account or before the page was opened once online, the steps fail on
+# "not found".
+offline = true
+window_size = [1920, 1000]
+share = [
+  "~/.local/share/Steam",
+  "~/.steam",
+  "$XDG_CACHE_HOME/rexon/steam_profile_inventory_*.json",
+  "$XDG_CACHE_HOME/rexon/steam_profile_thumb",
+]
+
+# A fresh profile on the stand: Rexon offers its tour over the page.
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Steam-фоны"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "the inventory is loaded"
+role = "list item"
+min_count = 8
+timeout = 60
+
+# A Russian window shows the names Steam gave in Russian.
+[[step]]
+do = "script"
+label = "the Russian names Steam gave are shown"
+role = "list item"
+script = "cyrillic"
+# Steam translates only some backgrounds (65 of 204 in the owner's inventory
+# on 12.12), and the first rows are sorted by name, Latin before Cyrillic:
+# one Russian name in view already proves the names come from Steam's Russian
+# inventory and not from the original ones.
+min_count = 1
+timeout = 10
+
+# The cards of a row: one height, their Apply buttons on one line.
+[[step]]
+do = "rows"
+label = "the background cards stand in even rows"
+role = "list item"
+inner = "push button"
+timeout = 20
+
+[[step]]
+do = "no_overlap"
+label = "nothing of the background cards runs into anything"
+role = "list item"
+ink = true
+timeout = 20

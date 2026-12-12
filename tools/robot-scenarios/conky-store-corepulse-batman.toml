@@ -1,0 +1,321 @@
+# Two store widgets by bobbycomet that each carry two archives — the
+# November re-pack with translations (`…-RU.zip`) and the August original —
+# installed from the catalog, started, seen on the screen, stopped, removed,
+# and their card opened again. Regressions of 06.12.2026 (live MATE session):
+# the old archive was installed while the card marked the new one, «Stop»
+# failed with «kill: … No such process», and after «Remove» the card came back
+# from the cache without its file list.
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+#
+# Needs the network (the KDE Store and its file server). The widgets run on
+# the stand's own X server with no window manager, so a «below» widget is not
+# hidden under the Rexon window.
+name = "conky-store-corepulse-batman"
+description = """
+Appearance → Conky Widgets, store: Core Pulse and Batman conky theme. The card
+lists both files and marks the newer archive; Install takes it; Start draws
+the widget on the stand's screen; Stop ends it without an error; Remove; the
+card opened again still lists both files."""
+branch = "fix/conky-corepulse-run-stop"
+language = "en"
+allow = ["Install", "Remove", "Yes"]
+settle = 1.5
+
+[stand]
+env = { XDG_CURRENT_DESKTOP = "MATE" }
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Conky Widgets"
+timeout = 60
+
+# ── Core Pulse ────────────────────────────────────────────────────────────
+[[step]]
+do = "type"
+label = "search the store for Core Pulse"
+role = "text"
+contains = "Search"
+text = "Core Pulse"
+
+[[step]]
+do = "press"
+label = "open the card of Core Pulse"
+name = "Core Pulse"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "card: the file choice lists the November archive"
+contains = "Core-Pulse-Conky-Theme-RU.zip"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "card: the August archive is listed too, not chosen"
+name = "CorePulse.zip"
+role = "radio button"
+state = ["!checked"]
+
+[[step]]
+do = "assert"
+label = "card: the newer archive is the one chosen to install"
+name = "Core-Pulse-Conky-Theme-RU.zip"
+role = "radio button"
+state = ["checked"]
+
+[[step]]
+do = "press"
+label = "card: Install"
+name = "Install"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "wait"
+label = "card: installed, the button says Start"
+name = "Start"
+role = "push button"
+window = "main"
+timeout = 120
+
+[[step]]
+do = "remember"
+label = "the screen before Start (upper left: the widget's panels)"
+mark = "core"
+area = { x = 0, y = 0, w = 400, h = 300 }
+only = "stand"
+
+[[step]]
+do = "press"
+label = "card: Start"
+name = "Start"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "press"
+label = "the script check: answer Yes"
+name = "Yes"
+window = "dialog"
+timeout = 30
+optional = true
+
+[[step]]
+do = "wait"
+label = "card: the button says Stop"
+name = "Stop"
+role = "push button"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "changed"
+label = "Core Pulse is drawn on the screen"
+mark = "core"
+timeout = 20
+only = "stand"
+
+[[step]]
+do = "press"
+label = "card: Stop"
+name = "Stop"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "wait"
+label = "card: stopped, the button says Start"
+name = "Start"
+role = "push button"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "no «Couldn't stop» in the window"
+contains = "Couldn't stop"
+gone = true
+
+[[step]]
+do = "press"
+label = "card: Remove"
+name = "Remove"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "wait"
+label = "card: removed, the button says Install"
+name = "Install"
+role = "push button"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "press"
+label = "back to the catalog"
+name = "Back to Catalog"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "press"
+label = "open the card of Core Pulse again"
+name = "Core Pulse"
+role = "list item"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "card again: the file choice is still there"
+contains = "Core-Pulse-Conky-Theme-RU.zip"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "press"
+label = "back to the catalog"
+name = "Back to Catalog"
+role = "push button"
+window = "main"
+
+# ── Batman conky theme ────────────────────────────────────────────────────
+[[step]]
+do = "type"
+label = "search the store for Batman"
+role = "text"
+contains = "Search"
+text = "Batman conky theme"
+
+[[step]]
+do = "press"
+label = "open the card of Batman conky theme"
+name = "Batman conky theme"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "card: the file choice lists the November archive"
+contains = "Batman-Conky-theme-RU.zip"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "card: the newer archive is the one chosen to install"
+name = "Batman-Conky-theme-RU.zip"
+role = "radio button"
+state = ["checked"]
+
+[[step]]
+do = "press"
+label = "card: Install"
+name = "Install"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "wait"
+label = "card: installed, the button says Start"
+name = "Start"
+role = "push button"
+window = "main"
+timeout = 180
+
+[[step]]
+do = "remember"
+label = "the screen before Start (middle: the bat emblem)"
+mark = "bat"
+area = { x = 760, y = 340, w = 400, h = 320 }
+only = "stand"
+
+[[step]]
+do = "press"
+label = "card: Start"
+name = "Start"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "press"
+label = "the script check: answer Yes"
+name = "Yes"
+window = "dialog"
+timeout = 30
+optional = true
+
+[[step]]
+do = "wait"
+label = "card: the button says Stop"
+name = "Stop"
+role = "push button"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "changed"
+label = "Batman is drawn on the screen"
+mark = "bat"
+timeout = 20
+only = "stand"
+
+[[step]]
+do = "press"
+label = "card: Stop"
+name = "Stop"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "wait"
+label = "card: stopped, the button says Start"
+name = "Start"
+role = "push button"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "no «Couldn't stop» in the window"
+contains = "Couldn't stop"
+gone = true
+
+[[step]]
+do = "press"
+label = "card: Remove"
+name = "Remove"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "wait"
+label = "card: removed, the button says Install"
+name = "Install"
+role = "push button"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "press"
+label = "back to the catalog"
+name = "Back to Catalog"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "press"
+label = "open the card of Batman conky theme again"
+name = "Batman conky theme"
+role = "list item"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "card again: the file choice is still there"
+contains = "Batman-Conky-theme-RU.zip"
+window = "main"
+timeout = 30

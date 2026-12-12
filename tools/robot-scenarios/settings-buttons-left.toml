@@ -10,7 +10,8 @@ edge, «Restore the MATE applications» and «Update yt-dlp» wherever their tex
 ended) and checks every push button of the page with `align`: the gap between
 the start of its line and the button is a layout spacing, not a stretch.
 Row actions of lists (a panel copy's «Restore», a translation model's
-«Update»/«Delete») line up in a column at the row end and are not judged."""
+«Update»/«Delete») line up in a column right after their labels and are
+checked by brighella/settings-rows-left*.toml."""
 language = "ru"
 allow = []
 settle = 1.5

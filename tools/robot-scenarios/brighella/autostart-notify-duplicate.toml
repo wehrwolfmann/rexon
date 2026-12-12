@@ -1,0 +1,75 @@
+# Smart autostart: a second start of Rexon is reported in a notification
+# whose "Copy report" puts the whole report into the clipboard.
+name = "autostart-notify-duplicate"
+description = """
+Bare sway. Besides Rexon's own guarded block the person's config has a copy
+of its line outside the block (pasted by hand from an older config): the
+guard runs twice and Rexon starts twice. The check after login
+(`rexon --autostart-check --notify`) must not touch the person's line, so it
+shows the notification "Autostart of Rexon isn't working correctly" with
+Copy report / Close; Copy report puts the report into the clipboard."""
+branch = "feat/smart-autostart"
+language = "en"
+allow = []
+
+[stand]
+session = "sway"
+sync_args = ["--autostart-sync"]
+beacon = ["rexon@rexon:tray"]
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/autostart/rexon.desktop"
+text = """
+[Desktop Entry]
+Type=Application
+Name=Rexon
+Comment=Start Rexon in the system tray at login
+Exec={app} --tray
+Icon=rexon
+Terminal=false
+X-GNOME-Autostart-enabled=true
+"""
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/sway/config"
+text = """
+exec sh {data}/autostart-helpers/start-once rexon {app} --tray
+"""
+
+[[step]]
+do = "file"
+path = "$XDG_CONFIG_HOME/sway/config"
+contains = ["# >>> rexon:tray"]
+label = "Rexon wrote its guarded block next to the person's line"
+
+[[step]]
+do = "starts"
+program = "rexon"
+expect = 2
+how = "direct"
+label = "Rexon started twice (the stand sees it)"
+
+[[step]]
+do = "run"
+args = ["--autostart-check", "--notify"]
+background = true
+label = "the check after login, with the notification"
+
+[[step]]
+do = "notification"
+contains = ["Autostart of", "Rexon"]
+key = "copy"
+timeout = 30
+label = "the notification came; press Copy report"
+
+[[step]]
+do = "clipboard"
+contains = ["Rexon autostart report", "Rexon version:", "OS:", "XDG_CURRENT_DESKTOP:", "Compositor:", "Session started by:", "Result:", "Starts:", "== Files"]
+timeout = 15
+label = "the clipboard holds the report"
+
+[[step]]
+do = "file"
+path = "$XDG_STATE_HOME/rexon/autostart-report.txt"
+contains = ["Rexon autostart report"]
+label = "the report is kept on disk too"

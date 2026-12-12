@@ -1,0 +1,72 @@
+# Steam → Screensaver and Startup Movie, Russian, in a maximized window of a
+# 1920×1080 screen: the card titles are shown whole (branch
+# fix/screensaver-card-titles).
+# The step `full_text` is Brighella's (github.com/wehrwolfmann/brighella).
+name = "steam-screensaver-card-titles"
+description = """
+Steam → Screensaver in a 1920×1000 window (1920×1080 maximized, minus a panel
+and the title bar): every card title reads whole on screen. The live defect of
+08.12: «Отскакивающий логот…» with half the row empty to its right — the title
+was cut at a fixed width, not at the card's. The startup movie cards are the
+same card: their long titles take a second line."""
+branch = "fix/screensaver-card-titles"
+language = "ru"
+allow = []
+
+[stand]
+share = ["~/.local/share/Steam", "~/.steam"]
+window_size = [1920, 1000]
+
+# A fresh profile on the stand: Rexon offers its tour over the page.
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Заставка"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the cards are loaded"
+name = "Отскакивающий логотип"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "full_text"
+label = "the three card titles are whole"
+name = ["Игровое слайд-шоу", "Прыгающий логотип", "Отскакивающий логотип"]
+role = "label"
+# The three card labels and the large title of the chosen card above them.
+min_count = 4
+timeout = 10
+
+# The same card (SteamMediaCard) on «Видеозаставка»: the built-in movies.
+# Seven of them in a row of eight on this screen: the two «Steam Deck (…)»
+# titles do not fit one line of a card and take a second one.
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Видеозаставка"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the movie cards are loaded"
+name = "Steam Deck OLED"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "full_text"
+label = "the movie card titles are whole"
+name = ["Steam Deck (стандартная)", "Steam Deck (заводской образ)", "Steam Deck OLED", "Big Picture"]
+role = "label"
+min_count = 4
+timeout = 10

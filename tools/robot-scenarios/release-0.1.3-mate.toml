@@ -84,13 +84,13 @@ section = "Settings"
 timeout = 30
 
 # The whole window on the Settings page: the layout of the form at a glance.
-# The section tabs are masked: one stand run in two left a keyboard focus ring
-# on the Desktops tab (the robot's own focus moves, not the page's look).
+# The section tabs are compared too: the robot switches a tab with AT-SPI
+# SetFocus + Press, and that focus has no Tab reason, so no focus frame is
+# drawn on the tab (`RexonKeyFocus.qml`); until then one run in two left one.
 [[step]]
 do = "compare"
 label = "the Settings window looks as before"
 golden = "tools/robot-scenarios/golden/release-0.1.3-mate/settings-window.png"
-mask = [ { x = 0, y = 30, w = 1920, h = 46 } ]
 
 [[step]]
 do = "assert"

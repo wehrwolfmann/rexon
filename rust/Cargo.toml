@@ -5,7 +5,7 @@
 # 02.10.2026): Python in the project is only an archive, neither a reference nor a bridge.
 [workspace]
 resolver = "2"
-members = ["rexon-core", "rexon-gui", "rexon-qt-filter", "rexon-splash-overlay", "rexon-swf"]
+members = ["rexon-core", "rexon-gui", "rexon-qt-filter", "rexon-robot", "rexon-splash-overlay", "rexon-swf"]
 
 # The vendored translation engine crate (`vendor/fxtranslate/`) is a DEPENDENCY, not
 # a workspace member. Cargo makes any path dependency lying inside the workspace

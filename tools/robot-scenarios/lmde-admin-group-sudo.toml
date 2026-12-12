@@ -1,0 +1,38 @@
+# The install wizard's «no password» permission said «Administrators group:
+# wheel» on LMDE 7 (08.12.2026), where administrators are in «sudo» and the
+# rule itself is written for «sudo, admin». The tooltip (also the check
+# box's accessible description) names the group of the system's family.
+# Red on test/debian-lmde (64d9eca9): «wheel».
+name = "lmde-admin-group-sudo"
+description = """
+The install wizard on LMDE (a dry run): the «without a password» check box
+names the administrators group «sudo», not «wheel»."""
+branch = "fix/lmde-small-issues"
+language = "en"
+allow = []
+settle = 1.0
+
+[stand]
+distro = "lmde"
+offline = true
+env = { REXON_FIRST_RUN = "force", REXON_INSTALL_DRY_RUN = "1" }
+
+[[step]]
+do = "wait"
+label = "the permission check box"
+contains = "without a password"
+role = "check box"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "it names sudo"
+contains = "Administrators group: sudo"
+role = "check box"
+
+[[step]]
+do = "assert"
+label = "not wheel"
+contains = "wheel"
+role = "check box"
+gone = true

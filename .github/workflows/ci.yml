@@ -57,6 +57,14 @@ jobs:
           runuser -u tester -- env CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" \
             cargo test-core-isolated --locked --no-fail-fast
 
+      # Rexon's facts for the robot (the engine is Brighella, tested there)
+      # and every scenario of tools/robot-scenarios parsing with them.
+      - name: Test the robot's Rexon side
+        working-directory: rust
+        run: |
+          runuser -u tester -- env CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" \
+            cargo test-robot --locked --no-fail-fast
+
   app:
     name: Build the application
     runs-on: ubuntu-latest

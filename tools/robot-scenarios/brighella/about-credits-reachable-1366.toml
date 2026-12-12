@@ -1,0 +1,65 @@
+# «About Rexon»: the credits scroll to their very end — the last program and
+# the closing lines are on screen when the bar is at its end, and the log
+# line under them is reachable. Until 12.12.2026 the scroll area (a ScrollView)
+# kept the height of its rich text laid out wider, shorter than the wrapped text,
+# and the bar stopped with fxtranslate, mpv and the NOTICE
+# line below the edge (owner's screenshot, 1920×1080).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+#
+# The whole about text is ONE label to AT-SPI, so its last line is looked
+# for on the stand's screen (OCR) while the wheel turns over the credits.
+name = "about-credits-reachable-1366"
+description = """
+The window menu → «О программе»: the wheel over the credits brings their
+last line («…в файле NOTICE…») on screen, mpv's credit is readable, and the
+log line under the text is whole in the window."""
+branch = "fix/we-rail-no-vendor-branding"
+language = "ru"
+allow = []
+settle = 1.5
+
+[stand]
+# A 1366×768 laptop: maximized, minus a panel and the title bar.
+window_size = [1366, 728]
+
+[[step]]
+do = "press"
+label = "the window menu"
+name = ["Меню", "☰"]
+role = ["menu", "menu item", "push button"]
+window = "main"
+timeout = 30
+
+[[step]]
+do = "press"
+label = "About"
+contains = "О программе"
+role = "menu item"
+window = "main"
+timeout = 15
+
+[[step]]
+do = "scroll"
+label = "the credits scroll to their last line"
+contains = "Благодарности"
+ocr = true
+notches = 5
+until = "NOTICE"
+timeout = 90
+
+[[step]]
+do = "assert"
+label = "the last credit is on screen"
+contains = "видеозаставку при входе"
+ocr = true
+
+[[step]]
+# The log line stands under the scroll area, not in it, so it is checked
+# whole inside the window. Not `reachable`: Brighella (aa6f74c) takes the
+# label for a row of the credits' scroll area just above it and reports it
+# «out of view», «reached only by the mouse wheel», though it is on screen.
+do = "position"
+label = "the log line under the credits, whole in the window"
+contains = "Журнал:"
+window = "any"
+within = "window"

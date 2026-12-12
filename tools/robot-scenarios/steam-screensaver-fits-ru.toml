@@ -1,0 +1,74 @@
+# Steam → Screensaver fits a maximized window on a 1920×1080 screen without
+# scrolling, in Russian — the longest labels (branch feat/steam-screensaver-layout).
+name = "steam-screensaver-fits-ru"
+description = """
+Steam → Screensaver in a 1920×1000 window (1920×1080 maximized, minus a panel
+and the title bar): no vertical scroll bar, with the Game Slideshow card and
+its Rexon settings (the largest state of the page) and with the bouncing logo."""
+branch = "feat/steam-screensaver-layout"
+language = "ru"
+allow = []
+
+[stand]
+share = ["~/.local/share/Steam", "~/.steam"]
+window_size = [1920, 1000]
+
+# A fresh profile on the stand: Rexon offers its tour over the page, and its
+# window covers the cards the steps below press.
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Заставка"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the cards are loaded"
+name = "Игровое слайд-шоу"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "select the Game Slideshow card"
+name = "Игровое слайд-шоу"
+role = "list item"
+
+[[step]]
+do = "wait"
+label = "its Rexon settings are on screen"
+name = "Дополнительные настройки от Rexon"
+timeout = 20
+
+[[step]]
+do = "assert"
+label = "the clock check box is there"
+name = "Показывать часы"
+role = "check box"
+
+[[step]]
+do = "fits"
+label = "the slideshow page fits without scrolling"
+
+[[step]]
+do = "press"
+label = "select the Rexon bouncing logo"
+name = "Прыгающий логотип"
+role = "label"
+
+[[step]]
+do = "wait"
+label = "its logo choice is on screen"
+name = "Логотип:"
+timeout = 20
+
+[[step]]
+do = "fits"
+label = "the bouncing-logo page fits without scrolling"

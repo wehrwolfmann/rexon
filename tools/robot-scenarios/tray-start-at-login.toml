@@ -1,0 +1,63 @@
+# "Start at login" from the tray menu writes an autostart shortcut a session
+# can run, in the person's language, and the second click takes it away
+# (the class of 08.12.2026: an installed shortcut that starts nothing, a
+# removal that leaves files, a description only in English).
+name = "tray-start-at-login"
+description = """
+Tray → «Запускать при входе в систему»: ~/.config/autostart gets a Rexon shortcut whose
+Exec starts a program that exists, with Name and a Russian Comment, valid for
+desktop-file-validate; a second click removes it."""
+branch = "master"
+language = "ru"
+allow = []
+settle = 1.5
+
+[stand]
+offline = true
+tray = true
+
+[[step]]
+do = "file"
+label = "no autostart shortcut at first"
+path = "$XDG_CONFIG_HOME/autostart/rexon*.desktop"
+gone = true
+timeout = 5
+
+[[step]]
+do = "tray"
+label = "tray: start at login"
+name = "Rexon"
+menu = "Запускать при входе в систему"
+timeout = 40
+
+[[step]]
+do = "file"
+label = "the autostart shortcut is written"
+path = "$XDG_CONFIG_HOME/autostart/rexon*.desktop"
+contains = "Exec="
+timeout = 15
+
+[[step]]
+do = "desktop_entry"
+label = "the shortcut runs something and speaks Russian"
+path = "$XDG_CONFIG_HOME/autostart/rexon*.desktop"
+names = ["Name", "Comment", "Exec"]
+language = "ru"
+# Known: "Rexon" is a name, not translated. The shortcut is a plain one with
+# no NotShowIn= (compositors that would run it twice get their guard in the
+# line Rexon writes into the compositor config), so desktop-file-validate has
+# nothing to say about it.
+except = ["no Name[ru]"]
+
+[[step]]
+do = "tray"
+label = "tray: start at login, off again"
+name = "Rexon"
+menu = "Запускать при входе в систему"
+
+[[step]]
+do = "file"
+label = "the autostart shortcut is gone"
+path = "$XDG_CONFIG_HOME/autostart/rexon*.desktop"
+gone = true
+timeout = 15

@@ -1,0 +1,102 @@
+# Steam → Steam Backgrounds WITH the inventory loaded, English, in a
+# maximized window of a 1280×800 screen (branch fix/screensaver-card-titles):
+# a fixture of the inventory cache, no network and no Steam account needed.
+# The steps full_text, script, rows and no_overlap (with ink) are Brighella's
+# (github.com/wehrwolfmann/brighella, steps/layout-rows).
+name = "steam-backgrounds-cards-en-1280"
+description = """
+The background cards of a loaded inventory: the names in English, not one Cyrillic letter on a card;
+the cards of a row have one height, their Apply buttons on one line; no
+name, game or button runs out of its card or into another; the text on
+screen stays where the tree says it is."""
+branch = "fix/screensaver-card-titles"
+language = "en"
+allow = []
+
+[stand]
+# A Steam of its own in the stand profile, no network: account 1 (SteamID64
+# 76561197960265729), and Rexon's cache of its background inventory — a fixture
+# of 25 backgrounds received in Russian (names, games), the long names and
+# the Cyrillic games among them. The preview pictures are links to Steam's
+# CDN: without the network the cards show the stand-in, which is all right
+# for the names and the layout. No key, token or cookie anywhere.
+offline = true
+window_size = [1280, 720]
+
+[[stand.file]]
+path = "~/.local/share/Steam/config/config.vdf"
+text = """
+"InstallConfigStore"
+{
+}
+"""
+
+[[stand.file]]
+path = "~/.local/share/Steam/userdata/1/config/localconfig.vdf"
+text = """
+"UserLocalConfigStore"
+{
+}
+"""
+
+[[stand.file]]
+path = "$XDG_CACHE_HOME/rexon/steam_profile_inventory_76561197960265729.json"
+from = "tools/robot-scenarios/brighella/fixtures/steam-profile-inventory-ru.json"
+
+# A fresh profile on the stand: Rexon offers its tour over the page.
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "No, thanks"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Steam Backgrounds"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the inventory is loaded"
+name = "Gordon & Alyx (Profile Background)"
+role = "list item"
+timeout = 60
+
+# An English window shows the original names of a cache received in Russian,
+# and no game caption of that language: not one Cyrillic letter on a card.
+[[step]]
+do = "script"
+label = "no Cyrillic name or game on a background card"
+role = ["list item", "label"]
+script = "cyrillic"
+max_count = 0
+timeout = 10
+
+# The long names (on the first page of the grid): whole where the card is
+# wide enough, otherwise cut with a tool tip that says them whole — a
+# background name keeps one line by design.
+[[step]]
+do = "full_text"
+label = "the long background names read whole or say themselves in a tool tip"
+name = ["Swift Spring Delivery - Background", "Sun, Sand, and Surf - Background", "Haunted Theater - Background", "Train Simulator 2022 - Birmingham Cross City"]
+role = "label"
+min_count = 4
+tooltip = true
+timeout = 10
+
+# The cards of a row: one height, their Apply buttons on one line.
+[[step]]
+do = "rows"
+label = "the background cards stand in even rows"
+role = "list item"
+inner = "push button"
+timeout = 20
+
+[[step]]
+do = "no_overlap"
+label = "nothing of the background cards runs into anything"
+role = "list item"
+ink = true
+timeout = 20

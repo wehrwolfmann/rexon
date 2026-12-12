@@ -1,0 +1,116 @@
+# Steam → Profile Showcases fits a maximized 1920×1080 window (branch fix/steam-pages-fit).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# The step `fits` and `[stand] window_size` are Brighella's
+# (github.com/wehrwolfmann/brighella): run with
+# `brighella --window …/rexon-main-window`, not the old rexon-a11y-robot.
+name = "steam-showcase-fits"
+description = """
+Steam → Profile Showcases in a 1920×1000 window (1920×1080 maximized, minus a panel
+and the title bar): no vertical scroll bar; the picture choice, the showcase type,
+the profile background, the sliders, Save Parts and the whole profile preview are
+on screen."""
+branch = "fix/steam-pages-fit"
+language = "en"
+allow = []
+
+[stand]
+# A Steam of its own in the stand profile, no network: the page draws
+# without a library, the real Steam of the machine is never shared.
+offline = true
+window_size = [1920, 1000]
+
+[[stand.file]]
+path = "~/.steam/registry.vdf"
+text = """
+"Registry"
+{
+	"HKCU"
+	{
+		"Software"
+		{
+			"Valve"
+			{
+				"Steam"
+				{
+					"language"		"english"
+				}
+			}
+		}
+	}
+}
+"""
+
+[[stand.file]]
+path = "~/.local/share/Steam/userdata/1/config/localconfig.vdf"
+text = """
+"UserLocalConfigStore"
+{
+}
+"""
+
+# A fresh profile on the stand: Rexon offers its tour over the page.
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "No, thanks"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Profile Showcases"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the page is built"
+name = "Choose a Picture…"
+timeout = 30
+
+[[step]]
+do = "fits"
+label = "nothing scrolls"
+
+[[step]]
+do = "assert"
+label = "Showcase type: is on screen"
+name = "Showcase type:"
+
+[[step]]
+do = "assert"
+label = "Profile background: is on screen"
+name = "Profile background:"
+
+[[step]]
+do = "assert"
+label = "Your Background… is on screen"
+name = "Your Background…"
+role = "push button"
+
+[[step]]
+do = "assert"
+label = "Showcase lower by: is on screen"
+name = "Showcase lower by:"
+
+[[step]]
+do = "assert"
+label = "Save Parts is on screen"
+name = "Save Parts"
+role = "push button"
+
+[[step]]
+do = "assert"
+label = "Open Folder is on screen"
+name = "Open Folder"
+role = "push button"
+
+[[step]]
+do = "assert"
+label = "the whole profile preview is on screen"
+name = "Preview"
+role = ["graphic", "image"]
+min_width = 900
+
+[[step]]
+do = "shot"

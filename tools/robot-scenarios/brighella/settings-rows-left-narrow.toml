@@ -1,0 +1,51 @@
+# Settings in a narrow 1100×700 window: the list rows that now stand in the
+# reading column still fit — the label shrinks, the status and the row
+# buttons stay on screen (branch fix/settings-rows-left).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# `fits` and `[stand] window_size` are Brighella's: run with
+# `brighella --window …/rexon-main-window`, not the old rexon-a11y-robot.
+name = "settings-rows-left-narrow"
+description = """
+Settings, Russian, 1100×700: nothing runs past the right edge, the status of
+«Nemo» stands right after its name and inside the window."""
+branch = "fix/settings-rows-left"
+language = "ru"
+allow = []
+
+[stand]
+window_size = [1100, 700]
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = ["Настройки", "Settings"]
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the file manager list is built"
+contains = "Nemo"
+role = "radio button"
+timeout = 30
+
+[[step]]
+do = "position"
+label = "Nemo: the status right after the name, inside the window"
+name = ["✅ установлен", "❌ не установлен"]
+right_of = { contains = "Nemo", role = "radio button" }
+max_gap = 160
+within = "window"
+
+[[step]]
+do = "fits"
+label = "nothing runs past the right edge"
+axis = "horizontal"
+
+[[step]]
+do = "shot"

@@ -12,7 +12,8 @@ settle = 1.0
 [[step]]
 do = "press"
 label = "the window menu"
-name = "☰"
+# Its spoken name since 09.12.2026; "☰" for a window built before.
+name = ["Меню", "☰"]
 role = ["menu", "menu item", "push button"]
 window = "main"
 timeout = 30

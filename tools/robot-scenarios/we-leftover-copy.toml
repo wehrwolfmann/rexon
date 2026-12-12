@@ -1,0 +1,57 @@
+# Wallpaper Engine tab: an old home copy of the Open Wallpaper Engine plugin
+# next to the system package is explained and removed by the banner button.
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+#
+# Needs the open-wallpaper-engine package on the machine
+# (/usr/share/waywallen/plugins/org.waywallen.open-wallpaper-engine): the stand
+# HOME gets a copy of version 0.0.1 and no Rexon install record, so the core
+# answers «Offer» (`engine_update::leftover_copy_action`). After the press the
+# next pass finds no copy, and the banner goes.
+name = "we-leftover-copy"
+description = """
+A home copy of the OWE plugin older than the system package, not installed by
+Rexon: the tab says so in plain words and removes it on «Remove the old copy»."""
+branch = "fix/owe-stale-user-plugin"
+language = "en"
+allow = ["Remove the old copy"]
+settle = 1.5
+
+[[stand.file]]
+path = "$XDG_DATA_HOME/waywallen/plugins/org.waywallen.open-wallpaper-engine/plugin.toml"
+text = """
+[plugin]
+id = "org.waywallen.open-wallpaper-engine"
+name = "Wallpaper Engine"
+version = "0.0.1"
+"""
+
+[[step]]
+do = "open"
+section = "Wallpaper Engine"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "banner about the old copy"
+contains = "An old copy of Wallpaper Engine (version 0.0.1"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "no plugin id or path for the person"
+contains = "org.waywallen.open-wallpaper-engine"
+gone = true
+
+[[step]]
+do = "press"
+label = "remove it"
+name = "Remove the old copy"
+role = "push button"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "banner gone: the copy was removed"
+contains = "An old copy of Wallpaper Engine"
+gone = true
+timeout = 30

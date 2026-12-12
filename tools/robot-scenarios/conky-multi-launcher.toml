@@ -1,0 +1,134 @@
+# A widget of several windows started by its own launch script under another
+# name than start.sh (as "jon conky diagnostics" with startconky.sh).
+name = "conky-multi-launcher"
+description = """
+LMDE check 08.12.2026: "jon conky diagnostics" starts five .rc files from
+startconky.sh; Rexon started only the first of them by name. Now the script is
+the theme's launcher: the permission window names every window it starts (and
+no redirection as a "program"), and after "Yes" all windows come up — one
+widget in "On the desktop now"."""
+branch = "fix/lmde-ui-issues"
+language = "en"
+allow = ["Yes"]
+settle = 1.5
+
+[stand]
+offline = true
+
+[[stand.file]]
+path = "~/.config/conky/RobotMulti/clocksys.rc"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    alignment = 'top_left', gap_x = 20, gap_y = 20,
+    minimum_width = 120, minimum_height = 30,
+    update_interval = 2, double_buffer = false,
+}
+conky.text = [[clocksys.rc]]
+"""
+[[stand.file]]
+path = "~/.config/conky/RobotMulti/net.rc"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    alignment = 'top_left', gap_x = 200, gap_y = 20,
+    minimum_width = 120, minimum_height = 30,
+    update_interval = 2, double_buffer = false,
+}
+conky.text = [[net.rc]]
+"""
+[[stand.file]]
+path = "~/.config/conky/RobotMulti/background.rc"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    alignment = 'top_left', gap_x = 380, gap_y = 20,
+    minimum_width = 120, minimum_height = 30,
+    update_interval = 2, double_buffer = false,
+}
+conky.text = [[background.rc]]
+"""
+
+[[stand.file]]
+path = "~/.config/conky/RobotMulti/startconky.sh"
+text = """
+#!/bin/bash
+#execute this file to start conky
+exec 200>"$HOME/.cache/robot-multi.lock"
+conky -c ./clocksys.rc &
+sleep 1
+conky -c ./net.rc &
+sleep 1
+conky -c ./background.rc &
+"""
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Conky Widgets"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the RobotMulti tile"
+name = "RobotMulti"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "Start RobotMulti"
+name = "Start"
+role = "push button"
+in = "RobotMulti"
+
+[[step]]
+do = "wait"
+label = "the permission window names every window"
+contains = "starts Conky windows: clocksys.rc, net.rc, background.rc"
+window = "dialog"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "a redirection is not a script"
+contains = "200>"
+window = "dialog"
+gone = true
+
+[[step]]
+do = "press"
+label = "allow"
+name = "Yes"
+role = "push button"
+window = "dialog"
+
+[[step]]
+do = "wait"
+label = "RobotMulti: the button says Stop"
+name = "Stop"
+role = "push button"
+in = "RobotMulti"
+timeout = 30
+
+[[step]]
+do = "note"
+message = "all three windows (clocksys.rc, net.rc, background.rc) come up — checked by the processes of the stand in the journal; the robot sees only the button"
+
+[[step]]
+do = "press"
+label = "Stop RobotMulti"
+name = "Stop"
+role = "push button"
+in = "RobotMulti"
+
+[[step]]
+do = "wait"
+label = "RobotMulti: Start again"
+name = "Start"
+role = "push button"
+in = "RobotMulti"
+timeout = 30

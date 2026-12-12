@@ -1,0 +1,95 @@
+# Appearance → Panel Layout (MATE): a ready layout installs its missing
+# applets itself instead of warning in orange (branch
+# fix/panel-layout-installs-applets, 06.12.2026).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+name = "mate-panel-layout-installs-parts"
+description = """
+«Как openSUSE» needs the MATE Menu applet (mate-menu, built from AUR on
+Arch/CachyOS). Under the layout there is the neutral line «Будет собрано из
+AUR: mate-menu», not the orange «не установлено — вместо этого будет обычная
+кнопка меню MATE». «Применить» → «Да» asks for no second «Yes/No»: the build of
+mate-menu is requested at once (on the stand paru is a stub and the network is
+off, so it fails), and the result says mate-menu wasn't installed and the plain
+menu button is used instead. Needs a machine of the Arch family without
+mate-menu (the stand sees the system's applets)."""
+branch = "fix/panel-layout-installs-applets"
+language = "ru"
+# «Применить» replaces the panel — of the stand's own profile (private dconf),
+# and mate-panel itself is a stub below.
+allow = ["Применить"]
+settle = 1.5
+
+[stand]
+env = { XDG_CURRENT_DESKTOP = "MATE", XDG_SESSION_DESKTOP = "mate", DESKTOP_SESSION = "mate" }
+offline = true
+# The AUR build calls paru/pkexec: stubs on the stand, the run goes on.
+expect_blocked = true
+
+# mate-panel answers and does nothing: the stand never builds a real panel.
+[[stand.command]]
+name = "mate-panel"
+text = '''#!/bin/sh
+exit 0
+'''
+
+[[step]]
+do = "open"
+section = "Оформление"
+sub = "Раскладка панели"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "choose «Как openSUSE»"
+contains = "Как openSUSE"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the neutral install line under the layout"
+contains = "Будет собрано из AUR: mate-menu"
+window = "main"
+timeout = 20
+
+[[step]]
+do = "assert"
+label = "no orange «not installed» for the menu"
+contains = "не установлено — вместо этого"
+window = "main"
+gone = true
+
+[[step]]
+do = "press"
+label = "Apply"
+name = "Применить"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "press"
+label = "confirm replacing the panel"
+name = "Да"
+role = "push button"
+timeout = 20
+
+# No second question: the build is started right away…
+[[step]]
+do = "assert"
+label = "no «install the missing parts?» question"
+contains = "Установить недостающие части?"
+gone = true
+
+# …and, failing on the stand, it is reported with the old stand-in.
+[[step]]
+do = "wait"
+label = "the build of mate-menu was requested and failed"
+contains = "mate-menu не установлен"
+window = "main"
+timeout = 120
+
+[[step]]
+do = "wait"
+label = "the plain menu button is used instead"
+contains = "вместо этого будет обычная кнопка меню MATE"
+window = "main"
+timeout = 20

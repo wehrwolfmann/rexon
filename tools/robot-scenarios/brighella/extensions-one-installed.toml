@@ -1,0 +1,103 @@
+# Extensions with one extension installed, 1280×690 (branch
+# fix/extensions-empty-page): the search field, the filter chips, the
+# grid/list switch and the counts come back with the first extension, and the
+# tidied page keeps one install button and nothing «coming soon». The stand
+# gets one made-up extension; nothing of this machine is read.
+name = "extensions-one-installed"
+description = """
+Extensions, one made-up extension, 1280×690: its tile, the search field, the
+«All» chip, the grid/list switch and «Installed: 1» are on screen; the
+empty-state icon is gone; still no «From File» tile and nothing about the
+Steam Workshop; nothing runs past the right edge."""
+branch = "fix/extensions-empty-page"
+language = "en"
+allow = []
+
+[stand]
+window_size = [1280, 690]
+offline = true
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/rexon/extensions/robot-short/manifest.json"
+text = """{"id": "robot-short", "name": "Robot Rx", "type": "desktop-tool", "version": "1.0",
+ "author": "rexon-robot", "description": "Short."}"""
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "No, thanks"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Extensions"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the extension's tile"
+name = "Robot Rx"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "the search field is back"
+contains = "Search by name"
+
+[[step]]
+do = "assert"
+label = "the «All» filter chip is back"
+name = "All"
+role = "push button"
+
+[[step]]
+do = "assert"
+label = "the grid view button is back"
+name = "Grid"
+role = "push button"
+
+[[step]]
+do = "assert"
+label = "the list view button is back"
+name = "List"
+role = "push button"
+
+[[step]]
+do = "assert"
+label = "the counts are back"
+contains = "Installed:"
+
+[[step]]
+do = "assert"
+label = "no empty-state icon with an extension on the page"
+contains = "📭"
+gone = true
+
+[[step]]
+do = "assert"
+label = "still one install button: no «From File» tile"
+name = "From File"
+gone = true
+
+[[step]]
+do = "assert"
+label = "still nothing about the Steam Workshop"
+contains = "Workshop"
+gone = true
+
+[[step]]
+do = "position"
+label = "«Create Your Own» stays in the header"
+name = "Create Your Own"
+role = "push button"
+left_of = { contains = "Install from File" }
+max_gap = 40
+
+[[step]]
+do = "fits"
+label = "nothing past the right edge"
+axis = "horizontal"
+
+[[step]]
+do = "shot"

@@ -1,0 +1,103 @@
+# Smart autostart: a Conky widget of Rexon starts ONCE at login, and its
+# compositor line goes when the widget goes.
+name = "autostart-conky-widget-sway-systemd"
+description = """
+sway with sway-systemd (XDG autostart runs the record, the line hands over to the same unit): the person has a Conky widget in autostart
+as Rexon 0.1.3 wrote it — an inline `sh -c` record with `NotShowIn=` of the
+compositors and an old line in the sway config. `rexon --autostart-sync`
+(what the tray does at start) moves the script into a launch file and
+rewrites the sway line to the start-once helper. At login the widget must
+start once (a stand-in `conky` first in the record's PATH writes every
+start down). Then the widget is removed (its record deleted, as removing a
+widget does) and the next sync must take its line out of the sway config."""
+branch = "feat/smart-autostart"
+language = "en"
+allow = []
+
+[stand]
+session = "sway-systemd"
+sync_args = ["--autostart-sync"]
+
+[[stand.file]]
+path = "~/bin/conky"
+exec = true
+text = """#!/bin/sh
+[ "$1" = -v ] && exit 0
+mkdir -p "$HOME/conky-starts"
+echo "$$ $PWD $*" > "$HOME/conky-starts/$(date +%s%N)"
+exec sleep 600
+"""
+
+[[stand.file]]
+path = "~/conky/Clock/conky.conf"
+text = "conky.text = [[${time %H:%M}]]\n"
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/autostart/rexon-conky-Clock.desktop"
+text = '''
+[Desktop Entry]
+Type=Application
+Name=Conky — Clock
+Comment=Rexon Conky widget: Clock
+Exec=env PATH={home}/bin:/usr/bin sh -c "cd \\"\\$(dirname \\"\\$0\\")\\" && exec conky -c \\"\\${rexon_xw:-\\$0}\\"" {home}/conky/Clock/conky.conf
+Path={home}/conky/Clock
+NotShowIn=sway;Hyprland;niri;river;labwc;Wayfire;wayfire;
+X-GNOME-Autostart-enabled=true
+X-KDE-autostart-after=panel
+StartupNotify=false
+Terminal=false
+'''
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/sway/config"
+text = """
+# >>> rexon:conky-Clock >>> managed by Rexon, edits are overwritten
+exec env PATH={home}/bin:/usr/bin sh -c 'cd "$(dirname "$0")" && exec conky -c "$0"' {home}/conky/Clock/conky.conf
+# <<< rexon:conky-Clock <<<
+"""
+
+[[step]]
+do = "file"
+path = "$XDG_CONFIG_HOME/sway/config"
+contains = ["rexon:conky-Clock", "start-once"]
+label = "the sync rewrote the widget's sway line to the start-once helper"
+
+[[step]]
+do = "file"
+path = "$XDG_CONFIG_HOME/autostart/rexon-conky-Clock.desktop"
+lacks = ["NotShowIn=sway", "sh -c"]
+label = "the record runs its launch script, no NotShowIn of compositors"
+
+[[step]]
+do = "run"
+program = "/bin/sh"
+args = ["-c", "n=$(ls {home}/conky-starts 2>/dev/null | wc -l); echo \"conky starts: $n\"; cat {home}/conky-starts/* 2>/dev/null; [ \"$n\" -eq 1 ]"]
+expect = 0
+contains = ["conky starts: 1"]
+label = "the widget started once at login"
+
+[[step]]
+do = "run"
+args = ["--autostart-check"]
+expect = 0
+contains = ["Rexon autostart report"]
+label = "Rexon's own check after login: no problem"
+
+[[step]]
+do = "run"
+program = "/bin/sh"
+args = ["-c", "rm {config}/autostart/rexon-conky-Clock.desktop"]
+expect = 0
+label = "the widget is removed (its record goes)"
+
+[[step]]
+do = "run"
+args = ["--autostart-sync"]
+expect = 0
+label = "the next sync (the tray's start)"
+
+[[step]]
+do = "file"
+path = "$XDG_CONFIG_HOME/sway/config"
+lacks = ["rexon:conky-Clock"]
+label = "the removed widget's line is gone from the sway config"

@@ -1,0 +1,73 @@
+# An install from the AppImage on LMDE 7 (08.12.2026) left Cinnamon without
+# the wallpaper add-on: the AppImage keeps the add-ons in usr/share/cinnamon
+# and usr/share/gnome-shell, the install looked for them only in the
+# developer layout and skipped the step without a word. The stand runs the
+# AppImage itself (--window …/Rexon-*.AppImage) and installs it «Just for
+# you» for real, into the stand's own home: both add-ons must land in
+# $XDG_DATA_HOME/{cinnamon,gnome-shell}/extensions.
+# Red on test/debian-lmde (64d9eca9): neither folder appears.
+# Only an AppImage window shows it: the developer tree has the add-ons where
+# the old code looked. The AppImage must carry Qt's AT-SPI bridge
+# (fix/appimage-atspi), else the robot never sees its window.
+name = "lmde-appimage-install-shell-addons"
+description = """
+The AppImage installed «Just for you» on LMDE puts the Cinnamon and GNOME
+wallpaper add-ons into the person's extensions folders."""
+branch = "fix/lmde-small-issues"
+language = "en"
+allow = ["Install"]
+settle = 1.0
+
+[stand]
+distro = "lmde"
+offline = true
+expect_blocked = true
+window_kind = "appimage"
+env = { REXON_FIRST_RUN = "force" }
+
+[[step]]
+do = "wait"
+label = "the install wizard"
+name = "Welcome to Rexon"
+timeout = 90
+
+[[step]]
+do = "press"
+label = "Just for you"
+name = "Just for you"
+role = "label"
+
+[[step]]
+do = "press"
+label = "Install"
+name = "Install"
+role = "push button"
+
+[[step]]
+do = "wait"
+label = "the install is done"
+contains = "Rexon is installed"
+timeout = 300
+
+# The install itself did happen (its menu entry is there): the add-ons below
+# are missing for their own reason, not because nothing was installed.
+[[step]]
+do = "file"
+label = "the menu entry of the install"
+path = "$XDG_DATA_HOME/applications/rexon*.desktop"
+contains = "Exec="
+timeout = 10
+
+[[step]]
+do = "file"
+label = "the Cinnamon add-on"
+path = "$XDG_DATA_HOME/cinnamon/extensions/rexon-wallpaper@rexon.app/metadata.json"
+contains = "rexon-wallpaper@rexon.app"
+timeout = 10
+
+[[step]]
+do = "file"
+label = "the GNOME add-on"
+path = "$XDG_DATA_HOME/gnome-shell/extensions/rexon-wallpaper@rexon.app/metadata.json"
+contains = "rexon-wallpaper@rexon.app"
+timeout = 10

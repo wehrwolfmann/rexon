@@ -1,0 +1,33 @@
+[package]
+name = "rexon-robot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Rexon's accessibility robot: Brighella with Rexon's facts"
+
+# The robot ENGINE is Brighella (https://github.com/wehrwolfmann/brighella),
+# a project of its own shared with other applications. This crate
+# holds only the facts about Rexon the engine asks for (`brighella::App`):
+# the window binary, the profile seeding, the wallpaper daemon protocol, the
+# journal lint. ⛔ A new ability of the robot never goes here: it goes into
+# Brighella, then `rev` below moves forward (docs/testing.md, "Accessibility robot").
+#
+# Not a default member and not built by the package: `cargo build-app` builds
+# it next to the window; the release check (packaging/ci) builds it on its own.
+#
+# Moving to a newer Brighella: `rev` below takes the SHA of a commit on
+# Brighella's published main, then `cargo update -p brighella` writes it into
+# Cargo.lock (CI fetches with `--locked`). An unpublished Brighella is tried
+# with `--config 'patch."https://github.com/wehrwolfmann/brighella".brighella.path="…"'`;
+# such a build rewrites Cargo.lock to the path, which is never committed.
+
+[[bin]]
+name = "rexon-a11y-robot"
+path = "src/main.rs"
+
+[dependencies]
+brighella = { git = "https://github.com/wehrwolfmann/brighella", rev = "772e30b0682281d42620fcab32bba49d9a9c14da" }
+rexon-core = { path = "../rexon-core" }
+serde_json = { version = "1", features = ["preserve_order"] }
+prost = "0.13"

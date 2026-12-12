@@ -1,0 +1,49 @@
+# Smart autostart (variant G): Rexon in the tray starts ONCE at login — sway-dex.
+name = "autostart-session-sway-dex"
+description = """
+sway whose config already has `exec dex -a` (here a stand-in that runs records as dex does): Rexon writes no line of its own, dex starts the record once.
+The record is the one the window writes (`Exec=<rexon> --tray`); before the
+session starts `rexon --autostart-sync` writes the compositor lines by its own
+rules, then the stand swaps the program for a beacon (record and Rexon's
+`rexon:tray` blocks) and counts how many times it started and how."""
+branch = "feat/smart-autostart"
+language = "en"
+allow = []
+
+[stand]
+session = "sway-dex"
+sync_args = ["--autostart-sync"]
+beacon = ["rexon@rexon:tray"]
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/autostart/rexon.desktop"
+text = """
+[Desktop Entry]
+Type=Application
+Name=Rexon
+Comment=Start Rexon in the system tray at login
+Exec={app} --tray
+Icon=rexon
+Terminal=false
+X-GNOME-Autostart-enabled=true
+"""
+
+[[step]]
+do = "starts"
+program = "rexon"
+expect = 1
+how = "direct"
+label = "Rexon started once, by direct"
+
+[[step]]
+do = "file"
+path = "$XDG_CONFIG_HOME/sway/config"
+contains = ["dex -a"]
+label = "the person's dex line is in the config"
+
+[[step]]
+do = "run"
+args = ["--autostart-check"]
+expect = 0
+contains = ["Rexon autostart report"]
+label = "Rexon's own check after login: no problem"

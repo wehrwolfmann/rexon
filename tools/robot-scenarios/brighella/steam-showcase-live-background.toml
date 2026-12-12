@@ -1,0 +1,129 @@
+# Steam → Profile Showcases with a real profile background of the person's
+# Steam (branch fix/steam-pages-fit).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# Needs Brighella with the steps position, not_blank, script and the XDG
+# share (github.com/wehrwolfmann/brighella, steps/layout-relations): run with
+# `brighella --window …/rexon-main-window`, not the old rexon-a11y-robot.
+# Read-only on purpose: allow is empty, nothing is saved or applied.
+name = "steam-showcase-live-background"
+description = """
+Steam → Profile Showcases in Russian at 1920×1000 with this machine's Steam
+(read-only, no network): a bought background is chosen from the list; the page
+does not scroll, the preview stands right of the settings and wholly inside
+the window, and it shows the background (a drawn picture, not an empty frame).
+The background is only previewed, never applied."""
+branch = "fix/steam-pages-fit"
+language = "ru"
+allow = []
+
+[stand]
+# The real Steam of this machine and Rexon's own cache of it, READ-ONLY
+# (bubblewrap --ro-bind), and no network (--unshare-net): the window reads
+# the account as it is, writes nothing into it and sends nothing to Steam.
+# The cache files are named by the account number; `*` keeps it out of here.
+# On a machine without a Steam account the steps below fail on "not found".
+offline = true
+window_size = [1920, 1000]
+share = [
+  "~/.local/share/Steam",
+  "~/.steam",
+  "$XDG_CACHE_HOME/rexon/steam_profile_inventory_*.json",
+  "$XDG_CACHE_HOME/rexon/steam_splash_items_*.json",
+  "$XDG_CACHE_HOME/rexon/steam_profile_thumb",
+  "$XDG_CACHE_HOME/rexon/steam_profile_bg",
+  "$XDG_DATA_HOME/rexon/steam-shop-movies",
+]
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Витрины профиля"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the page is built"
+name = "Выбрать картинку…"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the profile background of the account is chosen"
+contains = "(стоит в профиле)"
+role = "combo box"
+timeout = 30
+
+[[step]]
+do = "not_blank"
+label = "the preview draws the background on the profile"
+name = "Предпросмотр"
+role = ["graphic", "image"]
+timeout = 30
+
+[[step]]
+do = "press"
+label = "open the list of backgrounds"
+contains = "(стоит в профиле)"
+role = "combo box"
+
+# A bought background whose picture Rexon has cached, Last Autumn (ATOM RPG
+# Trudograd), chosen as a person does: a click on its row, found by name (the
+# rows of the list are named list items, their Press chooses the row).
+[[step]]
+do = "press"
+label = "choose Last Autumn"
+contains = "Last Autumn"
+role = "list item"
+window = "any"
+timeout = 10
+
+[[step]]
+do = "wait"
+label = "the list shows the choice"
+contains = "Last Autumn"
+role = "combo box"
+timeout = 20
+
+[[step]]
+do = "fits"
+label = "nothing scrolls"
+
+[[step]]
+do = "position"
+label = "the preview stands right of the settings"
+name = "Предпросмотр"
+role = ["graphic", "image"]
+right_of = { name = "Свой фон…", role = "push button" }
+min_gap = 24
+within = "window"
+
+[[step]]
+do = "position"
+label = "the background list stands left of the preview"
+contains = "Last Autumn"
+role = "combo box"
+left_of = { name = "Предпросмотр", role = ["graphic", "image"] }
+min_gap = 24
+
+[[step]]
+do = "not_blank"
+label = "the preview draws the chosen background"
+name = "Предпросмотр"
+role = ["graphic", "image"]
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "Сохранить части is on screen"
+name = "Сохранить части"
+role = "push button"
+
+[[step]]
+do = "shot"

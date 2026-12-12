@@ -1,0 +1,68 @@
+# Settings in a maximized 1920×1080 window, by the keyboard (a gamepad on the
+# Steam Deck sends the same Tab/arrows): Tab reaches the file manager rows and
+# a panel copy's «Восстановить», the focus SHOWS there, and its mark stays in
+# the reading column of the row (at most 820 px), not across the whole window
+# (branch fix/settings-rows-left). The copies of this machine are read-only.
+# `focus` and `[stand]` are Brighella's: run with `brighella --window …`.
+name = "settings-rows-left-focus"
+description = """
+Settings, Russian, 1920×1080, keyboard only: Tab brings the focus to the
+«Автоматически» and «Nemo» rows of the file manager list and to the first
+«Восстановить» of the panel copies; each time the focus mark (what changes
+when the focus moves on) shows and is at most 820 px wide."""
+branch = "fix/settings-rows-left"
+language = "ru"
+allow = []
+
+[stand]
+window_size = [1920, 1080]
+share = ["$XDG_DATA_HOME/rexon/backups"]
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = ["Настройки", "Settings"]
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the file manager list is built"
+contains = "Nemo"
+role = "radio button"
+timeout = 30
+
+[[step]]
+do = "focus"
+label = "Tab to «Автоматически»: the focus shows in the row"
+contains = "Автоматически"
+role = "radio button"
+key = "Tab"
+presses = 120
+max_width = 820
+
+[[step]]
+do = "focus"
+label = "Tab on to «Nemo»: the focus shows in the row"
+contains = "Nemo"
+role = "radio button"
+key = "Tab"
+presses = 10
+max_width = 820
+
+[[step]]
+do = "focus"
+label = "Tab to a panel copy's «Восстановить»"
+name = "Восстановить"
+role = "push button"
+key = "Tab"
+presses = 120
+max_width = 820
+
+[[step]]
+do = "shot"

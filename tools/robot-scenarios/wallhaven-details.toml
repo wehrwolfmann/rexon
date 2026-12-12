@@ -12,7 +12,8 @@ Appearance → HD Wallpapers → Wallhaven, the 5120 × 2880 picture 21jelx (fou
 by its tag «Raja Ampat»): the card shows «Метки» and «Страница на Wallhaven» as
 our rows, offers no translation («Перевести с…») and no «показать оригинал»;
 the picture is at least 560 px wide in the 600 px card frame (it was a 300 px
-thumbnail), and the large view is at least half of the 1920 px stand screen."""
+thumbnail), and the large view is at least half of the 1920 px stand screen and draws
+the 5120 × 2880 file itself."""
 branch = "fix/wallhaven-details"
 language = "ru"
 allow = []
@@ -111,6 +112,17 @@ role = ["graphic", "image"]
 window = "main"
 min_width = 960
 timeout = 30
+
+# The picture drawn there is the 16 MiB file itself, not its thumbnail: the
+# view names the size of what it draws (fix/viewer-full-wallpaper: Wallhaven
+# needs no download of its own, the card gallery already holds the file).
+[[step]]
+do = "wait"
+label = "the large view draws the 5120 × 2880 file"
+contains = "Картинка 5120 × 2880"
+role = ["graphic", "image"]
+window = "main"
+timeout = 120
 
 [[step]]
 do = "key"

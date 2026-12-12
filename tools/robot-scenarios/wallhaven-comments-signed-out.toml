@@ -1,0 +1,94 @@
+# Wallhaven comments without signing in: the card says the comments are for
+# members and offers the site and signing in; the site goes through the shared
+# question before an external website. Needs the network for the store (the API
+# listing, the details, thumbnails) — the picture page itself is NOT asked
+# without a sign-in. The stand has its own session bus without a keyring, so
+# the window is always signed out here. Format and safety: docs/testing.md,
+# "Accessibility robot" → "Scenarios".
+name = "wallhaven-comments-signed-out"
+description = """
+Appearance → HD Wallpapers → Wallhaven, the picture 21jelx (found by its tag
+«Raja Ampat»): the Comments block says Wallhaven shows comments only to
+signed-in members and has «Comments on wallhaven.cc ↗» and «Sign in to
+Wallhaven», no «Sign out»; «Comments on wallhaven.cc» asks before opening the
+browser (External website, wallhaven.cc) and Cancel closes the question.
+Nothing is signed in, nothing is opened in a browser."""
+branch = "feat/wallhaven-comments"
+language = "en"
+allow = []
+settle = 1.5
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "HD Wallpapers"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "the Wallhaven store"
+name = "Wallhaven"
+role = ["push button", "toggle button", "check box"]
+timeout = 30
+
+[[step]]
+do = "type"
+label = "find the picture by its tag"
+contains = "Search Wallhaven"
+role = ["text", "entry"]
+text = "Raja Ampat"
+
+[[step]]
+do = "press"
+label = "open the 5120 × 2880 card"
+name = "5120 × 2880"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the comments are for members"
+contains = "only to signed-in members"
+window = "main"
+timeout = 45
+
+[[step]]
+do = "assert"
+label = "sign in is offered"
+name = "Sign in to Wallhaven"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "wait"
+label = "no sign-out without a sign-in"
+name = "Sign out of Wallhaven"
+gone = true
+window = "main"
+timeout = 5
+
+[[step]]
+do = "press"
+label = "the comments on the site"
+contains = "Comments on wallhaven.cc"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "wait"
+label = "the shared question before an external website"
+contains = "Open the external website wallhaven.cc"
+timeout = 15
+
+[[step]]
+do = "press"
+label = "do not open the browser"
+name = "Cancel"
+role = "push button"
+
+[[step]]
+do = "wait"
+label = "the question is closed"
+contains = "Open the external website wallhaven.cc"
+gone = true
+timeout = 10

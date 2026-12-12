@@ -1,0 +1,118 @@
+# Steam item titles on the person's real Steam, Russian interface: the titles
+# Steam translated are shown in Russian (branch feat/steam-screensaver-layout,
+# checked with fix/steam-pages-fit).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# Needs Brighella with the steps position, not_blank, script and the XDG
+# share (github.com/wehrwolfmann/brighella, steps/layout-relations): run with
+# `brighella --window …/rexon-main-window`, not the old rexon-a11y-robot.
+# Read-only on purpose: allow is empty, nothing is saved or applied.
+name = "steam-item-titles-live-ru"
+description = """
+Russian interface over this machine's Russian Steam client (read-only, no
+network): the bought startup movie is Steam's «Специальная доставка», not
+«Special Delivery»; Days Gone, which Steam did not translate, keeps its
+title; a background card and a row of the background list show the Russian
+titles Steam gave («Гордон и Аликс», «Last Autumn (Фон профиля)»)."""
+branch = "fix/steam-pages-fit"
+language = "ru"
+allow = []
+
+[stand]
+# The real Steam of this machine and Rexon's own cache of it, READ-ONLY
+# (bubblewrap --ro-bind), and no network (--unshare-net): the window reads
+# the account as it is, writes nothing into it and sends nothing to Steam.
+# The cache files are named by the account number; `*` keeps it out of here.
+# On a machine without a Steam account the steps below fail on "not found".
+offline = true
+window_size = [1920, 1000]
+share = [
+  "~/.local/share/Steam",
+  "~/.steam",
+  "$XDG_CACHE_HOME/rexon/steam_profile_inventory_*.json",
+  "$XDG_CACHE_HOME/rexon/steam_splash_items_*.json",
+  "$XDG_CACHE_HOME/rexon/steam_profile_thumb",
+  "$XDG_CACHE_HOME/rexon/steam_profile_bg",
+  "$XDG_DATA_HOME/rexon/steam-shop-movies",
+]
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Видеозаставка"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the bought clip under Steam's Russian title"
+name = "Специальная доставка"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "not under the English original"
+name = "Special Delivery"
+role = "list item"
+gone = true
+
+[[step]]
+do = "wait"
+label = "an untranslated clip keeps its title"
+name = "Days Gone"
+role = "list item"
+timeout = 20
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Steam-фоны"
+timeout = 60
+
+# A background card is a list item named by the background; cards further
+# down the page are named too, while their inner labels are not on screen.
+[[step]]
+do = "wait"
+label = "the background cards are there"
+name = "Lady Z"
+role = "label"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "a background under Steam's Russian title (Half-Life 2)"
+name = "Гордон и Аликс"
+role = "list item"
+timeout = 30
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Витрины профиля"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "open the list of backgrounds"
+contains = "(стоит в профиле)"
+role = "combo box"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "a row of the list under Steam's Russian title"
+name = "Last Autumn (Фон профиля)"
+role = "label"
+window = "any"
+timeout = 10
+
+[[step]]
+do = "key"
+label = "close the list without a choice"
+key = "Escape"
