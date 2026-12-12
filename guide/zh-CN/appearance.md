@@ -1,4 +1,4 @@
-[English](../en/appearance.md) | [Русский](../ru/appearance.md) | [Deutsch](../de/appearance.md) | 简体中文 | [Français](../fr/appearance.md) | [Español](../es/appearance.md) | [Українська](../uk/appearance.md)
+[English](../en/appearance.md) | [Русский](../ru/appearance.md) | [Deutsch](../de/appearance.md) | 简体中文 | [Français](../fr/appearance.md) | [Español](../es/appearance.md) | [Українська](../uk/appearance.md) | [Polski](../pl/appearance.md) | [Português (Brasil)](../pt-BR/appearance.md)
 
 # 外观
 
@@ -149,7 +149,7 @@ COSMIC、Deepin、平铺式桌面）是 **GTK 主题** 版块：那里的标题�
 
 ### 应用程序风格
 
-**应用程序风格**（在 KDE 和 LXQt 之外是 **Qt 应用样式（Kvantum）**）在同一个网格中
+**应用程序风格**（在 KDE 和 LXQt 之外是 **Qt 应用程序风格（Kvantum）**）在同一个网格中
 显示 Qt 样式和 Kvantum 主题。网格上方的切换：“全部”、“Qt 样式”、“Kvantum”。
 新的 Kvantum 主题来自 KDE Store，现成的 Qt 样式（Darkly、Lightly、Klassy）来自 AUR。
 

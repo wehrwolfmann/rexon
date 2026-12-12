@@ -1,4 +1,4 @@
-[English](../en/desktops.md) | [Русский](../ru/desktops.md) | [Deutsch](../de/desktops.md) | [简体中文](../zh-CN/desktops.md) | [Français](../fr/desktops.md) | Español | [Українська](../uk/desktops.md)
+[English](../en/desktops.md) | [Русский](../ru/desktops.md) | [Deutsch](../de/desktops.md) | [简体中文](../zh-CN/desktops.md) | [Français](../fr/desktops.md) | Español | [Українська](../uk/desktops.md) | [Polski](../pl/desktops.md) | [Português (Brasil)](../pt-BR/desktops.md)
 
 # Escritorios
 
@@ -47,7 +47,7 @@ distribución conocida: ahora mismo «Como en SteamOS» y «Como en Garuda Linux
 
 **🧰 Herramientas (debajo):**
 
-- **⚔️ Comparación de escritorios**: una tabla con todos los escritorios uno
+- **⚔️ Comparar escritorios**: una tabla con todos los escritorios uno
   al lado del otro;
 - **🔧 Comprobar mi escritorio**: lo mismo que «Comprobar / Reparar», pero
   para el escritorio en el que estás trabajando ahora;
@@ -129,13 +129,13 @@ el que los instala.
 
 ### Comparar escritorios
 
-Pulsa **⚔️ Comparación de escritorios**. Se abrirá la tabla «Todos los
+Pulsa **⚔️ Comparar escritorios**. Se abrirá la tabla «Todos los
 escritorios»: memoria, carga del procesador, en qué se basa el escritorio y
 qué dibuja las ventanas. Cada fila se puede desplegar. Los botones de
 «Parejas rápidas» muestran comparaciones habituales lado a lado (por ejemplo,
 XFCE ↔ KDE). Para volver, usa el botón **← Escritorios**.
 
-![Comparación de escritorios](../images/desktops-compare.png)
+![Comparar escritorios](../images/desktops-compare.png)
 
 ### Dar al escritorio el aspecto «de una distribución»
 

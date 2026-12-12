@@ -1,10 +1,10 @@
-[English](../en/extensions.md) | [Русский](../ru/extensions.md) | [Deutsch](../de/extensions.md) | [简体中文](../zh-CN/extensions.md) | [Français](../fr/extensions.md) | Español | [Українська](../uk/extensions.md)
+[English](../en/extensions.md) | [Русский](../ru/extensions.md) | [Deutsch](../de/extensions.md) | [简体中文](../zh-CN/extensions.md) | [Français](../fr/extensions.md) | Español | [Українська](../uk/extensions.md) | [Polski](../pl/extensions.md) | [Português (Brasil)](../pt-BR/extensions.md)
 
 # Extensiones
 
 En esta pestaña viven los paquetes `.rxn`, el formato propio de complementos
-de Rexon: temas, colecciones de fondos de pantalla, tipos de letra,
-herramientas para el escritorio y módulos. Aquí también puedes soltar un tema
+de Rexon: temas, colecciones de fondos, tipos de letra,
+utilidades y plugins. Aquí también puedes soltar un tema
 o unos cursores de Windows: Rexon los convertirá para Linux.
 
 Las extensiones de GNOME Shell y Cinnamon no se instalan aquí, sino en la
@@ -20,14 +20,14 @@ pestaña [Apariencia](appearance.md), en las secciones «Extensiones de GNOME» 
 - **＋ Instalar desde archivo**: elegir un archivo del disco.
 - **Búsqueda**: por nombre, autor y etiquetas.
 - **Filtros por tipo**: «Todas» y un botón para cada tipo que ya tengas
-  instalado (por ejemplo, solo temas GTK o solo herramientas).
+  instalado (por ejemplo, solo temas GTK o solo utilidades).
 - **Línea de recuento**: «Instaladas» y «Activas».
 - **Mis extensiones**: los paquetes instalados. Cada uno tiene:
-  - **▶️ Activar** / **⏸️ Desactivar**: en herramientas, módulos y
+  - **▶️ Activar** / **⏸️ Desactivar**: en utilidades, plugins y
     complementos de escritorio (scripts y efectos de KWin, extensiones de
     GNOME, applets y desklets de Cinnamon, acciones de Nemo). Después de
     instalarlos están desactivados: los activas tú;
-  - **Aplicar**: en las colecciones de fondos de pantalla;
+  - **Aplicar**: en las colecciones de fondos;
   - **🗑️ Desinstalar**.
 
   Un clic en el recuadro abre la ventana «Extensión» con la descripción y el
@@ -107,7 +107,7 @@ guía incluye un ejemplo de `manifest.json` y la lista de tipos.
   escritorio se ha roto del todo, inicia sesión en otro escritorio y pulsa
   **🔧 Comprobar / Reparar** en la tarjeta del escritorio con problemas, en la
   pestaña [Escritorios](desktops.md).
-- **Cuidado con las herramientas y los módulos.** Los paquetes de estos dos
+- **Cuidado con las utilidades y los plugins.** Los paquetes de estos dos
   tipos ejecutan sus propios scripts de instalación y desinstalación (en tu
   nombre, sin permisos de administrador). Instálalos solo si confías en
   quien los ha hecho.

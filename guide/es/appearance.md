@@ -1,9 +1,9 @@
-[English](../en/appearance.md) | [Русский](../ru/appearance.md) | [Deutsch](../de/appearance.md) | [简体中文](../zh-CN/appearance.md) | [Français](../fr/appearance.md) | Español | [Українська](../uk/appearance.md)
+[English](../en/appearance.md) | [Русский](../ru/appearance.md) | [Deutsch](../de/appearance.md) | [简体中文](../zh-CN/appearance.md) | [Français](../fr/appearance.md) | Español | [Українська](../uk/appearance.md) | [Polski](../pl/appearance.md) | [Português (Brasil)](../pt-BR/appearance.md)
 
 # Apariencia
 
 Aquí se cambia el aspecto del ordenador: temas, colores, iconos, cursores,
-tipos de letra, decoración de ventanas, animaciones, pantalla de inicio de
+tipos de letra, decoraciones de ventanas, animaciones, pantalla de inicio de
 sesión y pantalla de arranque. Rexon solo muestra lo que de verdad funciona
 en tu escritorio y te dice claramente a qué afectará cada sección: al propio
 escritorio, a todas las aplicaciones o solo a algunas. Los temas nuevos se
@@ -22,7 +22,7 @@ contenido de la sección elegida. Encima del contenido:
   **Todo** (los dos en una sola lista). Las secciones de Cinnamon usan en su
   lugar el catálogo de Cinnamon Spices, el mismo que en los ajustes del
   propio Cinnamon.
-- **Entorno actual:** — para qué escritorio mostrar la apariencia. Normalmente
+- **Escritorio actual:** — para qué escritorio mostrar la apariencia. Normalmente
   se detecta solo a partir de la sesión actual. Puedes elegir otro
   escritorio, por ejemplo para preparar con antelación los temas de un
   escritorio al que piensas cambiarte. Los escritorios en mosaico (Hyprland,
@@ -57,7 +57,7 @@ El resto de secciones está repartido en grupos. El título del grupo responde
 a la pregunta «¿a qué afectará esto?»:
 
 - **Escritorio «…»** — la apariencia propia del escritorio elegido en el
-  campo «Entorno actual».
+  campo «Escritorio actual».
 - **Para todas las aplicaciones** — lo que usan todas las aplicaciones:
   iconos, cursores, temas GTK, tipos de letra, sonidos, fondos de pantalla.
 - **Aplicaciones Qt y KDE** — aparece fuera de KDE y LXQt. Aquí están los
@@ -102,7 +102,7 @@ botones **🌐 Abrir en el sitio web** y **🔗 Copiar enlace**. Para volver,
 ### Temas globales
 
 Un tema global es un conjunto listo de todo a la vez: colores, estilo de las
-aplicaciones, decoración de ventanas, iconos, cursores, pantalla de
+aplicaciones, decoraciones de ventanas, iconos, cursores, pantalla de
 bienvenida y a veces la disposición de los paneles. Encima de los mosaicos
 están el botón **Guardar la apariencia actual…** y el bloque **Claro y
 oscuro** (más abajo se explica).
@@ -174,15 +174,15 @@ colores principales del esquema; si está instalado el editor de KDE, se abre
 ese) y **Crear a partir de…** (un esquema nuevo a partir de este; el original
 se queda como está).
 
-### Decoración de ventanas y botones de la barra de título
+### Decoraciones de ventanas y botones de la barra de título
 
-Cada entorno tiene su propia decoración de ventanas: en KDE es **Ventanas
-(Aurorae)**; en XFCE, MATE y LXQt (Openbox, labwc), **Decoración de
-ventanas**. En Cinnamon la decoración la dibuja el tema GTK.
+Cada escritorio tiene sus propias decoraciones de ventanas: en KDE es
+**Decoraciones de ventanas (Aurorae)**; en XFCE, MATE y LXQt (Openbox,
+labwc), **Decoraciones de ventanas**. En Cinnamon las dibuja el tema GTK.
 
 Los botones de la barra de título se configuran ahí mismo, en la sección de
 decoración: con el botón **⚙️ Ajustes** de su cabecera (como la pestaña
-«Botones de la barra de título» del módulo «Decoración de ventanas» de KDE);
+«Botones de la barra de título» del módulo «Decoraciones de ventanas» de KDE);
 para volver, **←  Volver al catálogo**. En Cinnamon es la sección **Tema de
 Cinnamon**; en los escritorios sin sección de decoración propia (GNOME,
 Budgie, Pantheon, COSMIC, Deepin, en mosaico), la sección **Temas GTK**: allí
@@ -236,7 +236,7 @@ Store; los estilos de Qt ya hechos (Darkly, Lightly, Klassy), del AUR.
 
 Temas de las aplicaciones GTK (Firefox, GIMP, la mayoría de las aplicaciones
 de GNOME, XFCE, MATE, Cinnamon). En los escritorios GNOME, Cinnamon, MATE y
-XFCE hay además secciones propias: **Tema de la shell de GNOME**, **Tema de
+XFCE hay además secciones propias: **Tema de GNOME Shell**, **Tema de
 Cinnamon**, **Tema de LXQt** y otras. En los escritorios sin animaciones de
 ventanas, el botón **⚙️ Ajustes** de la cabecera de la sección abre la
 casilla **Sin animaciones**: las animaciones dentro de las aplicaciones.
@@ -362,7 +362,7 @@ enseguida por qué.
   **⚙️ Ajustes** de la parte superior de la sección activa y configura los
   efectos que ya trae KWin («Lámpara mágica», transparencia, desenfoque y
   otros), con búsqueda y un botón «Configurar…» en cada uno.
-- GNOME: **Tema de la shell de GNOME**, **Extensiones de GNOME**.
+- GNOME: **Tema de GNOME Shell**, **Extensiones de GNOME**.
 - MATE: **Disposición del panel** — disposiciones de panel listas con un solo
   botón.
 
@@ -474,7 +474,7 @@ Para desactivar el efecto, elige **Desactivado** y pulsa «Aplicar», o pulsa
 ## Si algo sale mal
 
 - **La sección no aparece en la barra lateral.** Significa que no funciona en
-  el escritorio elegido. Revisa el campo **Entorno actual:**; puede que esté
+  el escritorio elegido. Revisa el campo **Escritorio actual:**; puede que esté
   elegido otro escritorio.
 - **El tema se ha aplicado, pero la aplicación se ve como antes.** Las
   aplicaciones ya abiertas a menudo solo cogen la nueva apariencia después de

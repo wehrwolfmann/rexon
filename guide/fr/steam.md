@@ -1,4 +1,4 @@
-[English](../en/steam.md) | [Русский](../ru/steam.md) | [Deutsch](../de/steam.md) | [简体中文](../zh-CN/steam.md) | Français | [Español](../es/steam.md) | [Українська](../uk/steam.md)
+[English](../en/steam.md) | [Русский](../ru/steam.md) | [Deutsch](../de/steam.md) | [简体中文](../zh-CN/steam.md) | Français | [Español](../es/steam.md) | [Українська](../uk/steam.md) | [Polski](../pl/steam.md) | [Português (Brasil)](../pt-BR/steam.md)
 
 # Steam
 
@@ -35,8 +35,9 @@ complet et sans que le bureau clignote.
   connexion » ou « ✅ Prêt : à la prochaine connexion, « … » sera lue ».
 - Les cases **Lire à la connexion**, **Nouvelle vidéo à chaque connexion** et
   **🔊 Son**.
-- Une recherche par titre, jeu ou événement et le bouton **📁 Votre fichier…**
-  pour choisir votre propre vidéo (webm, mp4, mkv).
+- Une recherche par titre, jeu ou événement et le bouton
+  **➕ Ajouter votre propre vidéo…** pour choisir votre propre vidéo (webm,
+  mp4, mkv).
 - En dessous, toutes les vidéos trouvées, sous forme de cartes.
 
 ![Liste des vidéos de démarrage trouvées](../images/steam-startup-grid.png)
@@ -48,7 +49,7 @@ vidéos de votre Steam.*
 
 1. Ouvrez **Steam** → **🎬 Vidéo de démarrage**.
 2. Cliquez sur la carte d'une vidéo : elle apparaît dans le grand aperçu. Pour
-   prendre votre propre vidéo, cliquez sur **📁 Votre fichier…**.
+   prendre votre propre vidéo, cliquez sur **➕ Ajouter votre propre vidéo…**.
 3. Si vous le souhaitez, vérifiez-la avec **▶️ Regarder en plein écran**.
 4. Cochez **Lire à la connexion**. Sous l'aperçu apparaît « ✅ Prêt : à la
    prochaine connexion, « … » sera lue ».
@@ -112,7 +113,7 @@ Les vitrines sont disponibles à partir du niveau 10 de Steam.
    trouvent dans le dossier « Images/Rexon/steam-showcase », que le bouton
    **« Ouvrir le dossier »** ouvre.
 5. Suivez les trois étapes qui apparaissent en dessous :
-   - **Étape 1. Importez les parties** — **« Ouvrir la page de mise en
+   - **Étape 1. Mettez en ligne les morceaux** — **« Ouvrir la page de mise en
      ligne »** ouvre la page de Steam et le dossier des morceaux. Mettez les
      morceaux en ligne un par un, en commençant par le principal ; le bouton
      **« Copier le titre »** copie le titre de chacun. Laissez la visibilité
@@ -171,7 +172,7 @@ supprimer »**.
 - **« Steam introuvable… ».** Installez Steam et lancez-le au moins une fois.
 - **« Aucune vidéo de démarrage trouvée ».** Steam n'est pas installé ou les
   vidéos ne sont pas encore téléchargées. Vous pouvez choisir votre propre
-  vidéo avec le bouton **📁 Votre fichier…**.
+  vidéo avec le bouton **➕ Ajouter votre propre vidéo…**.
 - **« Choisissez d'abord une vidéo de démarrage ».** Cliquez sur la carte
   d'une vidéo avant d'activer **Lire à la connexion** ou **Regarder en plein
   écran**.
@@ -184,8 +185,8 @@ supprimer »**.
 - **Les arrière-plans ne se chargent pas.** Rendez votre inventaire public
   dans les paramètres de confidentialité de Steam et cliquez sur
   **« Réessayer »**.
-- **La vérification du profil indique « Le profil est masqué — rien à
-  lire ».** Dans Steam, ouvrez « Modifier le profil » → « Confidentialité » et
+- **La vérification du profil indique « Le profil est privé — il n'y a rien
+  à lire ».** Dans Steam, ouvrez « Modifier le profil » → « Confidentialité » et
   rendez le profil public.
 - **L'économiseur Rexon n'apparaît pas dans la liste de Steam.** Quittez
   complètement Steam et relancez-le.

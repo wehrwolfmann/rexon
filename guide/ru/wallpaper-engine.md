@@ -1,4 +1,4 @@
-[English](../en/wallpaper-engine.md) | Русский | [Deutsch](../de/wallpaper-engine.md) | [简体中文](../zh-CN/wallpaper-engine.md) | [Français](../fr/wallpaper-engine.md) | [Español](../es/wallpaper-engine.md) | [Українська](../uk/wallpaper-engine.md)
+[English](../en/wallpaper-engine.md) | Русский | [Deutsch](../de/wallpaper-engine.md) | [简体中文](../zh-CN/wallpaper-engine.md) | [Français](../fr/wallpaper-engine.md) | [Español](../es/wallpaper-engine.md) | [Українська](../uk/wallpaper-engine.md) | [Polski](../pl/wallpaper-engine.md) | [Português (Brasil)](../pt-BR/wallpaper-engine.md)
 
 # Wallpaper Engine
 

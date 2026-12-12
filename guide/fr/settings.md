@@ -1,4 +1,4 @@
-[English](../en/settings.md) | [Русский](../ru/settings.md) | [Deutsch](../de/settings.md) | [简体中文](../zh-CN/settings.md) | Français | [Español](../es/settings.md) | [Українська](../uk/settings.md)
+[English](../en/settings.md) | [Русский](../ru/settings.md) | [Deutsch](../de/settings.md) | [简体中文](../zh-CN/settings.md) | Français | [Español](../es/settings.md) | [Українська](../uk/settings.md) | [Polski](../pl/settings.md) | [Português (Brasil)](../pt-BR/settings.md)
 
 # Paramètres
 
@@ -152,21 +152,38 @@ pour un thème sombre, texte foncé sur fond clair pour un thème clair.
 **🛡️ Protection du panneau** enregistre l'apparence du panneau, les applets et
 les raccourcis clavier de votre bureau, et les rétablit si quelque chose s'est
 cassé après l'installation d'un autre bureau. Elle fonctionne sur tous les
-bureaux que Rexon connaît.
+bureaux que Rexon connaît : KDE Plasma, GNOME, Cinnamon, MATE, XFCE, Budgie,
+Pantheon, LXQt, COSMIC, Deepin, Wayfire, Hyprland, Sway, niri et river.
 
-1. Cliquez sur **« 📦 Enregistrer une copie »**. L'indication au-dessus du
+1. Cliquez sur **« 📦 Enregistrer une copie »**. L'indication au-dessus du
    bouton dit ce qui est copié sur ce bureau.
-2. Jusqu'à 10 copies sont gardées par bureau ; la toute première
-   (**« ⭐ l'originale, avant Rexon »**) n'est jamais effacée.
+2. Les copies de ce bureau apparaissent dans la liste « Copies
+   enregistrées ». Jusqu'à 10 copies sont gardées par bureau ; la toute
+   première (**« ⭐ l'originale, avant Rexon »**) n'est jamais effacée.
 3. Avant d'installer ou de changer de bureau, Rexon copie de lui-même les
-   panneaux de **tous les bureaux installés**.
-4. Si un panneau est cassé, cliquez sur **« Rétablir »** à côté de la copie
-   voulue. Les copies des autres bureaux sont dans le bloc replié **« Copies
-   d'autres bureaux »** ; ce bureau la reprendra à la prochaine ouverture de
+   panneaux de **tous les bureaux installés** : le plus souvent, ce n'est pas
+   le bureau qu'on installe qui casse, mais un voisin.
+4. Si un panneau est cassé, cliquez sur **« Rétablir »** à côté de la copie
+   voulue et confirmez. Les copies des autres bureaux sont plus bas, dans le
+   bloc replié **« Copies d'autres bureaux »** : vous pouvez aussi les
+   rétablir d'ici, et ce bureau reprendra la copie à la prochaine ouverture de
    session.
 
-GNOME, Budgie et Pantheon partagent une partie des raccourcis : Rexon nomme
-dans la question les bureaux qui changeront aussi.
+Bon à savoir :
+
+- GNOME, Budgie et Pantheon lisent une partie des raccourcis clavier dans des
+  réglages communs. Rétablir les raccourcis de l'un d'eux change aussi ceux
+  des autres ; Rexon les nomme dans la question avant de rétablir.
+- Sous KDE Plasma, les raccourcis reviennent tout de suite. Si un raccourci
+  n'a pas pu être transmis au bureau en cours, Rexon indique combien
+  prendront effet après une nouvelle connexion. Sous river, les raccourcis ne
+  s'appliquent toujours qu'après une nouvelle connexion.
+- Sous Deepin, rétablir les raccourcis redémarre un instant les services du
+  bureau : le thème, le diaporama de fonds d'écran et les réglages
+  d'alimentation peuvent clignoter. Rexon prévient avant.
+- La protection du panneau ne touche ni au thème, ni au fond d'écran, ni aux
+  polices, ni aux couleurs : ils ont leurs propres sections et leur propre
+  « Rétablir comme avant ».
 
 ## Fond d'écran, sons et le reste
 
@@ -177,7 +194,7 @@ dans la question les bureaux qui changeront aussi.
   d'écran web depuis un lien ou un fichier HTML. YouTube a besoin du
   programme yt-dlp : s'il manque, Rexon propose de l'installer.
   **« ⏹️ Arrêter le fond d'écran animé »** retire le fond d'écran animé.
-- Au même endroit, le son du fond d'écran : le volume, « Baisser le son
+- Au même endroit, le son du fond d'écran : le volume, « Couper le son
   quand une autre application joue du son » et « Mettre le fond d'écran en
   pause quand les fenêtres le cachent ». Le son change immédiatement, inutile
   de reposer le fond d'écran.

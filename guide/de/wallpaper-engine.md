@@ -1,4 +1,4 @@
-[English](../en/wallpaper-engine.md) | [Русский](../ru/wallpaper-engine.md) | Deutsch | [简体中文](../zh-CN/wallpaper-engine.md) | [Français](../fr/wallpaper-engine.md) | [Español](../es/wallpaper-engine.md) | [Українська](../uk/wallpaper-engine.md)
+[English](../en/wallpaper-engine.md) | [Русский](../ru/wallpaper-engine.md) | Deutsch | [简体中文](../zh-CN/wallpaper-engine.md) | [Français](../fr/wallpaper-engine.md) | [Español](../es/wallpaper-engine.md) | [Українська](../uk/wallpaper-engine.md) | [Polski](../pl/wallpaper-engine.md) | [Português (Brasil)](../pt-BR/wallpaper-engine.md)
 
 # Wallpaper Engine
 
@@ -40,7 +40,7 @@ die Suche und rechts die Schaltflächen **Wiedergabelisten**, **Ansicht**
 **Bibliotheksverwaltung** (welche Ordner durchsucht werden) und
 **Aktualisieren**.
 
-## Auf welchen Arbeitsflächen es funktioniert
+## Auf welchen Desktops es funktioniert
 
 Rexon wählt selbst, wie der Hintergrund auf Ihre Arbeitsfläche kommt —
 einzurichten ist nichts:
@@ -54,7 +54,7 @@ einzurichten ist nichts:
   Rexon zeigt den Hintergrund. Erscheint er nicht, schalten Sie die
   Erweiterung ein und melden Sie sich neu an.
 - **MATE, Xfce, Cinnamon, Budgie, LXQt, LXDE, Pantheon, Deepin und andere
-  Arbeitsflächen in einer X11-Sitzung** — der eigene Hintergrund-Player von
+  Desktops in einer X11-Sitzung** — der eigene Hintergrund-Player von
   Rexon zeigt ihn. Ein Teil der Engine-Funktionen kann hier fehlen. In MATE
   bleiben die Arbeitsflächensymbole über dem Live-Hintergrund, wenn Caja einen
   durchsichtigen Arbeitsflächenhintergrund kann — Rexon schaltet ihn selbst
@@ -65,7 +65,7 @@ einzurichten ist nichts:
 Auf einem Wayland-Compositor, den Rexon nicht kennt, gibt es keine
 Live-Hintergründe.
 
-Zeichnet Ihre Arbeitsfläche den Hintergrund selbst (etwa die Shells Noctalia
+Zeichnet Ihr Desktop den Hintergrund selbst (etwa die Shells Noctalia
 oder DankMaterialShell), erscheint oben im Reiter ein Streifen mit einer
 Erklärung und den Schaltflächen **„Hintergrund an Rexon übergeben“** (den
 Hintergrund der Shell ausschalten) und **„An die Shell zurückgeben“** (ihn

@@ -1,4 +1,4 @@
-[English](../en/desktops.md) | Русский | [Deutsch](../de/desktops.md) | [简体中文](../zh-CN/desktops.md) | [Français](../fr/desktops.md) | [Español](../es/desktops.md) | [Українська](../uk/desktops.md)
+[English](../en/desktops.md) | Русский | [Deutsch](../de/desktops.md) | [简体中文](../zh-CN/desktops.md) | [Français](../fr/desktops.md) | [Español](../es/desktops.md) | [Українська](../uk/desktops.md) | [Polski](../pl/desktops.md) | [Português (Brasil)](../pt-BR/desktops.md)
 
 # Рабочие столы
 
@@ -175,6 +175,6 @@ XFCE, MATE, GNOME, KDE Plasma, Budgie, Pantheon, Deepin, COSMIC, LXQt),
 - [Оформление](appearance.md) — темы, значки, курсоры, шрифты, экран входа
 - [Расширения](extensions.md) — пакеты `.rxn` и темы Windows
 - [Wallpaper Engine](wallpaper-engine.md) — живые обои
-- [Steam](steam.md) — заставка при входе и фоны профиля
+- [Steam](steam.md) — видеозаставка при входе и фоны профиля
 - [Настройки](settings.md) — резервные копии и параметры Rexon
 - [Оглавление руководства](../README.md)

@@ -1,4 +1,4 @@
-[English](../en/extensions.md) | [Русский](../ru/extensions.md) | [Deutsch](../de/extensions.md) | [简体中文](../zh-CN/extensions.md) | [Français](../fr/extensions.md) | [Español](../es/extensions.md) | Українська
+[English](../en/extensions.md) | [Русский](../ru/extensions.md) | [Deutsch](../de/extensions.md) | [简体中文](../zh-CN/extensions.md) | [Français](../fr/extensions.md) | [Español](../es/extensions.md) | Українська | [Polski](../pl/extensions.md) | [Português (Brasil)](../pt-BR/extensions.md)
 
 # Розширення
 
@@ -74,7 +74,7 @@ Rexon перетворить їх на пакунок `.rxn` і встанови
 ### Вилучити
 
 1. Натисніть **🗑️ Вилучити** на плитці або у вікні «Розширення».
-2. Підтвердьте у вікні «Вилучити?». Файли розширення видаляються
+2. Підтвердьте у вікні «Вилучити?». Файли розширення вилучаються
    безповоротно.
 
 ### Створити власне розширення `.rxn`

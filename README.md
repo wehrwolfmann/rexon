@@ -1,4 +1,4 @@
-English | [Русский](README.ru.md) | [Deutsch](README.de.md) | [简体中文](README.zh-CN.md) | [Français](README.fr.md) | [Español](README.es.md) | [Українська](README.uk.md)
+English | [Русский](README.ru.md) | [Deutsch](README.de.md) | [简体中文](README.zh-CN.md) | [Français](README.fr.md) | [Español](README.es.md) | [Українська](README.uk.md) | [Polski](README.pl.md) | [Português (Brasil)](README.pt-BR.md)
 
 [![Release](https://img.shields.io/github/v/release/wehrwolfmann/rexon)](https://github.com/wehrwolfmann/rexon/releases/latest) [![CI](https://github.com/wehrwolfmann/rexon/actions/workflows/ci.yml/badge.svg)](https://github.com/wehrwolfmann/rexon/actions/workflows/ci.yml) [![License](https://img.shields.io/github/license/wehrwolfmann/rexon)](LICENSE)
 
@@ -10,7 +10,8 @@ English | [Русский](README.ru.md) | [Deutsch](README.de.md) | [简体中�
 
 Rexon is a free desktop environment manager for Linux. In one window it installs,
 switches and removes desktop environments, and applies themes, extensions and live
-wallpapers to them.
+wallpapers to them — including Wallpaper Engine wallpapers from your Steam library.
+It is also designed for SteamOS (Steam Deck), where the system is read-only.
 
 It is meant for people who want to try another desktop — KDE Plasma, GNOME,
 Cinnamon, Hyprland and others — or change how their current one looks, without
@@ -19,6 +20,8 @@ learning each desktop's package names, config files and theme folders first.
 Rexon is written in Rust with a Qt 6 / QML interface (via [cxx-qt](https://github.com/KDAB/cxx-qt)).
 It is early software: the version number is still 0.x, and the main development
 and test platform is Arch Linux / CachyOS.
+
+⭐ If Rexon is useful to you, star it on GitHub — that helps others find it, and tells me the work is needed.
 
 ![Rexon: a MATE global theme applied — the whole desktop changes its look](.github/screenshots/global-theme.gif)
 
@@ -41,7 +44,7 @@ and test platform is Arch Linux / CachyOS.
   <tr>
     <td><img src=".github/screenshots/screen-effects.png" alt="Screen effects with live previews"></td>
     <td><img src=".github/screenshots/conky.png" alt="Catalog of Conky widgets"></td>
-    <td><img src=".github/screenshots/app-style.png" alt="Qt application styles shown as live widget previews"></td>
+    <td><img src=".github/screenshots/app-style.png" alt="The Application Style section: Qt styles with live samples of controls"></td>
   </tr>
   <tr>
     <td><img src=".github/screenshots/steam.png" alt="Steam startup movies at login"></td>
@@ -53,8 +56,8 @@ and test platform is Arch Linux / CachyOS.
 ## User guide
 
 A step-by-step guide to every tab — Desktops, Appearance, Extensions,
-Wallpaper Engine, Steam and Settings — in English, Russian, German, Chinese, French, Spanish and Ukrainian:
-[guide/](guide/README.md).
+Wallpaper Engine, Steam and Settings — in English, Russian, German, Chinese,
+French, Spanish, Ukrainian, Polish and Brazilian Portuguese: [guide/](guide/README.md).
 
 ## Features
 
@@ -63,14 +66,26 @@ Wallpaper Engine, Steam and Settings — in English, Russian, German, Chinese, F
 - Install, switch and remove desktop environments: KDE Plasma, GNOME, Cinnamon,
   Xfce, MATE, Budgie, Pantheon, COSMIC, LXQt, Deepin (Treeland session only,
   experimental, Arch-based systems), Hyprland, Sway, niri, River and Wayfire.
+  You can choose an X11 or a Wayland session when installing.
+- On Fedora, openSUSE, Debian, Ubuntu and Linux Mint, desktops are installed and
+  removed through PackageKit — the same service your software center uses — with progress shown in the Rexon window (on Fedora, except for desktops installed as package groups). Packages that other programs need stay in
+  place when a desktop is removed.
+- On SteamOS (Steam Deck, Steam Machine), `/usr` is read-only and replaced on every
+  OS update, so Rexon installs desktops as `systemd-sysext` images and leaves the
+  package manager alone.
+- On bare compositors (Sway, Hyprland, niri, River, Wayfire), Rexon installs a
+  polkit agent right away so that password prompts show up at all, and River
+  gets a screen locker.
 - The desktop you are logged into can't be removed, and neither can anything the
   system needs to boot (see [What Rexon does with root](#what-rexon-does-with-root)).
 - Login manager: install, enable or switch between SDDM, Plasma Login Manager, GDM,
   LightDM, LXDM, COSMIC Greeter and others, with a written-down way back.
 - Side-by-side comparison of desktops (memory use, toolkit, compositor, defaults).
 - Checks of the current desktop (missing packages, settings) with one-click repair.
-- "Like a distribution" looks: apply a complete set (currently SteamOS and Garuda
-  Dr460nized) and revert to how it was.
+- Distro Looks: apply a complete set (currently SteamOS and Garuda
+  Dr460nized) and revert to how it was. Rexon builds the missing parts from the
+  AUR by itself, and with the "Also turn on game mode" box ticked it also sets up the SteamOS
+  gaming session.
 - Protection of your default apps (browser, terminal, viewer) that desktops tend to
   reset when you switch between them. On by default.
 
@@ -79,57 +94,142 @@ Wallpaper Engine, Steam and Settings — in English, Russian, German, Chinese, F
 - The appearance settings of KDE Plasma's System Settings on every supported
   desktop, written to that desktop's own settings: global themes (applied whole or
   part by part, and "Save Current Appearance…" to keep your current look as a theme),
-  colour schemes with a scheme editor, accent colour, light and dark switching on a
-  schedule, application style, window decorations and title-bar buttons, fonts and a
-  font manager with font groups, wallpaper blur, event sounds and ambient sounds.
+  color schemes with a color scheme editor, accent color, "Light and dark" —
+  switching between light and dark themes on a schedule, application style, window
+  decorations and title-bar buttons, fonts and a font manager with font groups,
+  wallpaper blur, event sounds and ambient sounds.
 - GTK themes are carried over to GTK 4 / libadwaita apps when the theme ships a
   GTK 4 version, and theme tiles show real widgets drawn in that theme.
 - Themes for GTK, Qt / Kvantum, icons, cursors, fonts, window buttons, animations,
   KDE Plasma, Cinnamon, MATE panel layouts and Deepin, from the OpenDesktop / Pling
   catalog, Cinnamon Spices and the AUR (AUR packages show risk signs before you
   install them).
+- Nemo and Caja actions (your own entries in the file manager's menu), MATE panel
+  applets and the "Application Menu" section — a menu button on the panel of any
+  desktop. A ready-made MATE panel layout installs the applets it is missing by
+  itself.
 - Windows cursors (`.cur` / `.ani`) converted to Xcursor.
-- Login screen (SDDM) and boot splash (Plymouth) themes.
-- Conky widgets with previews.
+- Login screen (SDDM) and boot splash (Plymouth) themes; Rexon can install SDDM
+  and make it the default login screen.
+- Conky widgets with previews, a screen map where you place them with the mouse,
+  a color palette, export to `.rxn` and Conky Studio themes; on Wayland they run
+  through XWayland. The parts of a widget are labeled by what they show ("Time and
+  system", "Disks and Wi-Fi"), and if a part needs a program you don't have, Rexon
+  names it and installs it with an "Install" button. Rexon never runs install
+  scripts that come with widgets.
+- Descriptions and comments from the stores are translated into the interface
+  language right on your computer, without online translators; the translation
+  models are downloaded on request.
 - Screen effects (scanlines, CRT, VHS, film and others) with live previews. Rexon applies
   them to the whole screen on Hyprland, GNOME and Cinnamon and turns on the built-in black and
   white filter on KDE Plasma, Pantheon and COSMIC; on other desktops the section
   says honestly what the compositor allows there.
 - Backups of desktop settings and an emergency "Recover desktop appearance" menu
-  entry (KDE) for when a theme breaks the desktop.
+  entry (every supported desktop) for when a theme breaks the desktop.
 - GNOME Shell and Cinnamon extensions.
+
+**HD Wallpapers**
+
+Appearance → HD Wallpapers: pictures for your desktop.
+
+- Two stores: the KDE Store and [Wallhaven](https://wallhaven.cc), plus wallpaper
+  packs from the AUR on Arch. Search, sorting, and for Wallhaven a filter by screen
+  orientation. One button downloads a picture and sets it as the background.
+- "All" shows the KDE Store and Wallhaven in one list (plus the AUR on Arch). So you
+  can tell where a picture comes from, Wallhaven wallpapers carry a "Wallhaven"
+  label in the corner, and AUR packages are marked
+  "📦 Set · system package · password".
+- Only pictures that are safe for work (SFW) come from Wallhaven. Wallhaven shows
+  comments on a picture only to its members — you can see them by signing in to
+  your Wallhaven account right from the card.
+- The large view shows the wallpaper itself, not a stretched preview: if the file
+  is a single picture, Rexon downloads it and opens the original (4K, for example).
+  When you then install it, the file isn't downloaded a second time.
+- Wallpaper packs from the AUR show real pictures. If the wallpapers live only
+  inside the source archive (as with `ubuntu-wallpapers`), a "Show pictures"
+  button tells you the download size: Rexon pulls up to six pictures out of the
+  archive and installs nothing. The second frame on a pack's card is a 2×2 collage
+  of other wallpapers from the pack.
+- If you have Razer Axon installed in Wine, its wallpaper library is one more
+  source in this section. Rexon only reads it.
+- Wallpaper playlist (the section's "⚙️ Settings" button): videos, web pages,
+  Flash, pictures from HD Wallpapers and Razer Axon wallpapers take turns from a
+  single list on their own. The rows show thumbnails, the titles of the works and
+  an "On screen now" mark; clicking a thumbnail opens the large view. Wallpaper
+  Engine wallpapers have their own playlist in the Wallpaper Engine tab.
 
 **Extensions**
 
 - Rexon's own `.rxn` packages (themes, wallpaper packs, fonts, desktop tools and
   plugins): install from a file or by dragging it into the window, turn on and
-  off, remove.
-- Windows themes (`.themepack`, `.msstyles`), cursors and icon packs are
-  converted for Linux when you install them.
+  off, remove. While nothing is installed, the page shows only the
+  "＋ Install from File" button and help on how to build your own package.
+- Windows themes are converted for Linux when you install them: themes
+  (`.themepack`, `.deskthemepack`, `.theme`, `.msstyles`), cursors (`.cur`, `.ani`,
+  `.inf`, `.CurXPTheme`) and icons (`.ico`, `.icl`, `.7tsp`). The original Windows
+  files — the theme with all its pictures, visual styles, cursors and icons — are
+  kept inside the package, so all of it can be converted again once the converter
+  gets better, without downloading anything again.
+- To make your own extension, see the
+  [`.rxn` format reference](docs/rxn-format.md): the package layout, every type
+  and where Rexon installs it.
 
 **Live wallpapers**
 
 - Video, web and scene wallpapers, including Wallpaper Engine wallpapers you own on
-  Steam, rendered by the [waywallen](https://github.com/hypengw/waywallen) engine.
-- Works on KDE Plasma (wallpaper plugin), wlroots-style compositors such as Hyprland,
-  Sway and niri (layer-shell), and GNOME and Cinnamon (shell extensions). On X11
-  desktops, where waywallen has no output, Rexon's own wallpaper host plays video and
-  web wallpapers.
+  Steam. They are rendered by the [waywallen](https://github.com/hypengw/waywallen)
+  engine, and Wallpaper Engine scenes and web wallpapers by its
+  [Open Wallpaper Engine](https://github.com/waywallen/open-wallpaper-engine) plugin.
+- [waywallen-display](https://github.com/waywallen/waywallen-display) puts the
+  wallpapers on the desktop: on KDE Plasma as a wallpaper plugin, on X11 desktops
+  (MATE, Cinnamon, Xfce) through its own X11 client. On wlroots-style compositors such
+  as Hyprland, Sway and niri, wallpapers go on a layer-shell layer, and on GNOME and
+  Cinnamon under Wayland through shell extensions.
+- Video and web wallpapers that are not from Wallpaper Engine are played on X11 by
+  Rexon's own wallpaper host. Buttons inside a wallpaper can be clicked even under
+  the desktop icons.
+- Any waywallen engine will do: the one bundled with the package, the AUR one or the
+  Flathub one (`org.waywallen.waywallen`).
 - Flash (`.swf`) wallpapers through a built-in [Ruffle](https://ruffle.rs) player.
 - Video from YouTube and similar sites as a wallpaper (optional, needs `yt-dlp`).
 
 **Steam**
 
 - A startup movie after login, like on the Steam Deck, chosen from the movies in
-  your Steam library.
+  your Steam library; movies bought in the Steam Points Shop come first, and a card
+  plays its movie when you hover over it.
 - Steam profile backgrounds you own, as wallpapers.
+- Profile Showcases: Rexon cuts your picture (PNG, JPG or animated GIF) to fit a
+  Steam profile showcase, shows how the profile will look and walks you through
+  the upload step by step. It uploads nothing to Steam itself.
+- A Screensaver for Steam Big Picture: a slideshow of artwork from your recent
+  games and your screenshots, or a bouncing logo. Rexon puts it into the Steam
+  folder; you turn it on in the Steam settings.
 
 **Settings**
 
-- Interface language and skin, tray icon, a wallpaper library.
+- Rexon's interface language and skin, tray icon, a wallpaper library.
 - Saved copies of the panels, applets and keyboard shortcuts of every desktop
   (taken automatically before installing or switching), the default-app protection switch and
   import of Windows themes.
+
+**Autostart**
+
+- "Start at login" works on any desktop, including compositors where the usual
+  autostart works only sometimes or not at all (Sway, Hyprland, niri, River, labwc,
+  Wayfire): Rexon adds a launch line to their config and makes sure the program
+  doesn't start twice. Conky widgets are started the same way.
+- After login, Rexon checks that everything started exactly once, fixes what it
+  can and tells you about the rest. There is nothing to set up.
+- When Rexon is removed, it takes its autostart entries with it; Conky widgets keep
+  starting.
+
+**Accessibility**
+
+- Every button, slider and tile has a name for the screen reader (Orca) — in the
+  packages and in the AppImage alike.
+- The focus frame appears only when you use the keyboard, not after a mouse click.
+- The window fits on 1366×768 and 1280×800 screens too.
 
 **System safety**
 
@@ -144,11 +244,14 @@ Wallpaper Engine, Steam and Settings — in English, Russian, German, Chinese, F
 |---|---|
 | Arch Linux, CachyOS and other Arch-based distributions | Primary platform: developed and tested here. See [Installing](#installing). |
 | SteamOS (Steam Deck, Steam Machine) | Desktops are installed as `systemd-sysext` images, because `/usr` is read-only and replaced on every OS update. |
-| Debian testing, Ubuntu 26.04, Fedora 45, openSUSE Tumbleweed | Ready-made packages for every release; CI installs them in a clean container. Debian 13 is not supported yet: it has Qt 6.8, and 6.9 or newer is required. See [Installing](#installing). |
-| Gentoo, Alpine, Void, Solus, Clear Linux, ALT | Rexon knows how to install software on these systems, but this is tested less. Try the AppImage. |
+| Debian testing, Ubuntu 26.04, Fedora 45, openSUSE Tumbleweed | Ready-made packages for every release; CI installs them in a clean container. See [Installing](#installing). |
+| Astra Linux CE, ALT Linux, Simply Linux, ROSA, RED OS, Calculate Linux | Rexon knows the quirks of each of these systems and installs desktops from their repositories. On Astra Linux SE, the closed software environment blocks unsigned packages, and without it the stock repositories only carry Fly, so Debian repositories are needed. OSnova's repositories are closed, so Rexon does not install desktops there. Not yet tested in virtual machines. |
+| Gentoo, Alpine, Void, Solus | Rexon knows how to install software on these systems, but this is tested less. Try the AppImage. |
 | NixOS | Rexon does not install desktops itself; it gives you a `configuration.nix` snippet. |
 
-The package is built for x86_64. Qt 6.9 or newer is required.
+Everything is built for x86_64. The deb, rpm and Arch packages need Qt 6.9 or newer;
+the AppImage carries its own Qt and suits older systems — for example Debian 13,
+Ubuntu 24.04 and Linux Mint 22.
 
 ## Installing
 
@@ -166,7 +269,21 @@ openSUSE already include the live wallpaper engine (`waywallen` and Open
 Wallpaper Engine). On Arch, Rexon is installed from the AUR together with the
 engine — the command is below.
 
-**Debian testing / Ubuntu 26.04**
+**Which file to download**
+
+| System | File |
+|---|---|
+| Arch Linux, CachyOS and other Arch-based systems (the engine comes from the AUR, command below) | `rexon-*-x86_64.pkg.tar.zst` |
+| Debian testing (forky) | `rexon_*+forky_amd64.deb` |
+| Ubuntu 26.04 and its official flavors (Kubuntu, Xubuntu, etc.) | `rexon_*+ubuntu26.04_amd64.deb` |
+| Fedora 45 | `rexon-*.fc45.x86_64.rpm` |
+| openSUSE Tumbleweed | `rexon-*.tw.x86_64.rpm` |
+| Debian 13, Ubuntu 24.04, Linux Mint 22 and every other system | `Rexon-*-x86_64.AppImage` |
+| ARM64 (aarch64) computers, if the release has a file for your architecture | `Rexon-*-aarch64.AppImage` |
+
+A package fits only the system release it was built for: each one is built against that release's Qt. So the Debian testing package does not install on Debian 13.
+
+**Debian testing, Ubuntu 26.04**
 
 ```sh
 sudo apt install ./rexon_*+forky_amd64.deb         # Debian testing
@@ -192,6 +309,8 @@ An AUR helper (`paru`, `yay` or any other) installs it together with the engine:
 paru -S rexon
 ```
 
+If you use Rexon on Arch, vote for [the AUR package](https://aur.archlinux.org/packages/rexon) — votes are how it gets into ready-built repositories like Chaotic-AUR.
+
 You can also install the file from the release — then the engine from the AUR
 is installed separately:
 
@@ -202,10 +321,10 @@ sudo pacman -U ./rexon-*-x86_64.pkg.tar.zst
 
 If you have `waywallen-bin` installed, Rexon works with it, but `rexon` and
 `open-wallpaper-engine` from the AUR do not install alongside it: they require
-`waywallen` with a version number, and `waywallen-bin` does not declare one. In that case, replace `waywallen-bin` with `waywallen`. On
-Plasma, Rexon installs the `plasma-wallpaper-waywallen` wallpaper plugin by
-itself. The latest code from `main` is the `rexon-git` package, see
-[Building from source](#building-from-source).
+`waywallen` with a version number, and `waywallen-bin` does not declare one. In
+that case, replace `waywallen-bin` with `waywallen`. On Plasma, Rexon installs the
+`plasma-wallpaper-waywallen` wallpaper plugin by itself. The latest code from
+`main` is the `rexon-git` package, see [Building from source](#building-from-source).
 
 **Other systems — AppImage**
 
@@ -214,13 +333,12 @@ chmod +x Rexon-*-x86_64.AppImage
 ./Rexon-*-x86_64.AppImage
 ```
 
-To keep the AppImage updated, use AppImageUpdate or Gear Lever. If you use a
-screen reader (Orca, for example), install the package for your system: the
-screen reader does not work in the AppImage yet.
+To keep the AppImage updated, use AppImageUpdate or Gear Lever. A screen reader
+(Orca, for example) works with both the packages and the AppImage.
 
-**Checking the file.** Every release file has a `.sha256` file next to it;
-download it into the same folder and run `sha256sum -c <file name>.sha256` —
-the answer should be `OK`. The release tag is signed with the key
+**Checking the file.** The release has one `SHA256SUMS` file for all its files;
+download it into the same folder and run `sha256sum -c SHA256SUMS --ignore-missing` —
+every file you downloaded should say `OK`. The release tag is signed with the key
 `B4505C7C7841ECC12D7A0E9D0083083C32159A72`.
 
 ## Building from source
@@ -255,7 +373,7 @@ cargo test-core       # core tests, no Qt needed
 > [`rust/.cargo/config.toml`](rust/.cargo/config.toml) (`cargo --list` shows them).
 > They only work when cargo is run from `rust/`.
 
-The Live wallpapers tab also needs three QML plugins built with CMake. The scripts
+The Wallpaper Engine tab also needs three QML plugins built with CMake. The scripts
 in `tools/` put them into `~/.local/share/rexon/qml_modules`:
 
 ```sh
@@ -319,6 +437,15 @@ small set of helper programs, started with `pkexec` under named polkit actions, 
 only for a closed list of operations. This section describes exactly what they are
 and what they refuse to do.
 
+The exception is Fedora, openSUSE, Debian, Ubuntu and Linux Mint: if the PackageKit
+service is running, it installs and removes desktops, shells and login managers,
+and the password is asked by polkit for PackageKit's own action rather than by
+Rexon's helpers. Rexon first does a dry run of the operation, without a password,
+and if it would remove other packages, Rexon refuses before the password is even
+asked. PackageKit can't install Fedora package groups (such as
+`@kde-desktop-environment`), so those desktops take the old path, through the
+helpers.
+
 ### The session helper: one password per window
 
 `rexon-priv-helper` (polkit action `org.rexon.session`) is the main path.
@@ -331,7 +458,7 @@ and what they refuse to do.
   "Rexon can change the system until the window is closed", with a
   **Revoke Now** button.
 - The right to change the system ends when:
-  1. the Rexon window is closed, including when it is minimised to the tray, or Rexon
+  1. the Rexon window is closed, including when it is minimized to the tray, or Rexon
      quits;
   2. 15 minutes pass without a privileged action;
   3. the screen is locked (checked through `loginctl`);
@@ -385,7 +512,7 @@ password. The session action `org.rexon.session` is never part of that rule.
 
 Packages are installed only from tables built into Rexon: desktops and their parts,
 login managers, video wallpaper dependencies, shells, Conky, MATE panel parts,
-icon and cursor themes, "Like a distribution" looks. The window names the table;
+icon and cursor themes, Distro Looks. The window names the table;
 the helper checks every package name against its own copy of that table.
 
 **AUR packages are never installed automatically.** You start each AUR build
@@ -426,11 +553,13 @@ the install and uninstall scripts of `.rxn` extension packages of the
 - **Login screen failure:** while Rexon is installed, every login manager has a
   systemd `OnFailure=` drop-in (`rexon-login-rescue`) that shows a plain-text
   explanation on the console instead of a black screen.
-- **Appearance:** what Rexon changes can be undone with "Put Back as It Was", and the
-  panel layout, applets and keyboard shortcuts of any desktop can be saved and restored in
-  Desktops → Tools ("Save Panel" / "Restore Panel") and Settings → Panel Protection. KDE has an emergency "Recover desktop appearance" menu entry that
-  works even if the Rexon window doesn't start.
-- **"Like a distribution" looks** remember what they changed and can be reverted.
+- **Appearance:** what Rexon changes can be undone with "Put Back as It Was". The
+  panel layout, applets and keyboard shortcuts of any desktop can be saved and
+  restored in Desktops → Tools ("Save Panel" / "Restore Panel") and in Settings →
+  Panel Protection. Every supported desktop has an emergency "Recover desktop
+  appearance" menu entry (`rexon --recover`) that works even if the Rexon window
+  doesn't start.
+- **Distro Looks** remember what they changed and can be reverted.
 - **Login screen and boot splash** themes can be reset to the distribution default.
 - **Theme forks of Plasma** (such as AeroThemePlasma) can be replaced with the stock
   packages, and after a Plasma update that breaks them Rexon can log you in once
@@ -444,8 +573,9 @@ Removing the Rexon package removes its helpers, policies and the login-rescue un
 The interface is translated with GNU gettext: one catalog for both the Rust code and
 the QML pages. The template is [`po/rexon.pot`](po/rexon.pot), and each language is
 one file in [`po/`](po/). English is the base language, and translations are
-available in Russian, German, Simplified Chinese, French, Spanish and Ukrainian. See [`po/README.md`](po/README.md) to add a
-language — no code changes are needed.
+available in Russian, German, Simplified Chinese, French, Spanish, Ukrainian, Polish
+and Brazilian Portuguese. See [`po/README.md`](po/README.md) to add a language — no
+code changes are needed.
 
 ## Credits
 
@@ -453,7 +583,8 @@ Rexon's live wallpapers are built on the work of others:
 
 - **[waywallen](https://github.com/hypengw/waywallen)** by hypengw — MIT. The
   wallpaper engine (a separate daemon); Rexon's package depends on the
-  `waywallen` package, and the bundled-engine build ships its official release unmodified. The Live wallpapers page uses waywallen's QML interface with small
+  `waywallen` package, and the bundled-engine build ships its official release
+  unmodified. The Wallpaper Engine tab uses waywallen's QML interface with small
   patches kept in `data/qt_wallpaper_engine/qml_ui/waywallen/patches/`.
 - **[Open Wallpaper Engine](https://github.com/waywallen/open-wallpaper-engine)** —
   GPL-2.0-only. The waywallen plugin that renders scene and web wallpapers. It runs as
@@ -468,6 +599,9 @@ Rexon's live wallpapers are built on the work of others:
   wallpaper page; **[Mozilla Translations](https://github.com/mozilla/translations)**
   models with the `fxtranslate` crate (MPL-2.0) — offline translation of wallpaper
   descriptions; **mpv** — the startup movie player.
+
+The same credits, with the authors' names, are also in the app itself: ☰ menu →
+"About Rexon".
 
 The complete list of third-party components, their licenses and what was changed is
 in [`NOTICE`](NOTICE).

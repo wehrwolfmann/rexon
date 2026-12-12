@@ -1,10 +1,10 @@
-[English](../en/wallpaper-engine.md) | [Русский](../ru/wallpaper-engine.md) | [Deutsch](../de/wallpaper-engine.md) | [简体中文](../zh-CN/wallpaper-engine.md) | [Français](../fr/wallpaper-engine.md) | Español | [Українська](../uk/wallpaper-engine.md)
+[English](../en/wallpaper-engine.md) | [Русский](../ru/wallpaper-engine.md) | [Deutsch](../de/wallpaper-engine.md) | [简体中文](../zh-CN/wallpaper-engine.md) | [Français](../fr/wallpaper-engine.md) | Español | [Українська](../uk/wallpaper-engine.md) | [Polski](../pl/wallpaper-engine.md) | [Português (Brasil)](../pt-BR/wallpaper-engine.md)
 
 # Wallpaper Engine
 
 Aquí están los fondos de pantalla animados: escenas, vídeos y fondos web de
 Wallpaper Engine, además de imágenes del catálogo gratuito Wallhaven. Puedes
-poner un fondo en todo el escritorio o en un monitor concreto, reunirlos en
+poner un fondo en todo el escritorio o en una pantalla concreta, reunirlos en
 una lista de reproducción que cambia el fondo sola cada cierto tiempo y
 suscribirte a fondos nuevos del Workshop de Steam directamente desde Rexon.
 
@@ -59,7 +59,7 @@ configurar nada:
   animados (la pestaña lo avisa en una línea) y vuelven cuando los fondos se
   detienen.
 
-En un compositor Wayland que Rexon no conozca no habrá fondos animados.
+En un compositor Wayland que Rexon no conozca no habrá fondos de pantalla animados.
 
 Si tu escritorio dibuja el fondo por su cuenta (por ejemplo, las shells
 Noctalia o DankMaterialShell), arriba de la pestaña aparecerá una barra con
@@ -81,8 +81,8 @@ ajuste que tenía).
    detalles: vista previa, descripción, **Modo de relleno** (recortar,
    ajustar, estirar, centrar), rotación, volteo y las **Propiedades** que ha
    definido el autor del fondo (color, sonido, velocidad, etc.).
-4. Si tienes varios monitores, el panel tiene la fila **«Aplicar a»**: elige
-   un monitor o **«Todos»**.
+4. Si tienes varias pantallas, el panel tiene la fila **«Aplicar a»**: elige
+   una pantalla o **«Todos»**.
 5. Pulsa **«Aplicar»**. Rexon llevará él mismo el fondo al escritorio.
 
 ![Panel de detalles del fondo con el botón «Aplicar»](../images/wallpaper-engine-details.png)
@@ -90,17 +90,17 @@ ajuste que tenía).
 Mientras todavía no se muestra nada en el escritorio, la sección
 **Pantallas** puede estar vacía y decir «Los fondos de pantalla de Wallpaper
 Engine aún no se muestran en el escritorio…». Es normal: después del primer
-«Aplicar», los monitores aparecerán.
+«Aplicar», las pantallas aparecerán.
 
 ## Pantallas
 
 En la sección **Pantallas** se ve cada pantalla y el fondo que tiene. Aquí
 puedes:
 
-- cambiar el nombre de un monitor (**«Editar pantalla»**) y elegir su modo de
+- cambiar el nombre de una pantalla (**«Editar pantalla»**) y elegir su modo de
   relleno;
-- pausar el fondo en un solo monitor (**«Pausar pantalla»**);
-- unir varios monitores en un **lienzo** (**«Crear lienzo»**) para que un
+- pausar el fondo en una sola pantalla (**«Pausar pantalla»**);
+- unir varias pantallas en un **lienzo** (**«Crear lienzo»**) para que un
   mismo fondo se extienda por todas las pantallas a la vez.
 
 ![Sección «Pantallas» antes de aplicar el primer fondo](../images/wallpaper-engine-displays.png)
@@ -120,8 +120,8 @@ puedes:
    la biblioteca). Cada lista tiene los botones **«Reproducir lista de
    reproducción»**, **«Editar lista de reproducción»**, **«Editar fondos de
    pantalla»** y **«Eliminar lista de reproducción»**. Sobre la lista puedes
-   elegir en qué monitores se reproduce (**«Todos»** incluye también los
-   monitores que se conecten después).
+   elegir en qué pantallas se reproduce (**«Todos»** incluye también las
+   pantallas que se conecten después).
 
    ![Lista de las listas de reproducción](../images/wallpaper-engine-playlists.png)
 

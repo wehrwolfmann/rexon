@@ -1,8 +1,8 @@
-[English](../en/steam.md) | [Русский](../ru/steam.md) | Deutsch | [简体中文](../zh-CN/steam.md) | [Français](../fr/steam.md) | [Español](../es/steam.md) | [Українська](../uk/steam.md)
+[English](../en/steam.md) | [Русский](../ru/steam.md) | Deutsch | [简体中文](../zh-CN/steam.md) | [Français](../fr/steam.md) | [Español](../es/steam.md) | [Українська](../uk/steam.md) | [Polski](../pl/steam.md) | [Português (Brasil)](../pt-BR/steam.md)
 
 # Steam
 
-Hier verbindet sich die Arbeitsfläche mit Steam: ein Startvideo bei der
+Hier verbindet sich Ihr Desktop mit Steam: ein Startvideo bei der
 Anmeldung wie auf dem Steam Deck, Ihre Steam-Profilhintergründe als
 Hintergrundbilder und ein Helfer, der ein Bild für eine Vitrine im
 Steam-Profil vorbereitet.
@@ -34,7 +34,7 @@ Was Sie sehen:
   nichts abgespielt“ oder „✅ Bereit: Bei der nächsten Anmeldung läuft „…““.
 - Die Kästchen **Bei der Anmeldung zeigen**, **Bei jeder Anmeldung ein neues
   Video** und **🔊 Ton**.
-- Suche nach Titel, Spiel oder Ereignis und **📁 Eigene Datei …**, um ein
+- Suche nach Titel, Spiel oder Ereignis und **➕ Eigenes Video hinzufügen…**, um ein
   eigenes Video (webm, mp4, mkv) zu wählen.
 - Darunter alle gefundenen Videos als Karten.
 
@@ -47,7 +47,7 @@ Startvideos aus Ihrem Steam.*
 
 1. Öffnen Sie **Steam** → **🎬 Startvideo**.
 2. Klicken Sie auf eine Videokarte — sie erscheint in der großen Vorschau.
-   Für ein eigenes Video klicken Sie auf **📁 Eigene Datei …**.
+   Für ein eigenes Video klicken Sie auf **➕ Eigenes Video hinzufügen…**.
 3. Prüfen Sie es auf Wunsch mit **▶️ Im Vollbild ansehen**.
 4. Setzen Sie das Häkchen **Bei der Anmeldung zeigen**. Unter der Vorschau
    erscheint „✅ Bereit: Bei der nächsten Anmeldung läuft „…““.
@@ -170,8 +170,8 @@ dann auf **„Zum Entfernen erneut klicken“**.
 - **„Steam nicht gefunden …“.** Installieren Sie Steam und starten Sie es
   mindestens einmal.
 - **„Keine Startvideos gefunden“.** Steam ist nicht installiert oder die
-  Videos wurden noch nicht heruntergeladen. Ein eigenes Video wählen Sie mit
-  **📁 Eigene Datei …**.
+  Videos wurden noch nicht heruntergeladen. Ein eigenes Video fügen Sie mit
+  **➕ Eigenes Video hinzufügen…** hinzu.
 - **„Wählen Sie zuerst ein Startvideo“.** Klicken Sie zuerst auf eine
   Videokarte und setzen Sie erst dann **Bei der Anmeldung zeigen** oder
   klicken Sie auf **Im Vollbild ansehen**.

@@ -1,4 +1,4 @@
-[English](../en/wallpaper-engine.md) | [Русский](../ru/wallpaper-engine.md) | [Deutsch](../de/wallpaper-engine.md) | [简体中文](../zh-CN/wallpaper-engine.md) | Français | [Español](../es/wallpaper-engine.md) | [Українська](../uk/wallpaper-engine.md)
+[English](../en/wallpaper-engine.md) | [Русский](../ru/wallpaper-engine.md) | [Deutsch](../de/wallpaper-engine.md) | [简体中文](../zh-CN/wallpaper-engine.md) | Français | [Español](../es/wallpaper-engine.md) | [Українська](../uk/wallpaper-engine.md) | [Polski](../pl/wallpaper-engine.md) | [Português (Brasil)](../pt-BR/wallpaper-engine.md)
 
 # Wallpaper Engine
 
@@ -88,7 +88,7 @@ avec son réglage précédent).
    étirer, centrer), rotation, retournement et les **Propriétés** définies par
    l'auteur du fond d'écran (couleur, son, vitesse, etc.).
 4. Si vous avez plusieurs écrans, le panneau contient la ligne
-   **« Appliquer à »** : choisissez un écran ou **« Tous »**.
+   **« Appliquer à »** : choisissez un écran ou **« Tout »**.
 5. Cliquez sur **« Appliquer »**. Rexon affiche lui-même le fond d'écran sur
    le bureau.
 
@@ -127,7 +127,7 @@ Vous pouvez y :
    de la bibliothèque). Chaque liste a ses boutons : **« Lire la liste de
    lecture »**, **« Modifier la liste de lecture »**, **« Modifier les fonds
    d'écran »** et **« Supprimer la liste de lecture »**. Au-dessus de la liste,
-   vous pouvez choisir sur quels écrans la lire (**« Tous »** inclut aussi les
+   vous pouvez choisir sur quels écrans la lire (**« Tout »** inclut aussi les
    écrans branchés plus tard).
 
    ![Liste des listes de lecture](../images/wallpaper-engine-playlists.png)

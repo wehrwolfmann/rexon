@@ -1,10 +1,10 @@
-[English](../en/appearance.md) | [Русский](../ru/appearance.md) | Deutsch | [简体中文](../zh-CN/appearance.md) | [Français](../fr/appearance.md) | [Español](../es/appearance.md) | [Українська](../uk/appearance.md)
+[English](../en/appearance.md) | [Русский](../ru/appearance.md) | Deutsch | [简体中文](../zh-CN/appearance.md) | [Français](../fr/appearance.md) | [Español](../es/appearance.md) | [Українська](../uk/appearance.md) | [Polski](../pl/appearance.md) | [Português (Brasil)](../pt-BR/appearance.md)
 
 # Erscheinungsbild
 
 Hier ändern Sie, wie Ihr Computer aussieht: Designs, Farben, Symbole,
 Mauszeiger, Schriftarten, Fensterrahmen, Animationen, den Anmeldebildschirm
-und den Startbildschirm. Rexon zeigt nur, was auf Ihrem Desktop wirklich
+und den Boot-Bildschirm (Plymouth). Rexon zeigt nur, was auf Ihrem Desktop wirklich
 funktioniert, und sagt offen, worauf jeder Bereich wirkt — auf den Desktop
 selbst, auf alle Programme oder nur auf einige. Neue Designs kommen aus dem
 KDE Store, aus dem AUR, von Cinnamon Spices oder aus einer Datei, die schon
@@ -44,7 +44,7 @@ Die erste Gruppe der Seitenleiste ist „Übersicht“. Diese Bereiche gehören
 zu keiner bestimmten Art von Design:
 
 - **Aktiv** — alles, was gerade eingeschaltet ist: Design, Symbole,
-  Mauszeiger, Startbildschirm, Fenstereffekte und so weiter.
+  Mauszeiger, Boot-Bildschirm (Plymouth), Fenstereffekte und so weiter.
 - **Heruntergeladen** — was Sie selbst installiert haben.
 - **System** — was mit dem System und seinen Paketen gekommen ist.
 - **Favoriten** — Designs, die Sie mit „☆ Favorit“ markiert haben.
@@ -57,7 +57,7 @@ zu keiner bestimmten Art von Design:
 Die übrigen Bereiche sind in Gruppen eingeteilt. Die Überschrift einer
 Gruppe beantwortet die Frage „worauf wirkt das“:
 
-- **Arbeitsfläche „…“** — das eigene Aussehen des Desktops, der unter
+- **Desktop „…“** — das eigene Aussehen des Desktops, der unter
   „Aktueller Desktop“ gewählt ist.
 - **Für alle Programme** — was alle Programme übernehmen: Symbole,
   Mauszeiger, GTK-Designs, Schriftarten, Klänge, Hintergrundbilder.
@@ -68,7 +68,7 @@ Gruppe beantwortet die Frage „worauf wirkt das“:
   Cinnamon-Desklets und Conky-Widgets (Uhr, Wetter, Systemsensoren; Conky
   funktioniert auf jedem Desktop).
 - **System: Start und Anmeldung** — der Anmeldebildschirm und der
-  Startbildschirm beim Einschalten des Computers. Sie gelten für alle
+  Boot-Bildschirm (Plymouth) beim Einschalten des Computers. Sie gelten für alle
   Desktops auf diesem Computer.
 
 Gibt es einen Bereich für Ihren Desktop nicht, zeigt Rexon ihn nicht an.
@@ -78,7 +78,7 @@ links einen anderen Bereich zu wählen.
 
 ### Die Kachel eines Designs
 
-Jedes Design hat eine Kachel mit Bild, Namen und Knöpfen:
+Jedes Design hat eine Kachel mit Bild, Namen und Schaltflächen:
 
 - **Installieren** — das Design aus dem Store herunterladen und
   installieren;
@@ -93,24 +93,24 @@ Jedes Design hat eine Kachel mit Bild, Namen und Knöpfen:
 
 Ein Klick auf das Bild öffnet die Seite des Designs: Bildschirmfotos (die
 Pfeile ◀️ ▶️ blättern, ein Klick zeigt das Bild im Vollbild), Beschreibung,
-Bewertung, Zahl der Downloads, Kommentare und die Knöpfe
+Bewertung, Zahl der Downloads, Kommentare und die Schaltflächen
 **🌐 Website öffnen** und **🔗 Link kopieren**. Zurück geht es mit
 **← Zurück zum Katalog**.
 
-![Die Seite eines Angebots aus dem Store: Bildschirmfotos, Beschreibung und der Knopf „Installieren“](../images/appearance-detail.png)
+![Die Seite eines Angebots aus dem Store: Bildschirmfotos, Beschreibung und die Schaltfläche „Installieren“](../images/appearance-detail.png)
 
 ## Bereiche
 
 ### Globale Designs
 
 Ein globales Design ist ein fertiges Paket aus allem auf einmal: Farben,
-Anwendungsstil, Fensterrahmen, Symbole, Mauszeiger, Startbildschirm und
-manchmal die Anordnung der Leisten. Über den Kacheln stehen der Knopf
+Anwendungsstil, Fensterrahmen, Symbole, Mauszeiger, KDE-Startbildschirm und
+manchmal die Anordnung der Leisten. Über den Kacheln stehen die Schaltfläche
 **Aktuelles Erscheinungsbild speichern…** und der Block **Hell und dunkel**
 (dazu unten mehr).
 
 Klicken Sie bei einem Design auf „🎨 Anwenden“ — es öffnet sich das Fenster
-„„…“ anwenden?“. Dort sehen Sie, was das Design genau setzt. Der Knopf
+„„…“ anwenden?“. Dort sehen Sie, was das Design genau setzt. Die Schaltfläche
 **Bestandteile auswählen …** klappt die ausführliche Liste auf: Dort
 entfernen Sie die Haken bei allem, was sich nicht ändern soll.
 
@@ -124,7 +124,7 @@ durch die aus dem Design.
 Globale Designs sind für KDE Plasma gemacht, aber Rexon kann sie auch auf
 anderen Desktops anwenden — in Teilen, nur das, was es auf diesem Desktop
 gibt: Farben (für Qt-Programme), Anwendungsstil, Symbole, Mauszeiger,
-Schriftarten und Titelleistenknöpfe. Was es nur in Plasma gibt (Leisten,
+Schriftarten und Schaltflächen der Titelleiste. Was es nur in Plasma gibt (Leisten,
 Plasma-Stil, Plasma-Startbildschirm), ist in der Liste ausgeschaltet, und
 daneben steht der Grund.
 
@@ -137,7 +137,7 @@ Kacheln gibt es den Umschalter **Ansicht:** — „Alle“, „Helle“, „Dunk
 ![Der Bereich „Farbschemata“: die Blöcke „Akzentfarbe“ und „Hell und dunkel“ über den Kacheln der Schemata](../images/appearance-colors.png)
 
 **Akzentfarbe** — die Farbe von Auswahl, Ankreuzfeldern und aktiven
-Knöpfen. Zur Wahl stehen:
+Schaltflächen. Zur Wahl stehen:
 
 - **Aus dem Farbschema** (oder **Wie im Design** auf anderen Desktops) —
   die Farbe, die das Schema festlegt;
@@ -148,7 +148,7 @@ Knöpfen. Zur Wahl stehen:
 - **Eigene Farbe** — einer der vorgegebenen Kreise oder eine beliebige
   Farbe über **Farbe auswählen …**.
 
-Unter den Knöpfen steht, wer die Farbe auf Ihrem Desktop erhält. GNOME
+Unter den Schaltflächen steht, wer die Farbe auf Ihrem Desktop erhält. GNOME
 kennt zum Beispiel nur neun Akzentfarben, GTK-4-Programme erhalten die
 nächstliegende. **Wiederherstellen wie zuvor** holt die Farbe zurück, die
 vor Rexon eingestellt war.
@@ -171,19 +171,19 @@ auch den Modus der Programme um, die dem System folgen können. In der
 Überschrift des eingeklappten Blocks sehen Sie, was eingeschaltet ist, zum
 Beispiel „Hell und dunkel: nach Zeitplan 07:00–19:00“.
 
-Auf der Seite eines installierten Farbschemas gibt es die Knöpfe
+Auf der Seite eines installierten Farbschemas gibt es die Schaltflächen
 **Bearbeiten …** (die Grundfarben des Schemas; ist der KDE-Editor
 installiert, öffnet sich dieser) und **Auf dieser Grundlage erstellen …**
 (ein neues Schema aus diesem; das Original bleibt, wie es ist).
 
-### Fensterrahmen und Titelleistenknöpfe
+### Fensterrahmen und Schaltflächen der Titelleiste
 
 Fensterrahmen hat jeder Desktop seine eigenen: in KDE **Fenster
 (Aurorae)**, in XFCE, MATE und LXQt (Openbox, labwc) **Fensterrahmen**. In
 Cinnamon zeichnet das GTK-Design die Rahmen.
 
-Die Knöpfe der Titelleiste stellen Sie gleich dort ein, im Bereich der
-Rahmen: mit dem Knopf **⚙️ Einstellungen** oben darin (wie der Reiter
+Die Schaltflächen der Titelleiste stellen Sie gleich dort ein, im Bereich der
+Rahmen: mit der Schaltfläche **⚙️ Einstellungen** oben darin (wie der Reiter
 „Titelleistenknöpfe“ des KDE-Moduls „Fensterdekorationen“), zurück geht es
 mit **←  Zurück zum Katalog**. In Cinnamon ist das der Bereich
 **Cinnamon-Design**; auf Desktops ohne eigenen Rahmenbereich (GNOME,
@@ -191,10 +191,10 @@ Budgie, Pantheon, COSMIC, Deepin, Kachel-Fenstermanager) der Bereich
 **GTK-Designs**: Dort zeichnet das GTK-Design oder das GTK-Programm selbst
 die Titelleiste. In den Einstellungen:
 
-- **Position der Knöpfe:** — „Rechts (wie in Windows)“ oder „Links (wie in
+- **Position der Schaltflächen:** — „Rechts (wie in Windows)“ oder „Links (wie in
   macOS)“;
-- Knöpfe lassen sich zwischen der Ablage und dem Streifen „Titelleiste“ hin
-  und her ziehen; ohne Maus wählen Sie einen Knopf und nutzen „Weiter
+- Schaltflächen lassen sich zwischen der Ablage und dem Streifen „Titelleiste“ hin
+  und her ziehen; ohne Maus wählen Sie eine Schaltfläche und nutzen „Weiter
   links“, „Weiter rechts“, „Aus der Titelleiste entfernen“, „Links
   hinzufügen“, „Rechts hinzufügen“;
 - **Größe der Fensterumrandung:** — von „Keine Umrandungen“ bis „Übergroß“;
@@ -204,9 +204,9 @@ die Titelleiste. In den Einstellungen:
   Bildschirmaufnahmen verbergen“ immer anzeigen;
 - **Standard** — zur ursprünglichen Anordnung zurückkehren.
 
-Hat der Fenstermanager Ihres Desktops einen Knopf nicht, sagt Rexon das.
+Hat der Fenstermanager Ihres Desktops eine Schaltfläche nicht, sagt Rexon das.
 
-![Der Bereich „Knöpfe der Titelleiste“](../images/appearance-windowbuttons.png)
+![Der Bereich „Schaltflächen der Titelleiste“](../images/appearance-windowbuttons.png)
 
 ### Anwendungsstil
 
@@ -218,38 +218,38 @@ AUR.
 
 ### Symbole, Mauszeiger, Startrückmeldung
 
-- **Symbole** und **Mauszeiger** — Designs für Symbole und Zeiger. Der Knopf
+- **Symbole** und **Mauszeiger** — Designs für Symbole und Mauszeiger. Die Schaltfläche
   **⚙️ Einstellungen** oben im Bereich „Symbole“ öffnet an Ort und Stelle
-  Symbole in Menüs und auf Knöpfen und die Beschriftung der Werkzeugleisten
+  Symbole in Menüs und auf Schaltflächen und die Beschriftung der Werkzeugleisten
   in Programmen („Nur Symbole“, „Nur Text“, „Text neben Symbolen“, „Text
   unter Symbolen“); **←  Zurück zum Katalog** führt zu den Designs zurück. Im
-  Bereich der Mauszeiger gibt es das Feld **Größe:** — die Zeigergröße in
+  Bereich der Mauszeiger gibt es das Feld **Größe:** — die Mauszeigergröße in
   Pixeln. Rexon wendet sie in den Einstellungen des Desktops, in GTK- und
   Qt-Programmen und in der Konfiguration von sway, niri oder Hyprland an.
-- **Startrückmeldung** (nur KDE) — der Knopf **⚙️ Einstellungen** oben im
-  Bereich „Mauszeiger“: wie Zeiger und Taskleiste zeigen, dass ein
-  Programm startet: Zeiger „Keine“, „Unbewegt“, „Blinkend“ oder „Hüpfend“,
+- **Startrückmeldung** (nur KDE) — die Schaltfläche **⚙️ Einstellungen** oben im
+  Bereich „Mauszeiger“: wie Mauszeiger und Taskleiste zeigen, dass ein
+  Programm startet: Mauszeiger „Keine“, „Unbewegt“, „Blinkend“ oder „Hüpfend“,
   Animation der Schaltfläche in der Taskleiste und nach welcher Zeit sie
-  endet. Wo der Desktop diese Einstellung nicht hat, fehlt der Knopf.
+  endet. Wo der Desktop diese Einstellung nicht hat, fehlt die Schaltfläche.
 
 ### GTK-Designs
 
 Designs für GTK-Programme (Firefox, GIMP, die meisten Programme von GNOME,
 XFCE, MATE und Cinnamon). GNOME, Cinnamon, MATE und XFCE haben daneben
 eigene Bereiche: **GNOME-Shell-Design**, **Cinnamon-Design**, **LXQt-Design**
-und weitere. Auf Desktops ohne Fensteranimationen öffnet der Knopf
+und weitere. Auf Desktops ohne Fensteranimationen öffnet die Schaltfläche
 **⚙️ Einstellungen** oben im Bereich das Kästchen **Keine Animationen** —
 Animationen in Programmen.
 
 ### Schriftarten und Schriftverwaltung
 
 Der Bereich **Schriftarten** (mit dem Symbol 🔤 in der Gruppe „Für alle
-Programme“) enthält Schriften aus dem KDE Store. Der Knopf
+Programme“) enthält Schriften aus dem KDE Store. Die Schaltfläche
 **⚙️ Einstellungen** oben darin öffnet an Ort und Stelle die
 Systemschriftarten: die Schriften der Oberfläche, des Terminals, kleiner
 Beschriftungen, der Werkzeugleisten, Menüs und Fenstertitel;
 **←  Zurück zum Katalog** führt zum Store zurück. Klicken
-Sie auf den Knopf einer Schrift, um Schriftfamilie und Größe zu wählen, oder
+Sie auf die Schaltfläche einer Schrift, um Schriftfamilie und Größe zu wählen, oder
 auf **🔤 Alle Schriften ändern …**, um allen auf einmal dieselbe Schrift zu
 geben. Darunter stehen **Textglättung** (Kantenglättung,
 Subpixel-Darstellung, Hinting) und **Schrift-DPI erzwingen:**.
@@ -273,8 +273,8 @@ Computer:
 
 ### Hintergrundbilder und Klänge
 
-- **HD-Hintergründe** — Bilder für die Arbeitsfläche aus dem Store. Der
-  Knopf **⚙️ Einstellungen** oben im Bereich ist **🌫️ Hintergrund
+- **HD-Hintergründe** — Bilder für die Arbeitsfläche aus dem Store. Die
+  Schaltfläche **⚙️ Einstellungen** oben im Bereich ist **🌫️ Hintergrund
   weichzeichnen**: Er zeichnet einen Bild-Hintergrund weich, damit Symbole
   und Fenster darauf besser lesbar sind; das Original bleibt erhalten.
   Ist Razer Axon auf dem Rechner (unter Wine), gibt es unter **Store:**
@@ -289,7 +289,7 @@ Computer:
   Installation anhören (**🔊 Vor der Installation anhören**): Das Thema wird
   in einen temporären Ordner heruntergeladen, installiert wird nichts. Sind
   die Systemklänge ausgeschaltet, bietet Rexon an, sie **einzuschalten**.
-  Der Knopf **⚙️ Einstellungen** oben im Bereich enthält **🔔 Systemklänge**
+  Die Schaltfläche **⚙️ Einstellungen** oben im Bereich enthält **🔔 Systemklänge**
   (Klangdesign des Desktops, Systemklänge einschalten, Probehören) und
   **🔊 Hintergrundgeräusche** (**➕ Datei hinzufügen …** spielt einen Klang in
   Endlosschleife, Lautstärke, **⏹️ Alle stoppen**, Liste der laufenden
@@ -309,7 +309,7 @@ Das sind die letzten Bereiche der Desktop-Gruppe.
   Fenstermanager keine Fensteranimationen hat (MATE, Xfce, LXQt, Deepin,
   sway und andere Kachel-Fenstermanager außer Hyprland und niri), gibt es
   den Bereich nicht: das Kästchen **Keine Animationen** für Programme ist
-  der Knopf **⚙️ Einstellungen** im Bereich „GTK-Designs“.
+  die Schaltfläche **⚙️ Einstellungen** im Bereich „GTK-Designs“.
 - **Bildschirmeffekte** — der Bildschirm wie ein alter Röhrenmonitor, eine
   abgenutzte Videokassette oder ein Filmstreifen: „Bildzeilen“,
   „Röhrenbildschirm“, „Grüner Monitor“, „Bernsteinfarbener Monitor“,
@@ -328,11 +328,11 @@ Das sind die letzten Bereiche der Desktop-Gruppe.
 - **Miniprogramme** (KDE) — Plasma-Miniprogramme aus dem Store.
 - **Cinnamon-Desklets**, **Cinnamon-Applets**, **Cinnamon-Erweiterungen**,
   **Nemo-Aktionen** — von Cinnamon Spices.
-- **Conky-Widgets** — Uhr, Wetter, Systemsensoren. Ihr Knopf ist
+- **Conky-Widgets** — Uhr, Wetter, Systemsensoren. Ihre Schaltfläche ist
   **▶️ Starten** / **⏹️ Beenden**, und auf der Seite eines Widgets gibt es
   das Kästchen **Bei der Anmeldung starten**.
 
-### Anmeldebildschirm, Sperrbildschirm, Startbildschirme
+### Anmeldebildschirm, Sperrbildschirm, Boot-Bildschirm
 
 - **Anmeldebildschirm** — SDDM-Designs. Darüber steht der Block
   **Anmeldemanager**: welches Programm den Anmeldebildschirm zeigt und
@@ -340,7 +340,7 @@ Das sind die letzten Bereiche der Desktop-Gruppe.
   Neustart, die laufende Sitzung wird nicht unterbrochen). Zeichnet Plasma
   Login Manager den Anmeldebildschirm, gibt es keine Designs von
   Drittanbietern — Rexon bietet **Anmeldebildschirm einrichten** an.
-- **Startbildschirm (Plymouth)** — was Sie beim Einschalten des Computers
+- **Boot-Bildschirm (Plymouth)** — was Sie beim Einschalten des Computers
   sehen, vor der Anmeldung.
 - **Sperrbildschirm** (KDE und Deepin) — zwei Modi: **🔒 Komplette
   Designs** (angewendet wird nur der Sperrbildschirm-Teil des Designs) und
@@ -348,7 +348,7 @@ Das sind die letzten Bereiche der Desktop-Gruppe.
   Aussehen des Bildschirms bleibt).
 - **KDE-Startbildschirm** — der Startbildschirm beim Anmelden in Plasma.
 
-Anmeldebildschirm und Startbildschirm sind systemweit: Beim Installieren
+Anmeldebildschirm und Boot-Bildschirm sind systemweit: Beim Installieren
 fragt Rexon nach dem Administratorpasswort. Unter SteamOS (Steam Deck,
 Steam Machine) sind diese Bereiche gesperrt, und Rexon erklärt gleich,
 warum.
@@ -356,10 +356,10 @@ warum.
 ### Bereiche einzelner Desktops
 
 - KDE: **Plasma-Stile**, **Fensterwechsler (Alt+Tab)**, **KWin-Skripte**,
-  **KWin-Effekte** — neue Effekte aus dem KDE Store; der Knopf
+  **KWin-Effekte** — neue Effekte aus dem KDE Store; die Schaltfläche
   **⚙️ Einstellungen** oben im Bereich schaltet die Effekte ein, die KWin
   schon hat (Wunderlampe, Transparenz, Unschärfe und andere), und richtet
-  sie ein — mit Suche und einem Knopf „Einrichten …“ bei jedem Effekt.
+  sie ein — mit Suche und einer Schaltfläche „Einrichten …“ bei jedem Effekt.
 - GNOME: **GNOME-Shell-Design**, **GNOME-Erweiterungen**.
 - MATE: **Leisten-Layout** — fertige Leisten-Anordnungen mit einem Klick.
 
@@ -415,7 +415,7 @@ Plasma.
    **Installieren**.
 4. Ist die Installation fertig, klicken Sie auf **🎨 Anwenden**.
 
-![Das Schaufenster „Beliebt“ mit den Knöpfen „Installieren“](../images/appearance-popular.png)
+![Das Schaufenster „Beliebt“ mit den Schaltflächen „Installieren“](../images/appearance-popular.png)
 
 **Aus dem AUR** (Arch-basierte Distributionen):
 
@@ -447,11 +447,11 @@ Administratorpasswort gefragt.
   Neustart oder der nächsten Anmeldung.
 - Außerhalb von Plasma haben Farbschemata **Farben wie vorher**.
 - Akzentfarbe und Bildschirmeffekte haben **Wiederherstellen wie zuvor**.
-- In Bereichen mit dem Knopf **Standard** („Knöpfe der Titelleiste“,
-  „Startrückmeldung“, „Animationen“ und andere) stellt er die
+- In Bereichen mit der Schaltfläche **Standard** („Schaltflächen der Titelleiste“,
+  „Startrückmeldung“, „Animationen“ und andere) stellt sie die
   ursprünglichen Einstellungen wieder her.
 - Ein mit 🗑️ entferntes Design wird zuerst nur markiert: Unten steht ein
-  paar Sekunden lang eine Leiste mit dem Knopf **Rückgängig**.
+  paar Sekunden lang eine Leiste mit der Schaltfläche **Rückgängig**.
 
 ### Einen Bildschirmeffekt einschalten
 
