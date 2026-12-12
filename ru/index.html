@@ -224,7 +224,7 @@
             <tr><td>Arch Linux, CachyOS и другие дистрибутивы на базе Arch</td><td>Основная платформа: здесь Rexon разрабатывается и проверяется.</td></tr>
             <tr><td>SteamOS (Steam Deck, Steam Machine)</td><td>Рабочие столы ставятся образами <code>systemd-sysext</code>, потому что <code>/usr</code> доступен только для чтения и заменяется при каждом обновлении ОС.</td></tr>
             <tr><td>Debian testing, Ubuntu 26.04, Fedora 45, openSUSE Tumbleweed</td><td>Готовые пакеты к каждому выпуску; CI ставит их в чистом контейнере. Debian 13 пока не поддерживается: в нём Qt 6.8, а нужен 6.9 или новее.</td></tr>
-            <tr><td>Astra Linux CE, ALT Linux, Simply Linux, ROSA, РЕД ОС, Calculate Linux</td><td>Rexon знает особенности каждой из этих систем и ставит рабочие столы из их репозиториев. В Astra Linux SE (замкнутая программная среда) и ОСнове (закрытые репозитории) — только с ограничениями. В виртуальных машинах пока не проверено.</td></tr>
+            <tr><td>Astra Linux CE, ALT Linux, Simply Linux, ROSA, РЕД ОС, Calculate Linux</td><td>Rexon знает особенности каждой из этих систем и ставит рабочие столы из их репозиториев. В Astra Linux SE замкнутая программная среда не даёт ставить неподписанные пакеты; в ОСнове репозитории закрыты, и рабочие столы Rexon там не ставит. В виртуальных машинах пока не проверено.</td></tr>
             <tr><td>Gentoo, Alpine, Void, Solus</td><td>Rexon знает, как ставить программы в этих системах, но проверено это меньше. Пробуйте AppImage.</td></tr>
             <tr><td>NixOS</td><td>Rexon не ставит рабочие столы сам, а выдаёт фрагмент для <code>configuration.nix</code>.</td></tr>
           </tbody>
