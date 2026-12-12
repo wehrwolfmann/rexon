@@ -224,12 +224,13 @@
             <tr><td>Arch Linux, CachyOS and other Arch-based distributions</td><td>Primary platform: developed and tested here.</td></tr>
             <tr><td>SteamOS (Steam Deck, Steam Machine)</td><td>Desktops are installed as <code>systemd-sysext</code> images, because <code>/usr</code> is read-only and replaced on every OS update.</td></tr>
             <tr><td>Debian testing, Ubuntu 26.04, Fedora 45, openSUSE Tumbleweed</td><td>Ready-made packages for every release; CI installs them in a clean container. Debian 13 is not supported yet: it has Qt 6.8, and 6.9 or newer is required.</td></tr>
-            <tr><td>Gentoo, Alpine, Void, Solus, Clear Linux, ALT</td><td>Rexon knows how to install software on these systems, but this is tested less. Try the AppImage.</td></tr>
+            <tr><td>Astra Linux CE, ALT Linux, Simply Linux, ROSA, RED OS, Calculate Linux</td><td>Rexon knows the specifics of each of these systems and installs desktops from their own repositories. Astra Linux SE (closed software environment) and OSnova (closed repositories) work only with limitations. Not yet tested in virtual machines.</td></tr>
+            <tr><td>Gentoo, Alpine, Void, Solus</td><td>Rexon knows how to install software on these systems, but this is tested less. Try the AppImage.</td></tr>
             <tr><td>NixOS</td><td>Rexon does not install desktops itself; it gives you a <code>configuration.nix</code> snippet.</td></tr>
           </tbody>
         </table>
       </div>
-      <p style="margin-top:12px">The package is built for x86_64. Qt 6.9 or newer is required.</p>
+      <p style="margin-top:12px">Everything is built for x86_64. The deb, rpm and Arch packages need Qt 6.9 or newer; the AppImage carries its own Qt and suits older systems.</p>
     </div>
   </section>
 
