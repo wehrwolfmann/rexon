@@ -7,6 +7,78 @@ All notable changes to Rexon. The format follows
 
 ## [Unreleased]
 
+## [0.1.4] — 2026-12-12
+
+Feature release: HD Wallpapers grow up, Windows theme import, PackageKit.
+
+### Added
+- HD Wallpapers: "All" takes in Wallhaven (marked on its tiles; outside
+  Arch "All" is KDE Store + Wallhaven); Wallhaven comments for a
+  signed-in member.
+- AUR store: "Show pictures" for wallpaper sets that ship only an archive
+  (the download size is asked first), and a 2×2 collage of the set as the
+  second frame of the card.
+- Desktops install and remove through PackageKit on Fedora, openSUSE,
+  Debian and Ubuntu when the service runs; packages other programs still
+  need are not removed.
+- Smart autostart: shortcuts that pass validation, compositor config
+  lines that start a program only once, and a check after login that
+  repairs what it can and says the rest.
+- `rexon --recover` rolls back the look on every supported desktop, not
+  only Plasma.
+- The Wallpaper Engine tab runs waywallen installed from Flathub.
+- Languages: Brazilian Portuguese and Polish — the window, the distro
+  looks, the Wallpaper Engine tab, the guide and the README.
+- README and the release page: a table of which file to download for which
+  system.
+
+### Changed
+- The large view of a store wallpaper fetches the wallpaper file itself
+  (4K where the author uploaded it) instead of stretching a preview.
+- Wallpaper playlist: every row shows a thumbnail, the work's title and
+  "On screen now".
+- Windows theme import, checked on real files for every kind: .theme
+  files are read as Windows reads them, .msstyles resources and Windows
+  icons are decoded by Rexon itself, a damaged file is named plainly; the
+  original files of every import are kept in the package.
+- The release page carries one file per system (AppImage for x86_64 and
+  aarch64, deb, rpm, Arch package), one SHA256SUMS and one archive of
+  third-party sources.
+- The Extensions tab is tidy when empty: one install button, no "coming
+  soon" tiles or browse controls.
+- The Wallpaper Engine tab shows no vendor logo or second About; About
+  Rexon names the author of every credit and its text scrolls to the end.
+- Accessibility: focus frames appear for the keyboard only; every button
+  and slider has a spoken name.
+- Panel layouts install their missing applets, distro looks build their
+  missing AUR parts, instead of only warning.
+- Store tiles show a preparing sign while their picture loads; store
+  searches wait for a pause in typing.
+- Paths under the home folder are shown from ~.
+- The main window fits 1366×768 and 1280×800 screens.
+
+### Fixed
+- Cinnamon got only its file manager as a default program: the text editor,
+  image viewer and document viewer of current Mint/X-Apps packages
+  (`org.x.editor`, `org.x.viewer`, `org.x.reader`) and Celluloid for video
+  are now set, with the older short names as a fallback.
+- Package installs on Debian and other non-pacman systems waited 300 s for
+  lock files nobody held.
+- Animated Steam profile backgrounds were gone after a Steam change.
+- Requests through an HTTP(S) proxy timed out.
+- The Wallpaper Engine tab crashed on a daemon transport error; on a fresh
+  X11 system the stock output covered the desktop.
+- Clicks on empty desktop now reach web wallpapers on X11 under file
+  manager icons.
+- A Conky widget whose files name its own folder started without them;
+  Stop failed instead of waiting for the widget to exit.
+- SteamOS: "Switch" logs into Desktop Mode, and "Check / Repair" keeps it.
+- Uninstall removes the menu icons and autostart records the install put.
+- Leftover home copies of the engine next to its system package are
+  removed.
+- The mute check box said "lower the volume" in Russian and Ukrainian.
+- A start crash of the AppImage on Qt 6.12 (OpenSSL provider).
+
 ## [0.1.3] — 2026-12-04
 
 Feature release: ready-made packages and Caja actions.
@@ -135,7 +207,8 @@ First public release.
 - Live wallpapers (video, web, scenes, Wallpaper Engine wallpapers you
   own), powered by waywallen.
 
-[Unreleased]: https://github.com/wehrwolfmann/rexon/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/wehrwolfmann/rexon/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/wehrwolfmann/rexon/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/wehrwolfmann/rexon/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/wehrwolfmann/rexon/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/wehrwolfmann/rexon/compare/v0.1.0...v0.1.1
