@@ -1,0 +1,69 @@
+# Live check: Steam → Steam Backgrounds lists the ANIMATED profile backgrounds
+# of the inventory, not only the static ones. Needs the network and a Steam
+# client signed in on this computer: the access key (webapi_token) is got by
+# exchanging the client's login cookie (steam_token.rs), and only with it does
+# GetProfileItemsOwned return the animated backgrounds.
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+name = "steam-animated-backgrounds"
+description = """
+Steam → Steam Backgrounds: no "Animated backgrounds are not shown" line (the
+Steam client gave the access key), the "Animated (N)" filter has N > 0, and
+the filter shows animated cards with their badge. Read-only: nothing is
+applied."""
+branch = "test/robot-steam-animated-backgrounds"
+language = "en"
+allow = []
+settle = 1.5
+
+[stand]
+# The Steam folders of the live HOME, read-only in the stand HOME: the
+# client's cookie database (config/htmlcache) gives the access key, the
+# account's config gives the inventory owner.
+share = ["~/.local/share/Steam", "~/.steam"]
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Steam Backgrounds"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the inventory is loaded (Backgrounds found)"
+contains = "Backgrounds found:"
+timeout = 120
+
+# The cause first: when the cookie → access key exchange fails, this is the
+# line the person sees, and the report must name it rather than just "0".
+[[step]]
+do = "assert"
+label = "no \"Animated backgrounds are not shown\" line (the Steam client gave the access key)"
+contains = "Animated backgrounds are not shown"
+gone = true
+shot = true
+
+[[step]]
+do = "assert"
+label = "the Animated filter is not \"Animated (0)\""
+name = "Animated (0)"
+gone = true
+
+[[step]]
+do = "assert"
+label = "the Animated (N) filter is there"
+contains = "Animated ("
+role = ["push button", "button", "radio button", "check box", "toggle button"]
+
+[[step]]
+do = "press"
+label = "the Animated filter"
+contains = "Animated ("
+role = ["push button", "button", "radio button", "check box", "toggle button"]
+
+# The badge stands on the thumbnail of an animated background only.
+[[step]]
+do = "wait"
+label = "an animated card with its badge"
+contains = "🎞"
+timeout = 30
+shot = true

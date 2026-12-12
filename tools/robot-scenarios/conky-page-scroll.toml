@@ -1,0 +1,186 @@
+# A low window scrolls the whole Conky Widgets page: the running strip, the
+# screen map and "Widget sets" stood above the tile grid, outside anything
+# that scrolls, so in 1100×700 "Widget sets" was below the window edge and
+# the wheel did not move it (stand finding of 08.12.2026).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+name = "conky-page-scroll"
+description = """
+Appearance → Conky Widgets in a 1100×700 window with six local widgets, one
+of them running (the strip and the screen map are shown): the page opened
+again starts at its top, the mouse wheel over the strip brings "Widget sets"
+into the window, and the last tile of the grid is reachable too."""
+branch = "fix/conky-page-scroll"
+language = "en"
+allow = []
+settle = 1.5
+
+[stand]
+offline = true
+window_size = [1100, 700]
+
+[[stand.file]]
+path = "~/.config/conky/RobotAlpha/conky.conf"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    alignment = 'top_left', gap_x = 20, gap_y = 20,
+    minimum_width = 200, minimum_height = 40,
+    update_interval = 2, double_buffer = false,
+}
+conky.text = [[RobotAlpha]]
+"""
+[[stand.file]]
+path = "~/.config/conky/RobotBravo/conky.conf"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    alignment = 'top_left', gap_x = 20, gap_y = 20,
+    minimum_width = 200, minimum_height = 40,
+    update_interval = 2, double_buffer = false,
+}
+conky.text = [[RobotBravo]]
+"""
+[[stand.file]]
+path = "~/.config/conky/RobotCharlie/conky.conf"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    alignment = 'top_left', gap_x = 20, gap_y = 20,
+    minimum_width = 200, minimum_height = 40,
+    update_interval = 2, double_buffer = false,
+}
+conky.text = [[RobotCharlie]]
+"""
+[[stand.file]]
+path = "~/.config/conky/RobotDelta/conky.conf"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    alignment = 'top_left', gap_x = 20, gap_y = 20,
+    minimum_width = 200, minimum_height = 40,
+    update_interval = 2, double_buffer = false,
+}
+conky.text = [[RobotDelta]]
+"""
+[[stand.file]]
+path = "~/.config/conky/RobotEcho/conky.conf"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    alignment = 'top_left', gap_x = 20, gap_y = 20,
+    minimum_width = 200, minimum_height = 40,
+    update_interval = 2, double_buffer = false,
+}
+conky.text = [[RobotEcho]]
+"""
+[[stand.file]]
+path = "~/.config/conky/RobotFoxtrot/conky.conf"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    alignment = 'top_left', gap_x = 20, gap_y = 20,
+    minimum_width = 200, minimum_height = 40,
+    update_interval = 2, double_buffer = false,
+}
+conky.text = [[RobotFoxtrot]]
+"""
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Conky Widgets"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the RobotAlpha tile"
+name = "RobotAlpha"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "Start RobotAlpha: the strip and the screen map appear"
+name = "Start"
+role = "push button"
+in = "RobotAlpha"
+
+# The page opened again starts at its top: the strip is read on the screen,
+# not scrolled to. The header grows after the page opens (the strip, the
+# map, "Widget sets"), and the view used to stay where the tiles were, the
+# top of the header out of sight.
+[[step]]
+do = "open"
+label = "away to Icons"
+section = "Appearance"
+sub = "Icons"
+
+[[step]]
+do = "open"
+label = "back to Conky Widgets"
+section = "Appearance"
+sub = "Conky Widgets"
+
+[[step]]
+do = "wait"
+label = "the running strip at the top, without scrolling"
+name = "On the desktop now"
+ocr = true
+timeout = 20
+
+# Before the fix the grid collapsed to nothing under the strip and the map:
+# no tile was on screen at all.
+# As a person does it: the wheel over the strip, read on the screen, until
+# "Widget sets" shows. Before the fix the strip did not scroll at all.
+[[step]]
+do = "scroll"
+label = "the wheel over the strip down to «Widget sets»"
+name = "On the desktop now"
+ocr = true
+notches = 3
+until = "Widget sets"
+timeout = 40
+
+[[step]]
+do = "position"
+label = "«Widget sets» is inside the window"
+name = "Widget sets"
+within = "window"
+
+# The end of the page: the last tile of the grid.
+[[step]]
+do = "scroll"
+label = "the wheel down to the last tile"
+name = "Widget sets"
+ocr = true
+notches = 6
+until = "RobotFoxtrot"
+timeout = 90
+
+[[step]]
+do = "position"
+label = "the last tile is inside the window"
+name = "RobotFoxtrot"
+role = "list item"
+within = "window"
+
+[[step]]
+do = "press"
+label = "Stop RobotAlpha (its tile is scrolled to)"
+name = "Stop"
+role = "push button"
+in = "RobotAlpha"
+
+[[step]]
+do = "wait"
+label = "RobotAlpha: the button says Start again"
+name = "Start"
+role = "push button"
+in = "RobotAlpha"
+timeout = 20

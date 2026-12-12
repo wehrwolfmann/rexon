@@ -1,0 +1,112 @@
+# The window in Brazilian Portuguese: every main tab opens by its pt_BR
+# label and shows no untranslated English, and the Wallpaper Engine tab
+# speaks Portuguese too — both the rail and waywallen's own page (its pt_BR
+# catalog, backported as patch 0012).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+#
+# The waywallen pages publish nothing to AT-SPI (QmlMaterial), so those
+# steps read the screen with OCR (`ocr = true`; tesseract with the
+# Portuguese model `por.traineddata` in ~/.cache/rexon/tessdata).
+name = "pt-br-main-tabs"
+description = """
+A pt_BR window: Ambientes gráficos, Aparência, Extensões, Steam and
+Configurações open and show no English a person reads as interface text;
+the Wallpaper Engine tab has «Configurações» in the rail and waywallen's
+empty library offers «Detectar bibliotecas automaticamente», not the English
+«Auto detect libraries»: the vendor tab follows the window's language even
+though Qt shortens pt_BR to pt."""
+branch = "i18n/pt-br"
+language = "pt_BR"
+allow = []
+settle = 2
+
+[stand]
+offline = true
+
+[[step]]
+do = "open"
+section = "Ambientes gráficos"
+timeout = 60
+
+[[step]]
+do = "untranslated"
+label = "desktops"
+timeout = 10
+
+[[step]]
+do = "open"
+section = "Aparência"
+timeout = 60
+
+[[step]]
+do = "untranslated"
+label = "appearance"
+timeout = 10
+# "Layout do painel" is Portuguese: "layout" is the word waywallen's own
+# pt_BR catalog uses, the robot's English heuristic only sees "Layout".
+# "Default" is the name of a theme installed under /usr, not interface text.
+allow_english = ["Layout do painel", "Default"]
+
+[[step]]
+do = "open"
+section = "Extensões"
+timeout = 60
+
+[[step]]
+do = "untranslated"
+label = "extensions"
+timeout = 10
+
+[[step]]
+do = "open"
+section = "Steam"
+timeout = 60
+
+[[step]]
+do = "untranslated"
+label = "steam"
+timeout = 10
+# Portuguese: "fazer login" is the usual Brazilian wording (waywallen's own
+# "Iniciar ao fazer login"); the heuristic only sees the word "login".
+allow_english = ["Mostrar ao fazer login"]
+
+[[step]]
+do = "open"
+section = "Configurações"
+timeout = 60
+
+[[step]]
+do = "untranslated"
+label = "settings"
+timeout = 10
+# Portuguese, see the Steam step: "ao fazer login" is waywallen's wording.
+allow_english = ["Iniciar ao fazer login", "O Rexon vai iniciar na bandeja ao fazer login, sem mostrar a janela"]
+
+[[step]]
+do = "open"
+section = "Wallpaper Engine"
+timeout = 60
+
+[[step]]
+do = "assert"
+# The rail item labels come from waywallen's catalog (context `Window`).
+label = "the rail item in Portuguese"
+name = "Configurações"
+role = "push button"
+timeout = 90
+
+[[step]]
+do = "wait"
+label = "waywallen's own page in Portuguese"
+contains = "Detectar bibliotecas automaticamente"
+ocr = true
+timeout = 90
+
+[[step]]
+do = "untranslated"
+label = "the waywallen page"
+ocr = true
+timeout = 5
+# waywallen's own pt_BR choices (waywallen#466): the rail keeps "Wallpapers"
+# because "Papéis de parede" does not fit there, and "Status" is Portuguese too.
+allow_english = ["Wallpapers", "Status"]

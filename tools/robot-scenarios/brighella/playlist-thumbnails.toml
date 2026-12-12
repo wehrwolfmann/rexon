@@ -1,0 +1,233 @@
+# Wallpaper playlist rows show WHICH wallpaper they are (owner's decision for
+# 0.1.4): a thumbnail at the start of every row, "On screen now" on the row the
+# playlist shows, and the thumbnail opens the shared large view. The stand gets
+# its own pictures and a clip (tools/robot-scenarios/media/robot-playlist-*,
+# made with ffmpeg's test sources), nothing of this machine is read; the
+# playlist is off, so nothing is applied to the desktop. 1366×700 — the narrow
+# window: a row never runs past the window edge.
+# Steps `own_pictures`, `no_overlap`, `script` are Brighella's; the files a row's
+# thumbnail comes from are Rexon's fact (`card_picture_sources`, `playlist:<key>`).
+name = "playlist-thumbnails"
+description = """
+Appearance → HD Wallpapers → ⚙️ Settings → Wallpaper playlist, Russian, 1366×700,
+three pictures and a clip: within 60 s every row's thumbnail shows its own
+picture (the clip — a frame of it), exactly one row says "Сейчас на экране",
+the rows and their parts do not overlap and stay inside the window, and
+pressing a thumbnail opens the large view of that wallpaper."""
+branch = "fix/playlist-thumbnails"
+language = "ru"
+allow = []
+
+[stand]
+window_size = [1366, 700]
+offline = true
+
+[[stand.file]]
+path = "~/Pictures/robot-playlist-fractal.png"
+from = "tools/robot-scenarios/media/robot-playlist-fractal.png"
+
+[[stand.file]]
+path = "~/Pictures/robot-playlist-bars.jpg"
+from = "tools/robot-scenarios/media/robot-playlist-bars.jpg"
+
+[[stand.file]]
+path = "~/Pictures/robot-playlist-pattern.png"
+from = "tools/robot-scenarios/media/robot-playlist-pattern.png"
+
+[[stand.file]]
+path = "~/Videos/robot-playlist-clip.mp4"
+from = "tools/robot-scenarios/media/robot-playlist-clip.mp4"
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/rexon/settings.json"
+text = """{"wallpaper_playlist": {"playlists": [{"enabled": false, "order": "sequential",
+ "interval_min": 0, "on_login": false, "target": "all", "items": [
+ {"source": {"kind": "file", "path": "{home}/Pictures/robot-playlist-fractal.png", "format": "static"}, "name": "Robot fractal"},
+ {"source": {"kind": "file", "path": "{home}/Pictures/robot-playlist-bars.jpg", "format": "static"}, "name": "Robot bars"},
+ {"source": {"kind": "file", "path": "{home}/Videos/robot-playlist-clip.mp4", "format": "video"}, "name": "Robot clip"},
+ {"source": {"kind": "file", "path": "{home}/Pictures/robot-playlist-pattern.png", "format": "static"}}]}]}}"""
+
+[[stand.file]]
+path = "$XDG_STATE_HOME/rexon/wallpaper-playlist.json"
+text = """{"targets": {"all": {"current": "file:{home}/Pictures/robot-playlist-bars.jpg"}}}"""
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Оформление"
+sub = "Обои HD"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "the section's settings view"
+name = "⚙️ Настройки"
+role = ["push button", "toggle button"]
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the playlist rows"
+name = "Robot fractal"
+role = "list item"
+timeout = 30
+
+# 700 px high: the list starts at the bottom edge; bring all four rows in view.
+[[step]]
+do = "scroll"
+label = "scroll the list into view"
+name = "Robot fractal"
+role = "list item"
+notches = 6
+
+[[step]]
+do = "own_pictures"
+label = "every row its own thumbnail (the clip: its frame)"
+role = "push button"
+contains = "Открыть крупно: "
+part = [0.0, 0.0, 1.0, 1.0]
+waiting = ["Загрузка превью"]
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "a thumbnail for each of the four rows"
+role = "push button"
+contains = "Открыть крупно: "
+min_count = 4
+
+[[step]]
+do = "script"
+label = "exactly one row is on screen now"
+contains = "Сейчас на экране"
+script = "cyrillic"
+min_count = 1
+max_count = 1
+
+[[step]]
+do = "assert"
+label = "the mark stands in the row of the current wallpaper"
+contains = "Сейчас на экране"
+in = "Robot bars"
+
+[[step]]
+do = "position"
+label = "the title right after the thumbnail"
+name = "Robot fractal"
+role = "label"
+right_of = { name = "Открыть крупно: Robot fractal", role = "push button" }
+max_gap = 24
+within = "window"
+
+[[step]]
+do = "position"
+label = "Remove stays inside the narrow window"
+name = "Убрать из плейлиста"
+role = "push button"
+in = "Robot clip"
+right_of = { name = "Robot clip", role = "label" }
+within = "window"
+
+# One column: every row is as wide as the reading column (800 px), so the
+# kind, "On screen now" and ▲ ▼ ✕ of every row stand at the same places —
+# ✕ of each row right under ✕ of the row above.
+[[step]]
+do = "assert"
+label = "row \"Robot fractal\" is as wide as the others"
+name = "Robot fractal"
+role = "list item"
+min_width = 800
+max_width = 800
+
+[[step]]
+do = "assert"
+label = "row \"Robot bars\" is as wide as the others"
+name = "Robot bars"
+role = "list item"
+min_width = 800
+max_width = 800
+
+[[step]]
+do = "assert"
+label = "row \"Robot clip\" is as wide as the others"
+name = "Robot clip"
+role = "list item"
+min_width = 800
+max_width = 800
+
+[[step]]
+do = "assert"
+label = "row \"robot-playlist-pattern.png\" is as wide as the others"
+name = "robot-playlist-pattern.png"
+role = "list item"
+min_width = 800
+max_width = 800
+
+[[step]]
+do = "position"
+label = "✕ of \"Robot bars\" under ✕ of \"Robot fractal\""
+name = "Убрать из плейлиста"
+role = "push button"
+in = "Robot bars"
+below = { name = "Убрать из плейлиста", role = "push button", in = "Robot fractal" }
+max_gap = 40
+
+[[step]]
+do = "position"
+label = "✕ of \"Robot clip\" under ✕ of \"Robot bars\""
+name = "Убрать из плейлиста"
+role = "push button"
+in = "Robot clip"
+below = { name = "Убрать из плейлиста", role = "push button", in = "Robot bars" }
+max_gap = 40
+
+[[step]]
+do = "position"
+label = "✕ of \"robot-playlist-pattern.png\" under ✕ of \"Robot clip\""
+name = "Убрать из плейлиста"
+role = "push button"
+in = "robot-playlist-pattern.png"
+below = { name = "Убрать из плейлиста", role = "push button", in = "Robot clip" }
+max_gap = 40
+
+[[step]]
+do = "no_overlap"
+label = "nothing of a row runs into anything"
+role = "list item"
+window = "main"
+
+[[step]]
+do = "shot"
+
+[[step]]
+do = "press"
+label = "the fractal's thumbnail"
+name = "Открыть крупно: Robot fractal"
+role = "push button"
+
+[[step]]
+do = "wait"
+label = "the large view of that wallpaper"
+name = "Крупный просмотр: Robot fractal"
+timeout = 20
+
+[[step]]
+do = "shot"
+
+[[step]]
+do = "key"
+key = "Escape"
+
+[[step]]
+do = "wait"
+label = "the large view closed"
+name = "Крупный просмотр: Robot fractal"
+gone = true
+timeout = 10

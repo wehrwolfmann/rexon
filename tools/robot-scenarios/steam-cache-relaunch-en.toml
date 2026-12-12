@@ -1,0 +1,104 @@
+# A cache written in one language is read by the next start in another
+# (the Steam caches of 08.12.2026: an English window kept showing the
+# Russian names a Russian start had cached, offline forever). One stand,
+# two starts: Russian first — it writes its caches into the stand profile —
+# then English with the SAME profile (do = "relaunch"): the bought clip is
+# under its original name, no card has a Cyrillic letter, and the count of
+# clips is the same as in Russian.
+# Red before "Steam: caches remember their language; a foreign cache shows
+# original names" (fix/steam-cache-language), green with it.
+name = "steam-cache-relaunch-en"
+description = """
+Steam → Startup Movie in Russian, then the window started again in English
+with the profile the Russian start left: «Special Delivery», no Cyrillic,
+as many clips as before."""
+branch = "fix/steam-cache-language"
+language = "ru"
+allow = []
+
+[stand]
+offline = true
+
+[[stand.file]]
+path = "~/.steam/registry.vdf"
+text = """
+"Registry"
+{
+	"HKCU"
+	{
+		"Software"
+		{
+			"Valve"
+			{
+				"Steam"
+				{
+					"language"		"russian"
+				}
+			}
+		}
+	}
+}
+"""
+
+[[stand.file]]
+path = "~/.local/share/Steam/userdata/1/config/localconfig.vdf"
+text = """
+"UserLocalConfigStore"
+{
+	"GetStartupMovies"		"[{\\"communityitemid\\":\\"34806265960\\",\\"name\\":\\"Special Delivery\\",\\"item_title\\":\\"Специальная доставка\\",\\"appid\\":2861720,\\"item_class\\":17}]"
+}
+"""
+
+[[stand.file]]
+path = "~/.local/share/Steam/config/communityitemscache/startupmovies/34806265960_robot.webm"
+text = "not a real movie"
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Видеозаставка"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "Russian: the bought clip under Steam's Russian title"
+name = "Специальная доставка"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "Russian: the count of clips"
+contains = "Доступно видеозаставок: 1"
+timeout = 30
+
+[[step]]
+do = "relaunch"
+language = "en"
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Startup Movie"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "English: the bought clip under its original name"
+name = "Special Delivery"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "English: as many clips as in Russian"
+contains = "Startup movies available: 1"
+timeout = 30
+
+[[step]]
+do = "script"
+label = "English: no card in Cyrillic"
+script = "cyrillic"
+role = "list item"
+max_count = 0
+timeout = 5

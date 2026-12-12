@@ -1,0 +1,257 @@
+{
+ "ts": 1796744159,
+ "sid": "76561197960265729",
+ "lang": "russian",
+ "items": [
+  {
+   "id": "9000000001",
+   "name": "Lady Z",
+   "game": "Shadowrun Returns",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/234650/407226be11a4a5c10a1eec02eef386232f1834ec.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/234650/407226be11a4a5c10a1eec02eef386232f1834ec.jpg",
+   "animated": false,
+   "equipped": true,
+   "original_name": "Lady Z"
+  },
+  {
+   "id": "9000000002",
+   "name": "Last Autumn (Фон профиля)",
+   "game": "ATOM RPG Trudograd",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/1139940/9c413ea848eabcd078820d0a8327d83d04bc1aec.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/1139940/9c413ea848eabcd078820d0a8327d83d04bc1aec.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Last Autumn (Profile Background)"
+  },
+  {
+   "id": "9000000003",
+   "name": "Aftershock",
+   "game": "Battlefield 3™ ",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/1238820/d3d656759aab1d1b125f39d2e52fe1cff4a739a8.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/1238820/d3d656759aab1d1b125f39d2e52fe1cff4a739a8.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Aftershock"
+  },
+  {
+   "id": "9000000004",
+   "name": "Baptism",
+   "game": "BioShock Infinite",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/8870/17261fff5c7f9109b811b0b1f1aeb59d9f28feb6.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/8870/17261fff5c7f9109b811b0b1f1aeb59d9f28feb6.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Baptism"
+  },
+  {
+   "id": "9000000005",
+   "name": "Chivalry 2 (Фон профиля)",
+   "game": "Chivalry 2",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/1824220/670e4e7f27e64d61f822a758e2d6b4c6c5761a5f.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/1824220/670e4e7f27e64d61f822a758e2d6b4c6c5761a5f.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Chivalry 2 (Profile Background)"
+  },
+  {
+   "id": "9000000006",
+   "name": "Detroit by night",
+   "game": "Detroit: Become Human",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/1222140/c70ab15245f0cf56b8d0da1929b178259e5bbad3.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/1222140/c70ab15245f0cf56b8d0da1929b178259e5bbad3.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Detroit by night"
+  },
+  {
+   "id": "9000000007",
+   "name": "Train Simulator 2022 - Birmingham Cross City",
+   "game": "Dovetail Publisher Weekend 2022",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/1877660/4951e727c946e602baab6a6ae88c714500c6465b.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/1877660/4951e727c946e602baab6a6ae88c714500c6465b.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Train Simulator 2022 - Birmingham Cross City"
+  },
+  {
+   "id": "9000000008",
+   "name": "Train Sim World 3: Kassel – Wurzburg",
+   "game": "Festival of Rail 2023",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/2294820/60b53a06fe8547d1d447c66695386ab70c03e3f8.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/2294820/60b53a06fe8547d1d447c66695386ab70c03e3f8.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Train Sim World 3: Kassel – Wurzburg"
+  },
+  {
+   "id": "9000000009",
+   "name": "DL 2 Bloody Ties Profile Background",
+   "game": "Dying Light 2 Weekend Deal",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/1847000/83a04fe718400b033ebe01824bdec53950feb5c2.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/1847000/83a04fe718400b033ebe01824bdec53950feb5c2.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "DL 2 Bloody Ties Profile Background"
+  },
+  {
+   "id": "9000000010",
+   "name": "Troll (Фон профиля)",
+   "game": "Eador. Masters of the Broken World",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/232050/aea11c4580cf2fe992027f477c49bae3c86a5854.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/232050/aea11c4580cf2fe992027f477c49bae3c86a5854.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Troll (Profile Background)"
+  },
+  {
+   "id": "9000000011",
+   "name": "Гордон и Аликс",
+   "game": "Half-Life 2",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/220/67d74b5e51e68cf032257d1e9fc8fbaff96b1a82.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/220/67d74b5e51e68cf032257d1e9fc8fbaff96b1a82.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Gordon & Alyx (Profile Background)"
+  },
+  {
+   "id": "9000000012",
+   "name": "Технология Альянса",
+   "game": "Half-Life 2",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/220/aeb8eeb516d08fee0757acb2aef5cbf3efb7d15f.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/220/aeb8eeb516d08fee0757acb2aef5cbf3efb7d15f.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Combine Technology"
+  },
+  {
+   "id": "9000000013",
+   "name": "Мультиплеерный профиль",
+   "game": "Steam China — фестиваль мультиплееров",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/3923090/0cefa591791d61179239291686d94bafcbee3bf1.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/3923090/0cefa591791d61179239291686d94bafcbee3bf1.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Multiplayer Profile"
+  },
+  {
+   "id": "9000000014",
+   "name": "Одержимые механизмы — фон профиля",
+   "game": "«Страхи в Steam» 2023 года",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/2603600/c946e0649df903077a4eaa1b30cb037f2a684693.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/2603600/c946e0649df903077a4eaa1b30cb037f2a684693.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Ghosts in the Machine - Background"
+  },
+  {
+   "id": "9000000015",
+   "name": "Confrontation",
+   "game": "Аллоды Онлайн",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/381640/dd60d55b8a0363eac7c81dad074efef4f4be94c3.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/381640/dd60d55b8a0363eac7c81dad074efef4f4be94c3.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Confrontation"
+  },
+  {
+   "id": "9000000016",
+   "name": "Геральт (фон профиля)",
+   "game": "Ведьмак 3: Дикая Охота — Обновлённое издание",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/292030/34e9759c41ad208c8b701d5116be837da23bbbf0.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/292030/34e9759c41ad208c8b701d5116be837da23bbbf0.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Geralt (Profile Background)"
+  },
+  {
+   "id": "9000000017",
+   "name": "Весенняя экспресс-доставка — фон профиля",
+   "game": "Весенняя распродажа 2024 года",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/2855140/fda4fdeb85a59563cf324600f9e23477861a02d5.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/2855140/fda4fdeb85a59563cf324600f9e23477861a02d5.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Swift Spring Delivery - Background"
+  },
+  {
+   "id": "9000000018",
+   "name": "Tunak Tunak Tun от Альянса",
+   "game": "Двадцатилетие Steam",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/2598440/83b8f45e22d32a4ba48f0031145680e065e3a6d8.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/2598440/83b8f45e22d32a4ba48f0031145680e065e3a6d8.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Combine Tunak Tunak Tun"
+  },
+  {
+   "id": "9000000019",
+   "name": "Однажды в спальне",
+   "game": "Дебютная коллекция",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/1263950/33efa73e582993f87e544d4774e53424ddcb14fe.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/1263950/33efa73e582993f87e544d4774e53424ddcb14fe.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Bedroom Scene"
+  },
+  {
+   "id": "9000000020",
+   "name": "Солнце, песок и сёрфинг — фон профиля",
+   "game": "Летняя распродажа 2024 года",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/2861690/45c9dc610960631bba87e510f19f7515db3026d2.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/2861690/45c9dc610960631bba87e510f19f7515db3026d2.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Sun, Sand, and Surf - Background"
+  },
+  {
+   "id": "9000000021",
+   "name": "Безмятежный голубой",
+   "game": "Зимняя распродажа 2024 года",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/2861720/4f654a577e87dff54c408f2aeb69c82f71a0ffc7.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/2861720/4f654a577e87dff54c408f2aeb69c82f71a0ffc7.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Blissful Blue"
+  },
+  {
+   "id": "9000000022",
+   "name": "Кинотеатр с привидениями — фон профиля",
+   "game": "Фестиваль «Страхи в Steam» 2024 года",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/3257180/abce633aa8ba0492483acaf2438bc5f45e755b34.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/3257180/abce633aa8ba0492483acaf2438bc5f45e755b34.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Haunted Theater - Background"
+  },
+  {
+   "id": "9000000023",
+   "name": "Иммерсивные истории — фон профиля",
+   "game": "Фестиваль иммерсивных историй",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/4101120/b2fcb2d713c551f27eddd77629eae65e1a49134f.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/4101120/b2fcb2d713c551f27eddd77629eae65e1a49134f.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Immersive Storylines - Background"
+  },
+  {
+   "id": "9000000024",
+   "name": "ТИХИЙ ДЭН (Фон профиля)",
+   "game": "ТИХИЙ ДЭН",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/3543420/2e37f7cd3431f8e39dd190137a03605b45c57dcf.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/3543420/2e37f7cd3431f8e39dd190137a03605b45c57dcf.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "QUIET DAN"
+  },
+  {
+   "id": "9000000025",
+   "name": "Pete",
+   "game": "Петька и Василий Иванович Спасают Галактику. Перезагрузка",
+   "url": "https://shared.steamstatic.com/community_assets/images/items/415610/a32a6a46c7d0f1321cfc96b5d6ea939785b01c8e.jpg",
+   "preview": "https://shared.steamstatic.com/community_assets/images/items/415610/a32a6a46c7d0f1321cfc96b5d6ea939785b01c8e.jpg",
+   "animated": false,
+   "equipped": false,
+   "original_name": "Pete"
+  }
+ ]
+}

@@ -3,7 +3,6 @@
 //! A port of the logic of the former Python package `rexon/`. Each module is
 //! checked byte for byte against the Python original (golden tests).
 
-pub mod a11y_scenario;
 pub mod accent;
 pub mod aeroshell;
 pub mod animations;
@@ -73,7 +72,6 @@ pub mod de_progress;
 pub mod deepin_treeland;
 pub mod defaults;
 pub mod desktop_shell;
-pub mod desktop_stand;
 pub mod distro_compat;
 pub mod distro_looks;
 pub mod dm_autologin;
@@ -220,7 +218,6 @@ pub mod update_guard;
 pub mod upscaler;
 pub mod user_props;
 pub mod utils;
-pub mod visual_compare;
 pub mod wallhaven;
 pub mod wallhaven_comments;
 pub mod wallpaper;

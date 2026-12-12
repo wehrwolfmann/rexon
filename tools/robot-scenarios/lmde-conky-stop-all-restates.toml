@@ -1,0 +1,87 @@
+# «Stop all» when the widget's windows had already closed by themselves
+# (LMDE 7, 08.12.2026): the answer «No Conky widgets are running» came, and
+# the tile kept «Active» and «Stop» — the page did not read the tiles again
+# when there was nothing to stop. The stand's widget closes itself after a
+# few updates (`total_run_times`), as a widget whose windows went away.
+# Red on test/debian-lmde (64d9eca9): the tile still says Stop 40 s later.
+name = "lmde-conky-stop-all-restates"
+description = """
+A widget runs, then its window closes by itself; «Stop all» says nothing
+runs, and the tile says Start once the page is read again."""
+branch = "fix/lmde-small-issues"
+language = "en"
+allow = ["Stop all"]
+settle = 1.0
+
+[stand]
+distro = "lmde"
+offline = true
+
+[[stand.file]]
+path = "~/.config/conky/RobotShort/conky.conf"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    alignment = 'top_left', gap_x = 20, gap_y = 20,
+    minimum_width = 200, minimum_height = 40,
+    update_interval = 1, double_buffer = false,
+    total_run_times = 50,
+}
+conky.text = [[Robot short-lived widget]]
+"""
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Conky Widgets"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the RobotShort tile"
+name = "RobotShort"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "Start RobotShort"
+name = "Start"
+role = "push button"
+in = "RobotShort"
+
+[[step]]
+do = "wait"
+label = "it runs: the button says Stop"
+name = "Stop"
+role = "push button"
+in = "RobotShort"
+timeout = 30
+
+[[step]]
+do = "sleep"
+seconds = 25
+
+[[step]]
+do = "press"
+label = "Stop all"
+name = "Stop all"
+role = "push button"
+window = "main"
+settle = 0
+
+[[step]]
+do = "wait"
+label = "the answer: nothing runs"
+contains = "No Conky widgets are running"
+timeout = 10
+
+[[step]]
+do = "wait"
+label = "the tile says Start (the page is read again; offline it takes ~4 s)"
+name = "Start"
+role = "push button"
+in = "RobotShort"
+within_seconds = 10
+timeout = 30

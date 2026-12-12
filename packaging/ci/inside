@@ -172,11 +172,13 @@ install_build_deps() {
 # programs Rexon runs, QML modules and Qt plugins it loads, fonts. The PKGBUILD
 # depends of Arch, translated; the libraries come from dpkg-shlibdeps / rpm's
 # own ELF scan. Arch-only entries (pacman-contrib) have no counterpart.
-# FUSE: the bundled waywallen daemon is an AppImage.
+# FUSE: the bundled waywallen daemon is an AppImage. dconf: the GSettings
+# backend; without it GLib falls back to a memory backend and settings
+# Rexon writes through gsettings are lost when the process exits.
 # --------------------------------------------------------------------------
 
 DEB_RUNTIME=(bash dbus polkitd pkexec curl ffmpeg mpv libarchive-tools xvfb fuse3
-  hicolor-icon-theme fonts-noto-core fonts-noto-color-emoji qt6ct
+  hicolor-icon-theme fonts-noto-core fonts-noto-color-emoji qt6ct dconf-gsettings-backend
   qt6-translations-l10n qt6-svg-plugins qt6-image-formats-plugins qt6-wayland
   qt6-qpa-plugins qml6-module-qtquick qml6-module-qtquick-controls
   qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtquick-dialogs
@@ -185,11 +187,12 @@ DEB_RUNTIME=(bash dbus polkitd pkexec curl ffmpeg mpv libarchive-tools xvfb fuse
   qml6-module-qtmultimedia qml6-module-qtwebengine qml6-module-qt-labs-platform
   qml6-module-org-kde-layershell libvulkan1 libgl1-mesa-dri)
 FEDORA_RUNTIME=(bash dbus polkit curl /usr/bin/ffmpeg mpv bsdtar xorg-x11-server-Xvfb fuse3
-  hicolor-icon-theme google-noto-sans-fonts google-noto-color-emoji-fonts qt6ct
+  hicolor-icon-theme google-noto-sans-fonts google-noto-color-emoji-fonts qt6ct dconf
   qt6-qttranslations qt6-qtsvg qt6-qtimageformats qt6-qtwayland qt6-qtdeclarative
   qt6-qtmultimedia qt6-qtwebengine layer-shell-qt vulkan-loader mesa-dri-drivers)
 SUSE_RUNTIME=(bash dbus-1 polkit curl /usr/bin/ffmpeg mpv bsdtar xorg-x11-server-Xvfb fuse3
   hicolor-icon-theme google-noto-sans-fonts google-noto-coloremoji-fonts qt6ct
+  gsettings-backend-dconf
   qt6-translations libQt6Svg6 qt6-imageformats qt6-wayland qt6-declarative-imports
   qt6-multimedia-imports qt6-webengine-imports layer-shell-qt6 libvulkan1 Mesa-dri)
 
@@ -286,7 +289,7 @@ build_arch() {
   mkdir -p "$DL/cargo-arch"
   chown -R builder "$d" "$DL/makepkg-src" "$DL/cargo-arch"
   git config --system --add safe.directory '*'
-  local env=(MAKEFLAGS="-j$JOBS" SRCDEST="$DL/makepkg-src" PKGDEST="$d" CARGO_HOME="$DL/cargo-arch")
+  local env=(MAKEFLAGS="-j$JOBS" SRCDEST="$DL/makepkg-src" PKGDEST="$d" CARGO_HOME="$DL/cargo-arch" REXON_BUILD_ROBOT=1)
   [[ -n ${CARGO_PROFILE_RELEASE_LTO:-} ]] && env+=(CARGO_PROFILE_RELEASE_LTO="$CARGO_PROFILE_RELEASE_LTO")
   info "makepkg rexon $ver"
   (cd "$d" && runuser -u builder -- env "${env[@]}" makepkg -d --noconfirm)
@@ -319,7 +322,7 @@ build_tree() {
   pkgver=$ver
   info "sources of Rexon $pkgver"
   fetch_sources
-  export QMAKE=/usr/bin/qmake6 MAKEFLAGS="-j$JOBS" CARGO_BUILD_JOBS=$JOBS
+  export QMAKE=/usr/bin/qmake6 MAKEFLAGS="-j$JOBS" CARGO_BUILD_JOBS=$JOBS REXON_BUILD_ROBOT=1
   [[ -x $QMAKE ]] || QMAKE=$(command -v qmake6 || command -v qmake-qt6)
   # Hardening flags of a distribution build; package-build passes them to
   # the C++ parts and lito (which keeps its own -O and drops _FORTIFY_SOURCE).
@@ -383,13 +386,14 @@ engine_needs() {
 build_deb() {
   build_tree
   local ver=$pkgver distro suffix deb shlibs files=() f
-  # Debian testing has no VERSION_ID: its codename names the build.
+  # Debian builds are named by codename (+trixie, +forky): people know their
+  # release by it, and testing has no VERSION_ID at all.
   distro=$(. /etc/os-release && echo "${ID}${VERSION_ID:-${VERSION_CODENAME:-}}")
   case $distro in
-    debian*) suffix=$(. /etc/os-release && echo "${VERSION_ID:+deb$VERSION_ID}")
-             suffix=${suffix:-$(. /etc/os-release && echo "$VERSION_CODENAME")} ;;
+    debian*) suffix=$(. /etc/os-release && echo "$VERSION_CODENAME") ;;
     *) suffix=$distro ;;
   esac
+  [[ -n $suffix ]] || die "no release name for the package of $distro"
   info "deb for $distro"
   # Library dependencies of every ELF file but the ones above.
   while IFS= read -r -d '' f; do
@@ -616,14 +620,14 @@ test_install() {
 
   info "accessibility robot (Xvfb)"
   install -m755 "$OUT/rexon-a11y-robot" /usr/local/bin/rexon-a11y-robot
-  # The Wallpaper Engine tab finds the bundled daemon: "About waywallen" is
-  # on its rail only when the daemon answered.
+  # The Wallpaper Engine tab finds the bundled daemon: «Settings» is on its
+  # rail only when the daemon answered (and the rail shows no vendor branding).
   local scens=(package-smoke) scen rc
   if [[ -e /usr/lib/rexon/engine/waywallen.AppImage ]]; then
     # Found by this check on Qt 6.10 (Ubuntu 26.04): the vendored pages stayed
     # empty while a QmlMaterial type cycle never finished loading
     # (tools/qml_material_patches/0001-menu-no-type-cycle.patch).
-    scens+=(we-about-waywallen)
+    scens+=(we-tab-rail)
   fi
   local fuse_env=("${fuse[@]}")
   [[ -e /dev/fuse ]] || fuse_env=(APPIMAGE_EXTRACT_AND_RUN=1)

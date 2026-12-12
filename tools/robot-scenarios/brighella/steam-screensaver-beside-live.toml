@@ -1,0 +1,110 @@
+# Steam → Screensaver with the person's real Steam: the page fits a maximized
+# 1920×1080 window and the Rexon settings stand in a column RIGHT of the large
+# card (branch feat/steam-screensaver-layout, checked with fix/steam-pages-fit).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# Needs Brighella with the steps position, not_blank, script and the XDG
+# share (github.com/wehrwolfmann/brighella, steps/layout-relations): run with
+# `brighella --window …/rexon-main-window`, not the old rexon-a11y-robot.
+# Read-only on purpose: allow is empty, nothing is saved or applied.
+name = "steam-screensaver-beside-live"
+description = """
+Steam → Screensaver at 1920×1000 with this machine's Steam (read-only): the Game
+Slideshow card selected, nothing scrolls; «Extra settings from Rexon» and its
+check boxes stand right of the card's picture and title, side by side with
+them (left edge of the settings past the right edge of the card, the two
+overlapping vertically), everything inside the window."""
+branch = "fix/steam-pages-fit"
+language = "en"
+allow = []
+
+[stand]
+# The real Steam of this machine and Rexon's own cache of it, READ-ONLY
+# (bubblewrap --ro-bind), and no network (--unshare-net): the window reads
+# the account as it is, writes nothing into it and sends nothing to Steam.
+# The cache files are named by the account number; `*` keeps it out of here.
+# On a machine without a Steam account the steps below fail on "not found".
+offline = true
+window_size = [1920, 1000]
+share = [
+  "~/.local/share/Steam",
+  "~/.steam",
+  "$XDG_CACHE_HOME/rexon/steam_profile_inventory_*.json",
+  "$XDG_CACHE_HOME/rexon/steam_splash_items_*.json",
+  "$XDG_CACHE_HOME/rexon/steam_profile_thumb",
+  "$XDG_CACHE_HOME/rexon/steam_profile_bg",
+  "$XDG_DATA_HOME/rexon/steam-shop-movies",
+]
+
+# A fresh profile on the stand: Rexon offers its tour over the page.
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "No, thanks"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Screensaver"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the cards are loaded"
+name = "Game Slideshow"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "select the Game Slideshow card"
+name = "Game Slideshow"
+role = "list item"
+
+[[step]]
+do = "wait"
+label = "its Rexon settings are on screen"
+name = "Extra settings from Rexon"
+timeout = 20
+
+[[step]]
+do = "fits"
+label = "nothing scrolls"
+
+[[step]]
+do = "position"
+label = "the settings heading stands right of the card title"
+name = "Extra settings from Rexon"
+right_of = { name = "Game Slideshow", role = "label" }
+min_gap = 8
+within = "window"
+
+# The card's picture is the first «Open large view» of the page; the grid
+# cards' own ones lie lower and would not overlap the check box.
+[[step]]
+do = "position"
+label = "the clock check box stands right of the card picture"
+name = "Show the clock"
+role = "check box"
+right_of = { name = "Open large view", role = "push button" }
+min_gap = 8
+within = "window"
+
+[[step]]
+do = "position"
+label = "the game artwork check box stands right of the card picture"
+name = "Game artwork"
+role = "check box"
+right_of = { name = "Open large view", role = "push button" }
+min_gap = 8
+
+[[step]]
+do = "position"
+label = "the card's buttons are inside the window"
+name = "Watch Full Screen"
+role = "push button"
+within = "window"
+
+[[step]]
+do = "shot"

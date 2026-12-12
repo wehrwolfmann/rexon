@@ -1,0 +1,97 @@
+# Boot splash section: names, pictures and duplicates of the tiles (branch
+# fix/plymouth-previews-names). Needs the network for the KDE Store page.
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# Steps `pictures` and `unique` are Brighella's (github.com/wehrwolfmann/brighella):
+# run with `brighella --window …/rexon-main-window`, not the old rexon-a11y-robot.
+# Hence this folder: the copy of the engine in rexon-core (its `--all` and the
+# test that parses every scenario) reads only the top level of robot-scenarios.
+name = "plymouth-previews-names"
+description = """
+Appearance → Boot Splash (Plymouth), Russian interface: Plymouth's own
+"spinner" theme is shown as "Spinner", not by the Russian line of its
+description file ("Числовое поле с кнопками", the Qt spin box). While the
+real splash frames are being taken, and while the store pictures come, no
+tile is an empty dark box: it shows "Готовлю превью…" or a picture that is
+not one colour, and the same when all of them are drawn. No item of the grid (the system themes and the KDE
+Store page) is shown twice. Nothing is installed or applied."""
+branch = "fix/plymouth-previews-names"
+language = "ru"
+allow = []
+settle = 1.5
+
+# A fresh profile on the stand: Rexon offers its tour, and the dimmed layer
+# under the offer takes the wheel the side panel needs.
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Оформление"
+sub = "Заставка загрузки (Plymouth)"
+timeout = 60
+
+# (a) The theme name is a proper name.
+[[step]]
+do = "wait"
+label = "the spinner tile is named Spinner"
+name = "Spinner"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "no tile named after the Qt spin box"
+contains = "Числовое поле"
+gone = true
+timeout = 5
+
+# (b) While the frames are being taken: a stand-in or a picture, never an empty
+# tile. A KDE Store tile whose picture is still on its way shows the same
+# "⏳ Готовлю превью…" (fix/store-preview-placeholder; before it, such a tile
+# was an empty dark box and failed here). The picture is the top 170 of the
+# 285 pixels of a tile; side panel rows are list items too, min_height keeps
+# them out.
+[[step]]
+do = "pictures"
+label = "no empty tile while the frames are taken"
+role = "list item"
+min_height = 200
+part = [0.03, 0.03, 0.97, 0.57]
+waiting = ["Готовлю превью"]
+settle = 0
+
+[[step]]
+do = "wait"
+label = "every frame is taken"
+contains = "Готовлю превью"
+gone = true
+timeout = 240
+
+[[step]]
+do = "pictures"
+label = "no empty tile once the frames are taken"
+role = "list item"
+min_height = 200
+part = [0.03, 0.03, 0.97, 0.57]
+waiting = ["Готовлю превью"]
+
+# (c) The store page is in: no item twice (two uploads with one title are two
+# items — the KDE Store has two "Tomo Plymouth Boot Splash", ids 2383020 and
+# 2383021).
+[[step]]
+do = "wait"
+label = "the store page"
+name = "Tomo Plymouth Boot Splash"
+role = "list item"
+timeout = 90
+optional = true
+
+[[step]]
+do = "unique"
+label = "no item shown twice"
+role = "list item"
+min_height = 200

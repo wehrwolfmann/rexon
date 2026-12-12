@@ -1,0 +1,43 @@
+# Smart autostart (variant G): Rexon in the tray starts ONCE at login — wayfire.
+name = "autostart-session-wayfire"
+description = """
+Wayfire with its autostart plugin: no XDG autostart, the line starts Rexon.
+The record is the one the window writes (`Exec=<rexon> --tray`); before the
+session starts `rexon --autostart-sync` writes the compositor lines by its own
+rules, then the stand swaps the program for a beacon (record and Rexon's
+`rexon:tray` blocks) and counts how many times it started and how."""
+branch = "feat/smart-autostart"
+language = "en"
+allow = []
+
+[stand]
+session = "wayfire"
+sync_args = ["--autostart-sync"]
+beacon = ["rexon@rexon:tray"]
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/autostart/rexon.desktop"
+text = """
+[Desktop Entry]
+Type=Application
+Name=Rexon
+Comment=Start Rexon in the system tray at login
+Exec={app} --tray
+Icon=rexon
+Terminal=false
+X-GNOME-Autostart-enabled=true
+"""
+
+[[step]]
+do = "starts"
+program = "rexon"
+expect = 1
+how = "direct"
+label = "Rexon started once, by direct"
+
+[[step]]
+do = "run"
+args = ["--autostart-check"]
+expect = 0
+contains = ["Rexon autostart report"]
+label = "Rexon's own check after login: no problem"

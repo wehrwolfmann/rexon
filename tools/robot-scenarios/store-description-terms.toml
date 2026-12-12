@@ -1,0 +1,80 @@
+# A store card whose English description is full of appearance terms: the
+# translation says them the way Russian users do. Offline stand, the built-in
+# en→ru model. Format and safety: docs/testing.md, "Accessibility robot" →
+# "Scenarios".
+name = "store-description-terms"
+description = """
+Appearance → Conky Widgets: a stand store card with a description taken from
+the KDE Store «IRIX System Font» (OCS 2360555). The translation has
+«терминальным шрифтом» (not «клеммным»), «набором значков», «глобальной темой»,
+the font settings line «Меню: жирный курсив 12 pt» (not «Смелый курс») and
+«дизайнер шрифтов» (not «фотерсмит»), with «показать оригинал»."""
+branch = "feat/translator-glossary"
+language = "ru"
+allow = []
+settle = 1.5
+
+[stand]
+offline = true
+
+[[stand.store_item]]
+section = "conky"
+id = "9000003"
+name = "Robot IRIX Desktop"
+author = "rexon-robot"
+description = "I'm not a fontsmith, I just made these on Fontstruct copying pixel-by-pixel.<br /><br />Menu: Bold italic 12 pt<br /><br />Together with the IRIX terminal font, the Indigo Reality icon set and the Irixium global theme, you can very well believe you're using the real thing."
+
+[[step]]
+do = "open"
+section = "Оформление"
+sub = "Виджеты Conky"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "open the card with the IRIX description"
+name = "Robot IRIX Desktop"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the description is translated and can be switched back"
+contains = "показать оригинал"
+window = "main"
+timeout = 120
+
+[[step]]
+do = "wait"
+label = "the font settings line has its ready form"
+contains = "Меню: жирный курсив 12 pt"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "terms come back declined"
+contains = "терминальным шрифтом IRIX"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the icon set"
+contains = "набором значков Indigo Reality"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the global theme"
+contains = "глобальной темой Irixium"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "fontsmith is a font designer"
+contains = "дизайнер шрифтов"
+window = "main"
+timeout = 30

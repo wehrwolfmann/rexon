@@ -1,0 +1,88 @@
+# Installing Conky on Debian while another program holds dpkg's lock (LMDE,
+# 08.12.2026): Rexon asked apt for "conky" (a virtual package there: "no
+# installation candidate") instead of conky-all, and waited 300 s for lock
+# files that always exist on Debian. The stand shows Debian's os-release,
+# hides the host's conky (an empty, non-executable file over /usr/bin/conky),
+# holds an fcntl lock on /var/lib/dpkg/lock-frontend for 20 s after Start,
+# and answers the privileged call without running anything.
+# Red on master (0.1.3): no waiting message, the call asks for "conky".
+# Green with fix/debian-package-installs (the conky program does not appear
+# after the fake install, so the widget itself does not start — expected).
+name = "debian-conky-install-lock"
+description = """
+Debian, conky missing, dpkg busy for 20 s: ▶️ Start of a widget says at once
+that another program is installing software, waits, and installs conky-all
+only after the lock is released."""
+branch = "fix/debian-package-installs"
+language = "en"
+allow = []
+settle = 1.0
+
+[stand]
+distro = "debian"
+offline = true
+expect_blocked = true
+
+# The host's conky out of the window's sight: not executable, not a program.
+[[stand.system_file]]
+path = "/usr/bin/conky"
+text = ""
+
+[[stand.hold_lock]]
+path = "/var/lib/dpkg/lock-frontend"
+kind = "fcntl"
+seconds = 20
+after = "Start RobotLocal"
+
+[[stand.privileged]]
+contains = "conky-all"
+exit = 0
+output = '''Setting up conky-all (1.19.6-1) ...
+'''
+
+[[stand.file]]
+path = "~/.config/conky/RobotLocal/conky.conf"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    alignment = 'top_left', gap_x = 20, gap_y = 20,
+    minimum_width = 200, minimum_height = 40,
+    update_interval = 2, double_buffer = false,
+}
+conky.text = [[Robot local widget]]
+"""
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Conky Widgets"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the RobotLocal tile"
+name = "RobotLocal"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "Start RobotLocal"
+name = "Start"
+role = "push button"
+in = "RobotLocal"
+settle = 0.5
+
+[[step]]
+do = "wait"
+label = "the waiting message at once"
+contains = "Another program is installing or updating software"
+within_seconds = 5
+
+[[step]]
+do = "called"
+label = "conky-all installed after dpkg's lock was released"
+contains = ["conky-all"]
+after_lock = "/var/lib/dpkg/lock-frontend"
+timeout = 60

@@ -1,0 +1,96 @@
+# A maximized window on a small laptop screen: everything stays reachable.
+name = "small-screen-1280"
+description = """
+LMDE check 08.12.2026: on 1366×768 and 1280×800 the window's minimum height
+(750) plus the title bar was taller than the work area (a 40-pixel panel), the
+window could not be maximized and its bottom stayed under the panel. The stand
+window gets what a maximized window gets on 1280×768 with a panel: 1280×690.
+Every tab: nothing runs past the right edge, and the controls at the bottom of
+the page are inside the window (or reachable by scrolling). Appearance: the
+lower sections of the side panel are reached by a scroll bar, not only by the
+wheel (`reachable`, Brighella newer than 6db4392). Read-only."""
+branch = "fix/lmde-ui-issues"
+language = "en"
+allow = []
+settle = 1.5
+
+[stand]
+window_size = [1280, 690]
+offline = true
+
+[[step]]
+do = "open"
+section = "Desktops"
+timeout = 60
+
+[[step]]
+do = "fits"
+label = "Desktops: nothing past the right edge"
+axis = "horizontal"
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Global Themes"
+timeout = 60
+
+[[step]]
+do = "fits"
+label = "Appearance: nothing past the right edge"
+axis = "horizontal"
+
+[[step]]
+do = "position"
+label = "the page switcher at the bottom is inside the window"
+name = ["Next →", "Next"]
+role = "push button"
+within = "window"
+timeout = 60
+
+# The section panel is taller than this window: its lower sections are
+# reached by its scroll bar, not only by a mouse wheel (owner, Linux Mint,
+# 1366×768, a touchpad without scrolling, 11.12.2026).
+[[step]]
+do = "reachable"
+label = "HD Wallpapers in the section panel without the wheel"
+name = "HD Wallpapers"
+role = "list item"
+timeout = 30
+
+[[step]]
+do = "reachable"
+label = "Sounds in the section panel without the wheel"
+name = "Sounds"
+role = "list item"
+timeout = 30
+
+[[step]]
+do = "open"
+section = "Extensions"
+timeout = 60
+
+[[step]]
+do = "fits"
+label = "Extensions: nothing past the right edge"
+axis = "horizontal"
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Startup Movie"
+timeout = 60
+
+[[step]]
+do = "fits"
+label = "Steam: nothing past the right edge"
+axis = "horizontal"
+
+[[step]]
+do = "open"
+section = "Settings"
+timeout = 60
+
+[[step]]
+do = "fits"
+label = "Settings: nothing past the right edge"
+axis = "horizontal"

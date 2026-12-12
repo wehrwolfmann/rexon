@@ -1,0 +1,162 @@
+# AUR wallpaper sets and README previews on a stand with RECORDED answers:
+# the window never reaches the network (offline), every request is answered
+# from tools/robot-scenarios/brighella/data/aur-archive-pictures (the core's
+# REXON_NET_REPLAY; each answer is written to window.log as
+# "rexon net-replay: GET|HEAD <url> -> <status>").
+# Format: Brighella's robot.md (https://github.com/wehrwolfmann/brighella/blob/main/docs/robot.md).
+name = "aur-archive-pictures-kept"
+description = """
+Appearance → HD Wallpapers → AUR after a restart: the pictures of
+ubuntu-wallpapers were taken out of its source archive in an earlier session
+(they lie in $XDG_CACHE_HOME/rexon/aur-archive-pictures). The tile shows the first of
+them, and the card shows the set (a wallpaper, the collage, four wallpapers)
+without the "Show pictures" offer; the archive is not downloaded again."""
+branch = "feat/aur-archive-pictures"
+language = "en"
+# Nothing is pressed but tiles, the card and its gallery.
+allow = []
+settle = 1.5
+
+[stand]
+offline = true
+env = { REXON_NET_REPLAY = "~/net-replay" }
+
+[[stand.file]]
+path = "~/net-replay/index.json"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/index.json"
+
+[[stand.file]]
+path = "~/net-replay/wall-0.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-0.jpg"
+
+[[stand.file]]
+path = "~/net-replay/wall-1.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-1.jpg"
+
+[[stand.file]]
+path = "~/net-replay/wall-2.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-2.jpg"
+
+[[stand.file]]
+path = "~/net-replay/wall-3.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-3.jpg"
+
+[[stand.file]]
+path = "~/net-replay/wall-4.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-4.jpg"
+
+[[stand.file]]
+path = "~/net-replay/wall-5.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-5.jpg"
+
+[[stand.file]]
+path = "~/net-replay/kofi.png"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/kofi.png"
+
+[[stand.file]]
+path = "~/net-replay/small-icon.png"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/small-icon.png"
+
+[[stand.file]]
+path = "~/net-replay/screenshot.png"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/screenshot.png"
+
+[[stand.file]]
+path = "~/net-replay/ubuntu-wallpapers_26.04.2.orig.tar.gz"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/ubuntu-wallpapers_26.04.2.orig.tar.gz"
+
+[[stand.file]]
+path = "$XDG_CACHE_HOME/rexon/aur-archive-pictures/ubuntu-wallpapers-a830b503/01.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-0.jpg"
+
+[[stand.file]]
+path = "$XDG_CACHE_HOME/rexon/aur-archive-pictures/ubuntu-wallpapers-a830b503/02.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-1.jpg"
+
+[[stand.file]]
+path = "$XDG_CACHE_HOME/rexon/aur-archive-pictures/ubuntu-wallpapers-a830b503/03.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-2.jpg"
+
+[[stand.file]]
+path = "$XDG_CACHE_HOME/rexon/aur-archive-pictures/ubuntu-wallpapers-a830b503/04.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-3.jpg"
+
+[[stand.file]]
+path = "$XDG_CACHE_HOME/rexon/aur-archive-pictures/ubuntu-wallpapers-a830b503/05.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-4.jpg"
+
+[[stand.file]]
+path = "$XDG_CACHE_HOME/rexon/aur-archive-pictures/ubuntu-wallpapers-a830b503/06.jpg"
+from = "tools/robot-scenarios/brighella/data/aur-archive-pictures/wall-5.jpg"
+
+# What "Show pictures" left in the earlier session.
+[[stand.file]]
+path = "$XDG_CACHE_HOME/rexon/aur-archive-pictures/ubuntu-wallpapers-a830b503/index.json"
+text = '{"url":"https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/ubuntu-wallpapers/26.04.2/ubuntu-wallpapers_26.04.2.orig.tar.gz","archive_bytes":35604,"pictures":["01.jpg","02.jpg","03.jpg","04.jpg","05.jpg","06.jpg"],"sources":["ubuntu-wallpapers-26.04.2/wall-0.jpg","ubuntu-wallpapers-26.04.2/wall-1.jpg","ubuntu-wallpapers-26.04.2/wall-2.jpg","ubuntu-wallpapers-26.04.2/wall-3.jpg","ubuntu-wallpapers-26.04.2/wall-4.jpg","ubuntu-wallpapers-26.04.2/wall-5.jpg"],"made_at":1765000000,"used_at":1765000000}'
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "HD Wallpapers"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "the AUR store"
+name = "AUR"
+timeout = 30
+
+[[step]]
+do = "remember"
+label = "the logs before the tiles"
+mark = "tiles"
+area = { x = 0, y = 0, w = 64, h = 64 }
+
+[[step]]
+do = "wait"
+label = "the ubuntu-wallpapers tile"
+name = "ubuntu-wallpapers"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the archive set's tile has a picture"
+name = "Open large view"
+in = "ubuntu-wallpapers"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "the archive set's tile picture is large"
+name = "Open large view"
+in = "ubuntu-wallpapers"
+min_width = 150
+min_height = 80
+
+[[step]]
+do = "press"
+label = "open the archive set"
+name = "ubuntu-wallpapers"
+role = "list item"
+
+[[step]]
+do = "wait"
+label = "the kept pictures, a wallpaper, the collage, four wallpapers"
+contains = "1/6"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "no offer to download"
+role = "push button"
+contains = "Show pictures"
+gone = true
+
+[[step]]
+do = "log"
+label = "the archive was not downloaded again"
+log = "window"
+contains = "net-replay: GET https://launchpad.net/"
+mark = "tiles"
+gone = true

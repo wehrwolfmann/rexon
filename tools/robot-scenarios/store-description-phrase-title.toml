@@ -1,0 +1,60 @@
+# A Cinnamon Spices card whose title is a phrase: a plain word of the title
+# (the verb «Send») opening the description is translated, not guarded as a
+# name. Offline stand, the built-in en→ru model. Format and safety:
+# docs/testing.md, "Accessibility robot" → "Scenarios".
+name = "store-description-phrase-title"
+description = """
+Appearance → Caja Actions on MATE: the stand's Cinnamon Spices cache holds the
+action «Send to telegram» (chmodmasx) with the description «Send files to
+telegram», as on the live site. The translation reads «Отправить файлы в
+Telegram» — no «Send файлы на telegram», the defect of 06.12.2026 — with
+«показать оригинал»."""
+branch = "feat/translator-glossary"
+language = "ru"
+allow = []
+settle = 1.5
+
+[stand]
+offline = true
+env = { XDG_CURRENT_DESKTOP = "MATE", XDG_SESSION_DESKTOP = "mate", DESKTOP_SESSION = "mate" }
+
+# The Caja Actions catalog is the Cinnamon Spices actions index, cached as the
+# window writes it (`cinnamon_spices::CachedIndex`, the site's JSON as a body).
+[[stand.file]]
+path = "$XDG_CACHE_HOME/rexon/cinnamon-spices/actions.json"
+text = '''{"version": 1, "fetched": 1796591407, "failed": 0, "etag": "", "last_modified": "", "body": "{\"send-to-telegram@chmodmasx\": {\"spices-id\": 65, \"uuid\": \"send-to-telegram@chmodmasx\", \"name\": \"Send to telegram\", \"description\": \"Send files to telegram\", \"score\": 2, \"created\": 1748442003, \"last_edited\": 1792587319, \"file\": \"/files/actions/send-to-telegram@chmodmasx.zip\", \"file_size\": 24207, \"author_id\": \"0\", \"author_user\": \"chmodmasx\", \"translations\": {}}}"}'''
+
+[[step]]
+do = "open"
+section = "Оформление"
+sub = "Действия Caja"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "open the Send to telegram card"
+name = "Send to telegram"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the description is translated and can be switched back"
+contains = "показать оригинал"
+window = "main"
+timeout = 120
+
+[[step]]
+do = "wait"
+label = "the verb is translated and the messenger is a name"
+contains = "Отправить файлы в Telegram"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "no «Send» left in the translated sentence"
+contains = "Send файлы"
+window = "main"
+gone = true
+timeout = 10

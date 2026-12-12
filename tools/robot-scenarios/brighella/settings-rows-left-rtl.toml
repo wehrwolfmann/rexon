@@ -1,0 +1,102 @@
+# Settings mirrored right to left, maximized 1920×1080 (branch
+# fix/settings-rows-left): the window runs with Qt's `-reverse` — the layout
+# direction of a right-to-left language without its translation (Rexon has no
+# Arabic or Hebrew catalogue yet; LANGUAGE=ar alone leaves it left to right) —
+# and MainWindow mirrors the whole layout; the words stay English. A row's status and buttons then stand right after its name on the
+# LEFT side, still in the reading column — not at the far left edge.
+# `position … max_gap`, `[stand]` are Brighella's: run with `brighella --window …`.
+name = "settings-rows-left-rtl"
+description = """
+Settings, mirrored (-reverse, English words), 1920×1080: the Nemo status
+and the «← by desktop» hint stand LEFT of their radio buttons at most a short
+gap away, a downloaded translation model's buttons left of its name, and the
+first panel copy's «Restore» left of its description; each in the column of
+its section title."""
+branch = "fix/settings-rows-left"
+language = "en"
+allow = []
+
+[stand]
+window_size = [1920, 1080]
+window_args = ["-reverse"]
+share = ["$XDG_DATA_HOME/rexon/backups"]
+
+[[stand.file]]
+path = "$XDG_DATA_HOME/rexon/translate/deen/model.deen.intgemm.alphas.bin"
+text = "robot: not a real model"
+
+[[stand.file]]
+path = "$XDG_DATA_HOME/rexon/translate/deen/vocab.deen.spm"
+text = "robot"
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "No, thanks"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Settings"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the file manager list is built"
+contains = "Nemo"
+role = "radio button"
+timeout = 30
+
+[[step]]
+do = "position"
+label = "RTL Nemo: the status left of the name, close"
+name = ["✅ installed", "❌ not installed"]
+left_of = { contains = "Nemo", role = "radio button" }
+max_gap = 160
+within = "window"
+
+[[step]]
+do = "position"
+label = "RTL Nemo: the status in the column of the section title"
+name = ["✅ installed", "❌ not installed"]
+below = { name = "📁 File Manager" }
+
+[[step]]
+do = "shot"
+
+[[step]]
+do = "position"
+label = "RTL translation: Update left of the model's name, close"
+name = "Update German"
+role = "push button"
+left_of = { contains = "German →" }
+max_gap = 120
+within = "window"
+
+[[step]]
+do = "position"
+label = "RTL translation: Delete in the column of the section title"
+name = "Delete German"
+role = "push button"
+below = { name = "🌍 Translation" }
+
+[[step]]
+do = "shot"
+
+[[step]]
+do = "wait"
+label = "the panel copies are listed"
+name = "Restore"
+role = "push button"
+timeout = 30
+
+[[step]]
+do = "position"
+label = "RTL panel copy: Restore in the column of the section title"
+name = "Restore"
+role = "push button"
+below = { name = "🛡️ Panel Protection" }
+
+[[step]]
+do = "shot"

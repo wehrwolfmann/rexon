@@ -1,0 +1,32 @@
+# The first-run wizard is the first thing a person meets, and its focus starts
+# on a mode card. Every control of it must have a role and a name a screen
+# reader can say. Red on 09.12.2026 (g10d765de): the mode cards drew their
+# titles themselves and had no name — Orca said only "button."
+# Format: Brighella's robot.md (https://github.com/wehrwolfmann/brighella/blob/main/docs/robot.md), "Roles and names: accessible".
+name = "first-run-wizard-names"
+description = """
+The first-run wizard: every mode card and button has a role and a readable
+name, and the cards read as radio buttons with their titles."""
+language = "en"
+settle = 1.5
+
+[stand]
+env = { REXON_FIRST_RUN = "force" }
+offline = true
+
+[[step]]
+do = "wait"
+label = "the wizard is up"
+name = "Skip"
+role = "push button"
+timeout = 60
+
+[[step]]
+do = "accessible"
+label = "the wizard: roles and names"
+
+[[step]]
+do = "assert"
+label = "the mode cards are named"
+name = "Just for you"
+role = "radio button"

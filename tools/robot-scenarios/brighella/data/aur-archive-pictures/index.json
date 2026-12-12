@@ -1,0 +1,236 @@
+{
+ "answers": [
+  {
+   "url": "https://aur.archlinux.org/rpc/v5/search/wallpaper?by=name",
+   "text": "{\"version\": 5, \"type\": \"search\", \"resultcount\": 2, \"results\": [{\"ID\": 900001, \"Name\": \"rexon-demo-wallpapers\", \"PackageBase\": \"rexon-demo-wallpapers\", \"PackageBaseID\": 800001, \"Version\": \"1.0-1\", \"Description\": \"Six demo wallpapers of the robot stand\", \"URL\": \"https://github.com/rexon-demo/demo-wallpapers\", \"NumVotes\": 40, \"Popularity\": 1.5, \"OutOfDate\": null, \"Maintainer\": \"rexon-stand\", \"FirstSubmitted\": 1600000000, \"LastModified\": 1760000000, \"URLPath\": \"/cgit/aur.git/snapshot/rexon-demo-wallpapers.tar.gz\"}, {\"ID\": 900002, \"Name\": \"ubuntu-wallpapers\", \"PackageBase\": \"ubuntu-wallpapers\", \"PackageBaseID\": 800002, \"Version\": \"1.0-1\", \"Description\": \"The default wallpapers for Ubuntu\", \"URL\": \"https://launchpad.net/ubuntu-wallpapers\", \"NumVotes\": 30, \"Popularity\": 1.5, \"OutOfDate\": null, \"Maintainer\": \"rexon-stand\", \"FirstSubmitted\": 1600000000, \"LastModified\": 1760000000, \"URLPath\": \"/cgit/aur.git/snapshot/ubuntu-wallpapers.tar.gz\"}]}",
+   "headers": {
+    "content-type": "application/json"
+   }
+  },
+  {
+   "url": "https://aur.archlinux.org/rpc/v5/search/plymouth-theme?by=name",
+   "text": "{\"version\": 5, \"type\": \"search\", \"resultcount\": 1, \"results\": [{\"ID\": 900003, \"Name\": \"rexon-demo-plymouth-theme\", \"PackageBase\": \"rexon-demo-plymouth-theme\", \"PackageBaseID\": 800003, \"Version\": \"1.0-1\", \"Description\": \"A demo boot splash with a donation button in its README\", \"URL\": \"https://github.com/rexon-demo/demo-plymouth\", \"NumVotes\": 20, \"Popularity\": 1.5, \"OutOfDate\": null, \"Maintainer\": \"rexon-stand\", \"FirstSubmitted\": 1600000000, \"LastModified\": 1760000000, \"URLPath\": \"/cgit/aur.git/snapshot/rexon-demo-plymouth-theme.tar.gz\"}]}",
+   "headers": {
+    "content-type": "application/json"
+   }
+  },
+  {
+   "url": "https://aur.archlinux.org/rpc/v5/info?arg%5B%5D=rexon-demo-wallpapers",
+   "text": "{\"version\": 5, \"type\": \"multiinfo\", \"resultcount\": 1, \"results\": [{\"ID\": 900001, \"Name\": \"rexon-demo-wallpapers\", \"PackageBase\": \"rexon-demo-wallpapers\", \"PackageBaseID\": 800001, \"Version\": \"1.0-1\", \"Description\": \"Six demo wallpapers of the robot stand\", \"URL\": \"https://github.com/rexon-demo/demo-wallpapers\", \"NumVotes\": 40, \"Popularity\": 1.5, \"OutOfDate\": null, \"Maintainer\": \"rexon-stand\", \"FirstSubmitted\": 1600000000, \"LastModified\": 1760000000, \"URLPath\": \"/cgit/aur.git/snapshot/rexon-demo-wallpapers.tar.gz\", \"Depends\": [], \"License\": [\"GPL\"], \"Keywords\": [], \"Submitter\": \"rexon-stand\"}]}",
+   "headers": {
+    "content-type": "application/json"
+   }
+  },
+  {
+   "url": "https://aur.archlinux.org/rpc/v5/info?arg%5B%5D=ubuntu-wallpapers",
+   "text": "{\"version\": 5, \"type\": \"multiinfo\", \"resultcount\": 1, \"results\": [{\"ID\": 900002, \"Name\": \"ubuntu-wallpapers\", \"PackageBase\": \"ubuntu-wallpapers\", \"PackageBaseID\": 800002, \"Version\": \"1.0-1\", \"Description\": \"The default wallpapers for Ubuntu\", \"URL\": \"https://launchpad.net/ubuntu-wallpapers\", \"NumVotes\": 30, \"Popularity\": 1.5, \"OutOfDate\": null, \"Maintainer\": \"rexon-stand\", \"FirstSubmitted\": 1600000000, \"LastModified\": 1760000000, \"URLPath\": \"/cgit/aur.git/snapshot/ubuntu-wallpapers.tar.gz\", \"Depends\": [], \"License\": [\"GPL\"], \"Keywords\": [], \"Submitter\": \"rexon-stand\"}]}",
+   "headers": {
+    "content-type": "application/json"
+   }
+  },
+  {
+   "url": "https://aur.archlinux.org/rpc/v5/info?arg%5B%5D=rexon-demo-plymouth-theme",
+   "text": "{\"version\": 5, \"type\": \"multiinfo\", \"resultcount\": 1, \"results\": [{\"ID\": 900003, \"Name\": \"rexon-demo-plymouth-theme\", \"PackageBase\": \"rexon-demo-plymouth-theme\", \"PackageBaseID\": 800003, \"Version\": \"1.0-1\", \"Description\": \"A demo boot splash with a donation button in its README\", \"URL\": \"https://github.com/rexon-demo/demo-plymouth\", \"NumVotes\": 20, \"Popularity\": 1.5, \"OutOfDate\": null, \"Maintainer\": \"rexon-stand\", \"FirstSubmitted\": 1600000000, \"LastModified\": 1760000000, \"URLPath\": \"/cgit/aur.git/snapshot/rexon-demo-plymouth-theme.tar.gz\", \"Depends\": [], \"License\": [\"GPL\"], \"Keywords\": [], \"Submitter\": \"rexon-stand\"}]}",
+   "headers": {
+    "content-type": "application/json"
+   }
+  },
+  {
+   "url": "https://aur.archlinux.org/cgit/aur.git/plain/.SRCINFO?h=rexon-demo-wallpapers",
+   "text": "pkgbase = rexon-demo-wallpapers\n\tpkgdesc = stand\n\tpkgver = 1.0\n\tpkgrel = 1\n\turl = https://github.com/rexon-demo/demo-wallpapers\n\tarch = any\n\tlicense = GPL\n\tsource = demo-wallpapers::git+https://github.com/rexon-demo/demo-wallpapers.git\n\tsha256sums = SKIP\n\npkgname = rexon-demo-wallpapers\n",
+   "headers": {}
+  },
+  {
+   "url": "https://aur.archlinux.org/cgit/aur.git/plain/.SRCINFO?h=ubuntu-wallpapers",
+   "text": "pkgbase = ubuntu-wallpapers\n\tpkgdesc = stand\n\tpkgver = 1.0\n\tpkgrel = 1\n\turl = https://launchpad.net/ubuntu-wallpapers\n\tarch = any\n\tlicense = GPL\n\tsource = https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/ubuntu-wallpapers/26.04.2/ubuntu-wallpapers_26.04.2.orig.tar.gz\n\tsha256sums = SKIP\n\npkgname = ubuntu-wallpapers\n",
+   "headers": {}
+  },
+  {
+   "url": "https://aur.archlinux.org/cgit/aur.git/plain/.SRCINFO?h=rexon-demo-plymouth-theme",
+   "text": "pkgbase = rexon-demo-plymouth-theme\n\tpkgdesc = stand\n\tpkgver = 1.0\n\tpkgrel = 1\n\turl = https://github.com/rexon-demo/demo-plymouth\n\tarch = any\n\tlicense = GPL\n\tsource = demo-plymouth::git+https://github.com/rexon-demo/demo-plymouth.git\n\tsha256sums = SKIP\n\npkgname = rexon-demo-plymouth-theme\n",
+   "headers": {}
+  },
+  {
+   "url": "https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/ubuntu-wallpapers/26.04.2/ubuntu-wallpapers_26.04.2.orig.tar.gz",
+   "file": "ubuntu-wallpapers_26.04.2.orig.tar.gz",
+   "headers": {
+    "content-type": "application/x-gzip"
+   }
+  },
+  {
+   "url": "https://api.github.com/repos/rexon-demo/demo-wallpapers",
+   "text": "{\"full_name\": \"rexon-demo/demo-wallpapers\", \"default_branch\": \"main\"}",
+   "headers": {
+    "etag": "\"repo-1\"",
+    "content-type": "application/json",
+    "x-ratelimit-remaining": "55",
+    "x-ratelimit-reset": "4102444800"
+   }
+  },
+  {
+   "url": "https://api.github.com/repos/rexon-demo/demo-wallpapers/git/trees/HEAD?recursive=1",
+   "text": "{\"sha\": \"abc\", \"tree\": [{\"path\": \"README.md\", \"type\": \"blob\", \"size\": 40}, {\"path\": \"wallpapers/aurora.jpg\", \"type\": \"blob\", \"size\": 14323}, {\"path\": \"wallpapers/ember.jpg\", \"type\": \"blob\", \"size\": 15331}, {\"path\": \"wallpapers/fern.jpg\", \"type\": \"blob\", \"size\": 12302}, {\"path\": \"wallpapers/iris.jpg\", \"type\": \"blob\", \"size\": 11209}, {\"path\": \"wallpapers/dune.jpg\", \"type\": \"blob\", \"size\": 14328}, {\"path\": \"wallpapers/slate.jpg\", \"type\": \"blob\", \"size\": 13042}], \"truncated\": false}",
+   "headers": {
+    "etag": "\"tree-1\"",
+    "content-type": "application/json",
+    "x-ratelimit-remaining": "55",
+    "x-ratelimit-reset": "4102444800"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-wallpapers/HEAD/wallpapers/aurora.jpg",
+   "file": "wall-0.jpg",
+   "headers": {
+    "content-type": "image/jpeg"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-wallpapers/main/wallpapers/aurora.jpg",
+   "file": "wall-0.jpg",
+   "headers": {
+    "content-type": "image/jpeg"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-wallpapers/HEAD/wallpapers/ember.jpg",
+   "file": "wall-1.jpg",
+   "headers": {
+    "content-type": "image/jpeg"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-wallpapers/main/wallpapers/ember.jpg",
+   "file": "wall-1.jpg",
+   "headers": {
+    "content-type": "image/jpeg"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-wallpapers/HEAD/wallpapers/fern.jpg",
+   "file": "wall-2.jpg",
+   "headers": {
+    "content-type": "image/jpeg"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-wallpapers/main/wallpapers/fern.jpg",
+   "file": "wall-2.jpg",
+   "headers": {
+    "content-type": "image/jpeg"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-wallpapers/HEAD/wallpapers/iris.jpg",
+   "file": "wall-3.jpg",
+   "headers": {
+    "content-type": "image/jpeg"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-wallpapers/main/wallpapers/iris.jpg",
+   "file": "wall-3.jpg",
+   "headers": {
+    "content-type": "image/jpeg"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-wallpapers/HEAD/wallpapers/dune.jpg",
+   "file": "wall-4.jpg",
+   "headers": {
+    "content-type": "image/jpeg"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-wallpapers/main/wallpapers/dune.jpg",
+   "file": "wall-4.jpg",
+   "headers": {
+    "content-type": "image/jpeg"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-wallpapers/HEAD/wallpapers/slate.jpg",
+   "file": "wall-5.jpg",
+   "headers": {
+    "content-type": "image/jpeg"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-wallpapers/main/wallpapers/slate.jpg",
+   "file": "wall-5.jpg",
+   "headers": {
+    "content-type": "image/jpeg"
+   }
+  },
+  {
+   "url": "https://aur.archlinux.org/cgit/aur.git/log/?h=rexon-demo-wallpapers",
+   "status": 404,
+   "text": "",
+   "headers": {}
+  },
+  {
+   "url": "https://aur.archlinux.org/packages/rexon-demo-wallpapers",
+   "status": 404,
+   "text": "",
+   "headers": {}
+  },
+  {
+   "url": "https://aur.archlinux.org/cgit/aur.git/log/?h=ubuntu-wallpapers",
+   "status": 404,
+   "text": "",
+   "headers": {}
+  },
+  {
+   "url": "https://aur.archlinux.org/packages/ubuntu-wallpapers",
+   "status": 404,
+   "text": "",
+   "headers": {}
+  },
+  {
+   "url": "https://aur.archlinux.org/cgit/aur.git/log/?h=rexon-demo-plymouth-theme",
+   "status": 404,
+   "text": "",
+   "headers": {}
+  },
+  {
+   "url": "https://aur.archlinux.org/packages/rexon-demo-plymouth-theme",
+   "status": 404,
+   "text": "",
+   "headers": {}
+  },
+  {
+   "url": "https://aur.archlinux.org/rpc/v5/search/rexon-stand?by=maintainer",
+   "text": "{\"version\": 5, \"type\": \"search\", \"resultcount\": 3, \"results\": [{\"ID\": 900001, \"Name\": \"rexon-demo-wallpapers\", \"PackageBase\": \"rexon-demo-wallpapers\", \"PackageBaseID\": 800001, \"Version\": \"1.0-1\", \"Description\": \"Six demo wallpapers of the robot stand\", \"URL\": \"https://github.com/rexon-demo/demo-wallpapers\", \"NumVotes\": 40, \"Popularity\": 1.5, \"OutOfDate\": null, \"Maintainer\": \"rexon-stand\", \"FirstSubmitted\": 1600000000, \"LastModified\": 1760000000, \"URLPath\": \"/cgit/aur.git/snapshot/rexon-demo-wallpapers.tar.gz\"}, {\"ID\": 900002, \"Name\": \"ubuntu-wallpapers\", \"PackageBase\": \"ubuntu-wallpapers\", \"PackageBaseID\": 800002, \"Version\": \"1.0-1\", \"Description\": \"The default wallpapers for Ubuntu\", \"URL\": \"https://launchpad.net/ubuntu-wallpapers\", \"NumVotes\": 30, \"Popularity\": 1.5, \"OutOfDate\": null, \"Maintainer\": \"rexon-stand\", \"FirstSubmitted\": 1600000000, \"LastModified\": 1760000000, \"URLPath\": \"/cgit/aur.git/snapshot/ubuntu-wallpapers.tar.gz\"}, {\"ID\": 900003, \"Name\": \"rexon-demo-plymouth-theme\", \"PackageBase\": \"rexon-demo-plymouth-theme\", \"PackageBaseID\": 800003, \"Version\": \"1.0-1\", \"Description\": \"A demo boot splash with a donation button in its README\", \"URL\": \"https://github.com/rexon-demo/demo-plymouth\", \"NumVotes\": 20, \"Popularity\": 1.5, \"OutOfDate\": null, \"Maintainer\": \"rexon-stand\", \"FirstSubmitted\": 1600000000, \"LastModified\": 1760000000, \"URLPath\": \"/cgit/aur.git/snapshot/rexon-demo-plymouth-theme.tar.gz\"}]}",
+   "headers": {
+    "content-type": "application/json"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-plymouth/HEAD/README.md",
+   "text": "# Demo Plymouth theme\n\n<a href=\"https://ko-fi.com/rexon-demo\"><img src=\"assets/support.png\" alt=\"Buy Me a Coffee at ko-fi.com\" height=\"36\"></a>\n\n<img src=\"assets/icon.png\" align=\"left\">\n\nA boot splash for the robot stand.\n\n![Preview](screenshots/preview.png)\n",
+   "headers": {
+    "content-type": "text/plain; charset=utf-8"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-plymouth/HEAD/assets/support.png",
+   "file": "kofi.png",
+   "headers": {
+    "content-type": "image/png"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-plymouth/HEAD/assets/icon.png",
+   "file": "small-icon.png",
+   "headers": {
+    "content-type": "image/png"
+   }
+  },
+  {
+   "url": "https://raw.githubusercontent.com/rexon-demo/demo-plymouth/HEAD/screenshots/preview.png",
+   "file": "screenshot.png",
+   "headers": {
+    "content-type": "image/png"
+   }
+  }
+ ]
+}

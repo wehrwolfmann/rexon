@@ -1,0 +1,161 @@
+# A part of a Conky widget that needs a program the system lacks says so under
+# its name (plan 0.1.4, item 8, second half): "Needs the programs
+# rhythmbox-client, rhythmbox — not installed." with "📦 Install" when the
+# package is in the official repositories; a program only in the AUR is named
+# with a command and gets no button; a part that only calls base programs
+# (`date`) says nothing.
+# Runs with the Brighella engine (rexon-a11y-robot built from Brighella).
+# Format and safety: Brighella's robot.md (https://github.com/wehrwolfmann/brighella/blob/main/docs/robot.md), "Scenarios".
+name = "conky-part-needs-program"
+description = """
+Appearance → Conky Widgets: RobotPlayers has three parts seeded on the stand
+without the network. The Rhythmbox part runs rhythmbox-client under
+${if_running rhythmbox}, the Exaile part runs conkyExaile.py under
+${if_running exaile} (Future Blue), the clock part runs only `date`. Neither
+player is on this machine. The Rhythmbox part offers Install (a repository
+package); pressing it reaches the password window — on the stand a blocked
+pkexec — and the outcome says the installation failed. The Exaile part names
+the AUR and has no button; the clock part has no line at all."""
+branch = "feat/conky-part-labels"
+language = "en"
+allow = ["Install*"]   # the button reads "📦 Install" + the part in its description
+settle = 1.5
+
+[stand]
+offline = true
+# Install calls pkexec (a stub that runs nothing): go on, do not stop.
+expect_blocked = true
+
+[[stand.file]]
+path = "~/.config/conky/RobotPlayers/rhythmbox.conf"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    update_interval = 2, double_buffer = false,
+}
+conky.text = [[
+${if_running rhythmbox}${exec rhythmbox-client --print-playing}${endif}
+]]
+"""
+
+[[stand.file]]
+path = "~/.config/conky/RobotPlayers/exaile.conf"
+text = """
+background yes
+update_interval 1
+own_window yes
+
+TEXT
+${voffset -3}${goto 15}EXAILE
+${if_running exaile}Track: ${exec python ~/.Conky/future_blue/scripts/conkyExaile.py --datatype=TI}
+Status: ${exec python ~/.Conky/future_blue/scripts/conkyExaile.py --datatype=ST}${endif}
+"""
+
+[[stand.file]]
+path = "~/.config/conky/RobotPlayers/clock.conf"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    update_interval = 2, double_buffer = false,
+}
+conky.text = [[${time %H:%M} ${exec date +%A}]]
+"""
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Conky Widgets"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the RobotPlayers tile"
+name = "RobotPlayers"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "open the details of RobotPlayers"
+name = "RobotPlayers"
+role = "list item"
+
+[[step]]
+do = "wait"
+label = "the part «Player Rhythmbox»"
+name = "Player Rhythmbox"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the Rhythmbox part names what it lacks"
+contains = "Needs the programs rhythmbox-client, rhythmbox — not installed"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "the Rhythmbox part has Install"
+name = "Install"
+contains = "Player Rhythmbox"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "align"
+label = "Install stands right after its line, not at the window edge"
+name = "Install"
+role = "push button"
+window = "main"
+# The engine takes the line start as the furthest of "the wide text before it"
+# and "the Start button of the row above", so a button right after its text
+# reads ~340 px off. The far-edge regression this step is for read 1044 px.
+max_gap = 500
+
+[[step]]
+do = "wait"
+label = "the Exaile part names the AUR"
+contains = "exaile is only in the AUR — install it yourself, for example: yay -S exaile"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "the Exaile part has no Install"
+name = "Install"
+contains = "Player Exaile"
+role = "push button"
+window = "main"
+gone = true
+
+[[step]]
+do = "assert"
+label = "the clock part needs nothing: `date` is a base program"
+contains = "program date"
+window = "main"
+gone = true
+
+[[step]]
+do = "press"
+label = "Install under the Rhythmbox part"
+name = "Install"
+contains = "Player Rhythmbox"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "wait"
+label = "the outcome: the installation failed (pkexec is blocked on the stand)"
+contains = "Installation failed"
+window = "main"
+timeout = 90
+
+[[step]]
+do = "wait"
+label = "the line stays: nothing got installed"
+contains = "Needs the programs rhythmbox-client, rhythmbox — not installed"
+window = "main"
+timeout = 30

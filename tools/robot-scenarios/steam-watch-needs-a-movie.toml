@@ -1,0 +1,26 @@
+# «Watch Full Screen» is not offered without a movie.
+name = "steam-watch-needs-a-movie"
+description = """
+LMDE check 08.12.2026: Steam → Startup Movie offered «▶️ Watch Full Screen»
+with no movie chosen (a machine without Steam), and a press only printed a
+refusal. The stand has no Steam: the button is there but disabled. Read-only."""
+branch = "fix/lmde-ui-issues"
+language = "en"
+allow = []
+
+[stand]
+offline = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Startup Movie"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "Watch Full Screen is disabled without a movie"
+name = "Watch Full Screen"
+role = "push button"
+state = ["!sensitive"]
+timeout = 30

@@ -1,0 +1,114 @@
+# Steam → Profile Showcases fits a maximized 1920×1080 window, Russian (branch fix/steam-pages-fit).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# The step `fits` and `[stand] window_size` are Brighella's
+# (github.com/wehrwolfmann/brighella): run with
+# `brighella --window …/rexon-main-window`, not the old rexon-a11y-robot.
+name = "steam-showcase-fits-ru"
+description = """
+The same in Russian (longer labels): «Витрины профиля» at 1920×1000 needs no
+scrolling, every control and the profile preview are on screen."""
+branch = "fix/steam-pages-fit"
+language = "ru"
+allow = []
+
+[stand]
+# A Steam of its own in the stand profile, no network: the page draws
+# without a library, the real Steam of the machine is never shared.
+offline = true
+window_size = [1920, 1000]
+
+[[stand.file]]
+path = "~/.steam/registry.vdf"
+text = """
+"Registry"
+{
+	"HKCU"
+	{
+		"Software"
+		{
+			"Valve"
+			{
+				"Steam"
+				{
+					"language"		"russian"
+				}
+			}
+		}
+	}
+}
+"""
+
+[[stand.file]]
+path = "~/.local/share/Steam/userdata/1/config/localconfig.vdf"
+text = """
+"UserLocalConfigStore"
+{
+}
+"""
+
+# A fresh profile on the stand: Rexon offers its tour over the page.
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Витрины профиля"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the page is built"
+name = "Выбрать картинку…"
+timeout = 30
+
+[[step]]
+do = "fits"
+label = "nothing scrolls"
+
+[[step]]
+do = "assert"
+label = "Вид витрины: is on screen"
+name = "Вид витрины:"
+
+[[step]]
+do = "assert"
+label = "Фон профиля: is on screen"
+name = "Фон профиля:"
+
+[[step]]
+do = "assert"
+label = "Свой фон… is on screen"
+name = "Свой фон…"
+role = "push button"
+
+[[step]]
+do = "assert"
+label = "Витрина ниже на: is on screen"
+name = "Витрина ниже на:"
+
+[[step]]
+do = "assert"
+label = "Сохранить части is on screen"
+name = "Сохранить части"
+role = "push button"
+
+[[step]]
+do = "assert"
+label = "Открыть папку is on screen"
+name = "Открыть папку"
+role = "push button"
+
+[[step]]
+do = "assert"
+label = "the whole profile preview is on screen"
+name = "Предпросмотр"
+role = ["graphic", "image"]
+min_width = 900
+
+[[step]]
+do = "shot"

@@ -1,0 +1,70 @@
+# Steam item titles speak the Rexon interface language, not the Steam client's
+# (branch feat/steam-screensaver-layout): an English window with a Russian
+# Steam shows the original name.
+name = "steam-item-titles-en"
+description = """
+Steam → Startup Movie in English with a Russian Steam client: the bought clip
+is "Special Delivery", not "Специальная доставка" (item_title of
+localconfig.vdf is in the Steam client language)."""
+branch = "feat/steam-screensaver-layout"
+language = "en"
+allow = []
+
+[stand]
+# A Steam of its own in the stand profile, no network: a RUSSIAN Steam client
+# (registry.vdf) whose localconfig.vdf caches a bought startup movie with its
+# original name and its Russian item_title; the clip itself is on disk.
+offline = true
+
+[[stand.file]]
+path = "~/.steam/registry.vdf"
+text = """
+"Registry"
+{
+	"HKCU"
+	{
+		"Software"
+		{
+			"Valve"
+			{
+				"Steam"
+				{
+					"language"		"russian"
+				}
+			}
+		}
+	}
+}
+"""
+
+[[stand.file]]
+path = "~/.local/share/Steam/userdata/1/config/localconfig.vdf"
+text = """
+"UserLocalConfigStore"
+{
+	"GetStartupMovies"		"[{\\"communityitemid\\":\\"34806265960\\",\\"name\\":\\"Special Delivery\\",\\"item_title\\":\\"Специальная доставка\\",\\"appid\\":2861720,\\"item_class\\":17}]"
+}
+"""
+
+[[stand.file]]
+path = "~/.local/share/Steam/config/communityitemscache/startupmovies/34806265960_robot.webm"
+text = "not a real movie"
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Startup Movie"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the bought clip under its original name"
+name = "Special Delivery"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "no Russian title in an English window"
+contains = "Специальная доставка"
+gone = true

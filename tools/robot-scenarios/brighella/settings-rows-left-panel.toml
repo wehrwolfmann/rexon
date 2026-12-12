@@ -1,0 +1,58 @@
+# Settings → Panel Protection in a maximized 1920×1080 window: «Restore» of
+# a saved copy stands right after the copy's description, in the reading
+# column of the section — not at the far edge of the window (branch
+# fix/settings-rows-left). The copies of this machine are shown read-only.
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# `max_gap` of `position` and `[stand]` are Brighella's: run with
+# `brighella --window …/rexon-main-window`, not the old rexon-a11y-robot.
+name = "settings-rows-left-panel"
+description = """
+Settings, Russian, 1920×1080, with this machine's panel copies: the first
+«Восстановить» stands under the title «🛡️ Защита панели», inside its column
+(800 px); the copies of other desktops, unfolded, are shot for the eye."""
+branch = "fix/settings-rows-left"
+language = "ru"
+allow = []
+
+[stand]
+window_size = [1920, 1080]
+share = ["$XDG_DATA_HOME/rexon/backups"]
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = ["Настройки", "Settings"]
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the copies are listed"
+name = "Восстановить"
+role = "push button"
+timeout = 30
+
+[[step]]
+do = "position"
+label = "Restore: in the column of the section title"
+name = "Восстановить"
+role = "push button"
+below = { name = "🛡️ Защита панели" }
+
+[[step]]
+do = "shot"
+
+[[step]]
+do = "press"
+label = "unfold the copies of other desktops"
+contains = "других"
+role = "push button"
+optional = true
+
+[[step]]
+do = "shot"

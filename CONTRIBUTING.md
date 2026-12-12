@@ -72,6 +72,10 @@ the core (`SystemIo` and friends) instead.
 - Before a pull request that changes the interface (QML or a page's Rust side):
   `rust/target/release/rexon-a11y-robot --all` passes every scenario of
   `tools/robot-scenarios/` on an invisible stand (docs/testing.md, "All scenarios").
+  The robot's engine is [Brighella](https://github.com/wehrwolfmann/brighella),
+  shared with other projects: a scenario lives here, but a new ability of the
+  robot (a step, a check, a stand) is added in Brighella, never in
+  `rust/rexon-robot`, which holds only facts about Rexon.
 - Rust code is formatted with `cargo fmt` (run it in `rust/`, without `--all`:
   `--all` would also reformat the vendored translation engine). CI checks it with
   `cargo fmt --check`. If your branch started before the formatting commit, run

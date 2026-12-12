@@ -1,7 +1,7 @@
 # An installed package starts: the window reaches the accessibility bus and a
 # section opens. The release check of packaging/ci runs it in a clean
 # container on the installed /usr/lib/rexon/rexon-main-window; packages with
-# the bundled engine also run we-about-waywallen.toml.
+# the bundled engine also run we-tab-rail.toml.
 # Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
 name = "package-smoke"
 description = """

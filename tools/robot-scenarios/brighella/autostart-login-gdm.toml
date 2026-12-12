@@ -1,0 +1,56 @@
+# Smart autostart (variant G): Rexon in the tray starts ONCE at a REAL login — GDM → GNOME on an installed Fedora.
+name = "autostart-login-gdm"
+description = """
+GNOME's own session runs the XDG autostart record: Rexon writes no
+compositor line for GNOME and must start once. A real login on an INSTALLED
+Fedora Workstation in a virtual machine: GDM logs the user in by its own
+automatic login (as after the password), GDM → gnome-session → GNOME Shell —
+the person's own systemd manager, logind session and seat. The machine's
+last screen (vm-final.png) is what the person sees."""
+branch = "feat/smart-autostart"
+language = "en"
+allow = []
+
+[stand]
+vm = "fedora-gnome-disk"
+session = "login:gdm"
+session_wait = 40
+sync_args = ["--autostart-sync"]
+beacon = ["rexon@rexon:tray"]
+
+[stand.deliver]
+appimage = "~/build/rexon-appimage/out/Rexon-*-x86_64.AppImage"
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/autostart/rexon.desktop"
+text = """
+[Desktop Entry]
+Type=Application
+Name=Rexon
+Comment=Start Rexon in the system tray at login
+Exec={app} --tray
+Icon=rexon
+Terminal=false
+X-GNOME-Autostart-enabled=true
+"""
+
+[[step]]
+do = "starts"
+program = "rexon"
+expect = 1
+timeout = 90
+label = "Rexon started once"
+
+[[step]]
+do = "run"
+args = ["--autostart-check"]
+expect = 0
+contains = ["Rexon autostart report"]
+label = "Rexon's own check after login: no problem"
+
+[[step]]
+do = "run"
+program = "/bin/sh"
+args = ["-c", "loginctl session-status $(loginctl list-sessions --no-legend | awk -v u=$(id -un) '$3==u{print $1;exit}') 2>&1 | head -20; echo; loginctl list-sessions; echo; ps -u $(id -u) -o pid,etimes,args | grep -viE 'ps -u|grep' ; echo; journalctl --user -b --no-pager 2>&1 | grep -iE 'gnome-shell|gnome-session|autostart|rexon|failed|error' | tail -60"]
+expect = 0
+label = "the session as the person has it (loginctl, processes, its journal)"

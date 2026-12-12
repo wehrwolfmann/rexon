@@ -1,0 +1,194 @@
+# The card pages of Appearance on MATE: even rows, own icons, scroll bars
+# along the edge (branch fix/panel-applet-cards).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# Needs the Brighella engine (the `rows`, `placeholders` and `scroll_bars`
+# steps): it runs with the robot built on Brighella, not with the copy of the
+# engine in rexon-core.
+name = "appearance-card-rows"
+description = """
+The owner's screenshots of 06.12.2026, MATE: in "Panel Applets" the cards of
+one row had different heights and their buttons stood at different heights
+(a card with the italic install note was taller); "Internet radio" and
+"Break reminder (Workrave)" showed the shared 🧩 placeholder instead of an
+icon; in "Application Menu" the option with the AUR note was taller than
+its neighbours. Every scroll area of "Panel Applets", "Application Menu" and
+"Panel Layout" had its scroll bar as a 12 px blob in the top left corner
+(the "Ō" over the first heading, the "▬" over the first row). The robot
+judges the geometry over AT-SPI: the cards of a row have one height, the
+card buttons of a row stand on one line, no card shows the placeholder, and
+every scroll bar in view runs along its view. Nothing is pressed."""
+branch = "fix/panel-applet-cards"
+language = "en"
+allow = []
+settle = 1.5
+
+[stand]
+env = { XDG_CURRENT_DESKTOP = "MATE", XDG_SESSION_DESKTOP = "mate", DESKTOP_SESSION = "mate" }
+
+# ── Panel Applets ────────────────────────────────────────────────────────
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Panel Applets"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the first card"
+name = "Clock"
+role = "panel"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "scroll_bars"
+label = "Panel Applets: the scroll bar along the right edge"
+
+[[step]]
+do = "rows"
+label = "Panel Applets: the rows at the top are even"
+role = "panel"
+inner = "push button"
+window = "main"
+
+[[step]]
+do = "placeholders"
+label = "Panel Applets: no placeholder at the top"
+role = "panel"
+placeholder = ["🧩"]
+window = "main"
+
+# The tools and the docks lie below the window: the wheel over the cards
+# brings them into view, ten notches at a time over a card in view (Qt
+# publishes the contents of a card only while it is in view; the wheel moves
+# the list again only when the pointer moves to another card). Where a card
+# has gone out of the window already, its step is skipped (optional): how far
+# a notch goes differs with the heights of the rows.
+[[step]]
+do = "scroll"
+label = "down to the tools"
+name = "Battery"
+role = "panel"
+window = "main"
+notches = 10
+optional = true
+
+[[step]]
+do = "scroll"
+label = "down to the handy tools"
+name = "Weather"
+role = "panel"
+window = "main"
+notches = 10
+optional = true
+
+[[step]]
+do = "scroll"
+label = "further down"
+name = "Trash"
+role = "panel"
+window = "main"
+notches = 10
+optional = true
+
+[[step]]
+do = "scroll"
+label = "down to Internet radio"
+name = "Command output"
+role = "panel"
+window = "main"
+notches = 10
+optional = true
+
+[[step]]
+do = "scroll"
+label = "down to the docks"
+name = "Internet radio"
+role = "panel"
+window = "main"
+notches = 10
+optional = true
+
+[[step]]
+do = "scroll"
+label = "down past the tools"
+name = "Sticky notes"
+role = "panel"
+window = "main"
+notches = 10
+optional = true
+
+[[step]]
+do = "scroll"
+label = "to the end of the list"
+name = "Special characters"
+role = "panel"
+window = "main"
+notches = 10
+optional = true
+
+# The Dock card shows its contents: the docks are in view.
+[[step]]
+do = "wait"
+label = "the docks in view"
+contains = "Pinned and running programs"
+role = "label"
+window = "main"
+
+[[step]]
+do = "rows"
+label = "Panel Applets: the rows at the bottom are even"
+role = "panel"
+inner = "push button"
+window = "main"
+
+[[step]]
+do = "placeholders"
+label = "Panel Applets: no placeholder at the bottom"
+role = "panel"
+placeholder = ["🧩"]
+window = "main"
+
+# ── Application Menu ─────────────────────────────────────────────────────
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Application Menu"
+
+[[step]]
+do = "wait"
+label = "the menu options"
+contains = "MATE Menu"
+role = "radio button"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "rows"
+label = "Application Menu: the option cards of a row have one height"
+role = "radio button"
+window = "main"
+
+[[step]]
+do = "scroll_bars"
+label = "Application Menu: no scroll bar left in a corner"
+
+# ── Panel Layout ─────────────────────────────────────────────────────────
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Panel Layout"
+
+[[step]]
+do = "wait"
+label = "the layouts"
+contains = "Classic MATE"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "scroll_bars"
+label = "Panel Layout: the scroll bar along the right edge"

@@ -1,0 +1,187 @@
+# «Yes» to the permission question of a widget that reads the machine's live
+# state (`cat /proc/loadavg`, as "jon conky diagnostics" does; found on the
+# stand 08.12.2026): the file was part of the widget's fingerprint, changed
+# before the start, and the widget was refused as "not allowed yet" right
+# after the answer.
+# Red on test/debian-lmde (64d9eca9): the button stays Start, the result
+# says the widget wasn't allowed.
+name = "lmde-conky-allow-reads-proc"
+description = """
+A widget whose commands read /proc/loadavg: ▶️ Start → «Yes» starts it (the
+button says Stop)."""
+branch = "fix/lmde-small-issues"
+language = "en"
+allow = ["Yes"]
+settle = 1.0
+
+[stand]
+distro = "lmde"
+offline = true
+
+[[stand.file]]
+path = "~/.config/conky/RobotDiag/clocksys.rc"
+text = '''
+own_window yes
+own_window_type normal
+own_window_transparent no
+alignment top_right
+gap_x 20
+gap_y 20
+minimum_size 260 120
+update_interval 5
+double_buffer no
+use_xft yes
+TEXT
+CLOCKSYS
+${execi 60 printenv USER}
+${execi 60 lsb_release -ds 2>/dev/null}
+${execi 60 xrandr | awk '/\*/ {print $1}'}
+${execi 60 xrandr | grep -oE '.{6}\*' | tr -d '*,[:blank:]'}
+${execi 60 sensors -f | awk '/temp1/ {print $2}' | tr -d '+'}
+${execi 60 uname -r}
+'''
+
+[[stand.file]]
+path = "~/.config/conky/RobotDiag/cpu.rc"
+text = '''
+own_window yes
+own_window_type normal
+own_window_transparent no
+alignment top_right
+gap_x 20
+gap_y 220
+minimum_size 260 120
+update_interval 5
+double_buffer no
+use_xft yes
+TEXT
+CPU
+${execi 60 lscpu | grep 'Model name' | cut -d: -f2}
+${execi 60 lscpu | grep 'CPU(s):' | head -1 | awk '{print $2}'}
+${execi 60 glxinfo -B | grep 'OpenGL renderer' | cut -d: -f2}
+${execi 60 cat /proc/loadavg | cut -d' ' -f1-3}
+'''
+
+[[stand.file]]
+path = "~/.config/conky/RobotDiag/drive.rc"
+text = '''
+own_window yes
+own_window_type normal
+own_window_transparent no
+alignment top_right
+gap_x 20
+gap_y 420
+minimum_size 260 120
+update_interval 5
+double_buffer no
+use_xft yes
+TEXT
+DRIVE
+${execi 60 lsblk -no SIZE /dev/sda 2>/dev/null | head -1}
+${execi 60 lsblk -no MODEL /dev/sda 2>/dev/null | head -1}
+${execi 60 df -h / | awk 'NR==2 {print $5}'}
+'''
+
+[[stand.file]]
+path = "~/.config/conky/RobotDiag/net.rc"
+text = '''
+own_window yes
+own_window_type normal
+own_window_transparent no
+alignment top_right
+gap_x 20
+gap_y 620
+minimum_size 260 120
+update_interval 5
+double_buffer no
+use_xft yes
+TEXT
+NET
+${execi 60 nmcli -t -f NAME connection show --active | head -1}
+${execi 60 nmcli -t -f DEVICE,STATE device | head -2}
+${execi 60 ip -4 -o addr show | awk '{print $4}' | head -1}
+'''
+
+[[stand.file]]
+path = "~/.config/conky/RobotDiag/background.rc"
+text = '''
+own_window yes
+own_window_type normal
+own_window_transparent no
+alignment top_left
+gap_x 20
+gap_y 0
+minimum_size 260 120
+update_interval 5
+double_buffer no
+use_xft yes
+TEXT
+BACKGROUND
+'''
+
+[[stand.file]]
+path = "~/.config/conky/RobotDiag/startconky.sh"
+exec = true
+text = '''
+#!/bin/bash
+#robot-diag 1.0
+#execute this file to start conky
+conky -c ./clocksys.rc &
+sleep 1
+conky -c ./cpu.rc &
+sleep 1
+conky -c ./drive.rc &
+sleep 1
+conky -c ./net.rc &
+sleep 1
+conky -c ./background.rc &
+sleep 1
+'''
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Conky Widgets"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the RobotDiag tile"
+name = "RobotDiag"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "Start RobotDiag"
+name = "Start"
+role = "push button"
+in = "RobotDiag"
+
+[[step]]
+do = "wait"
+label = "the question is up"
+contains = "starts Conky windows: clocksys.rc"
+window = "dialog"
+timeout = 30
+
+[[step]]
+do = "press"
+label = "allow its commands"
+name = "Yes"
+role = "push button"
+window = "dialog"
+
+[[step]]
+do = "wait"
+label = "it runs: the button says Stop"
+name = "Stop"
+role = "push button"
+in = "RobotDiag"
+timeout = 40
+
+[[step]]
+do = "assert"
+label = "no «not allowed yet»"
+contains = "you haven't allowed that yet"
+gone = true

@@ -29,11 +29,13 @@
 # `librexon_qt_filter.so` (the filter editor model). This is what the
 # live Rexon loads, and what must be fresh before ANY UI measurement.
 # Requires Qt6. The «build the project» command is this one, NOT a bare `cargo build`.
-build-app = "build --release -p rexon-core -p rexon-gui -p rexon-qt-filter"
+# `rexon-robot` — the accessibility robot `rexon-a11y-robot` next to the window
+# (the Brighella engine with Rexon's facts, see rexon-robot/Cargo.toml).
+build-app = "build --release -p rexon-core -p rexon-gui -p rexon-qt-filter -p rexon-robot"
 
 # The same in debug — for debug runs of the tabs. ⚠️ release and debug live
 # in different target directories: build debug — and release stays old.
-build-app-debug = "build -p rexon-core -p rexon-gui -p rexon-qt-filter"
+build-app-debug = "build -p rexon-core -p rexon-gui -p rexon-qt-filter -p rexon-robot"
 
 # The login splash binary. As a SEPARATE command, and that is not carelessness:
 # rexon-splash-overlay pulls in its own stack (wayland/EGL), and when it gets into
@@ -47,6 +49,10 @@ build-splash = "build --release -p rexon-splash-overlay"
 # Core tests: an explicit name for what a bare `cargo test` does — without Qt and without
 # Python. For this independence default-members was narrowed down to rexon-core.
 test-core = "test -p rexon-core"
+
+# The robot's Rexon side: Rexon's facts for Brighella, and every scenario of
+# tools/robot-scenarios parses with them. The engine's own tests are in Brighella.
+test-robot = "test -p rexon-robot"
 
 # The same without the checks that need a LIVE machine (the live PATH, `lrelease`,
 # the git object database): they are marked `#[cfg_attr(feature = "isolated-checks",
@@ -89,9 +95,9 @@ test-core-isolated = "test -p rexon-core --features isolated-checks"
 # `rust/` and from inside the crates. When building from the repository root
 # (`--manifest-path rust/Cargo.toml`), both variables must be set by hand —
 # otherwise you get a single-arch build for AVX2.
-# ⚠️ The multi-arch branch requires GNU binutils (`objcopy --localize-hidden`,
-# `ar`) and is written for x86-64; aarch64 goes the former single-arch way
-# (i8mm), MSVC is not supported.
+# ⚠️ The multi-arch branch requires `objcopy --localize-hidden` (GNU binutils
+# or llvm-objcopy) and `ar`; MSVC is not supported. aarch64 needs no variable:
+# there the vendor always builds i8mm plus plain NEON and picks at run time.
 # The environment takes priority (force is not set): `FXT_GEMM_X86_MULTI=0 cargo …`
 # brings back the single-arch build if that is ever needed.
 [env]

@@ -1,0 +1,68 @@
+# Desktops → Distro Looks: a look builds its missing AUR parts itself
+# instead of telling the person to install them (branch
+# fix/distro-looks-install-parts, 07.12.2026).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+name = "distro-look-builds-aur-parts"
+description = """
+«Как в Garuda Linux (Dr460nized)» on Plasma needs three AUR packages for its
+panel and wallpaper (plasma6-applets-panel-colorizer,
+plasma6-applets-window-title, plasma6-wallpapers-blurredwallpaper). The
+question before applying says in neutral italics «Будет собрано из AUR: … —
+это займёт несколько минут», not «Пакеты AUR Rexon сам не собирает… поставьте
+их сами». The question is then cancelled: on the offline stand applying stops
+at downloading the look's sources, before any build (what happens after
+«Применить» — the build through the shared AUR queue, a failed build leaving
+the look applied without the part — is covered by the core tests in
+distro_looks_manifests.rs). Needs a machine of the Arch family with libplasma
+and without these three packages (the stand sees the system's package
+database)."""
+branch = "fix/distro-looks-install-parts"
+language = "ru"
+# «Применить» here only opens the question (the tile's button); the question
+# itself is cancelled.
+allow = ["Применить"]
+settle = 1.5
+
+[stand]
+env = { XDG_CURRENT_DESKTOP = "KDE", XDG_SESSION_DESKTOP = "KDE", DESKTOP_SESSION = "plasma" }
+offline = true
+
+[[step]]
+do = "open"
+section = "Рабочие столы"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "Apply on the Garuda tile"
+name = "Применить"
+role = "push button"
+in = "Как в Garuda Linux (Dr460nized)"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the neutral AUR line in the question"
+contains = "Будет собрано из AUR: plasma6-wallpapers-blurredwallpaper, plasma6-applets-panel-colorizer, plasma6-applets-window-title — это займёт несколько минут"
+in = "Применить «Как в Garuda Linux (Dr460nized)»?"
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "no «install them yourself»"
+contains = "Пакеты AUR Rexon сам не собирает"
+gone = true
+
+[[step]]
+do = "press"
+label = "cancel the question"
+name = "Отменить"
+role = "push button"
+
+[[step]]
+do = "wait"
+label = "the question is closed, nothing applied"
+contains = "Будет собрано из AUR"
+gone = true
+timeout = 20

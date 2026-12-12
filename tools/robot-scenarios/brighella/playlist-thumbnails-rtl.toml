@@ -1,0 +1,185 @@
+# playlist-thumbnails.toml mirrored right to left (Qt's `-reverse`, English
+# words — Rexon has no right-to-left catalogue yet), 1366×700: the thumbnail
+# stands at the START of each row — on the right — with the title left of it,
+# every row shows its own picture, nothing overlaps or leaves the window.
+name = "playlist-thumbnails-rtl"
+description = """
+Wallpaper playlist, mirrored, 1366×700: every row's thumbnail is its own
+picture, on the right side of the row with the title left of it; exactly one
+"On screen now"; no overlap; Remove inside the window."""
+branch = "fix/playlist-thumbnails"
+language = "en"
+allow = []
+
+[stand]
+window_size = [1366, 700]
+window_args = ["-reverse"]
+offline = true
+
+[[stand.file]]
+path = "~/Pictures/robot-playlist-fractal.png"
+from = "tools/robot-scenarios/media/robot-playlist-fractal.png"
+
+[[stand.file]]
+path = "~/Pictures/robot-playlist-bars.jpg"
+from = "tools/robot-scenarios/media/robot-playlist-bars.jpg"
+
+[[stand.file]]
+path = "~/Pictures/robot-playlist-pattern.png"
+from = "tools/robot-scenarios/media/robot-playlist-pattern.png"
+
+[[stand.file]]
+path = "~/Videos/robot-playlist-clip.mp4"
+from = "tools/robot-scenarios/media/robot-playlist-clip.mp4"
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/rexon/settings.json"
+text = """{"wallpaper_playlist": {"playlists": [{"enabled": false, "order": "sequential",
+ "interval_min": 0, "on_login": false, "target": "all", "items": [
+ {"source": {"kind": "file", "path": "{home}/Pictures/robot-playlist-fractal.png", "format": "static"}, "name": "Robot fractal"},
+ {"source": {"kind": "file", "path": "{home}/Pictures/robot-playlist-bars.jpg", "format": "static"}, "name": "Robot bars"},
+ {"source": {"kind": "file", "path": "{home}/Videos/robot-playlist-clip.mp4", "format": "video"}, "name": "Robot clip"},
+ {"source": {"kind": "file", "path": "{home}/Pictures/robot-playlist-pattern.png", "format": "static"}}]}]}}"""
+
+[[stand.file]]
+path = "$XDG_STATE_HOME/rexon/wallpaper-playlist.json"
+text = """{"targets": {"all": {"current": "file:{home}/Pictures/robot-playlist-bars.jpg"}}}"""
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "No, thanks"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "HD Wallpapers"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "the section's settings view"
+name = "⚙️ Settings"
+role = ["push button", "toggle button"]
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the playlist rows"
+name = "Robot fractal"
+role = "list item"
+timeout = 30
+
+[[step]]
+do = "scroll"
+label = "scroll the list into view"
+name = "Wallpaper playlist"
+role = "label"
+notches = 10
+
+[[step]]
+do = "own_pictures"
+label = "every row its own thumbnail (the clip: its frame)"
+role = "push button"
+contains = "Open large view: "
+part = [0.0, 0.0, 1.0, 1.0]
+waiting = ["Loading preview"]
+timeout = 60
+
+[[step]]
+do = "assert"
+label = "the mark stands in the row of the current wallpaper"
+contains = "On screen now"
+in = "Robot bars"
+
+[[step]]
+do = "position"
+label = "mirrored: the title left of its thumbnail"
+name = "Robot fractal"
+role = "label"
+left_of = { name = "Open large view: Robot fractal", role = "push button" }
+max_gap = 24
+within = "window"
+
+[[step]]
+do = "position"
+label = "Remove stays inside the narrow window"
+name = "Remove from the playlist"
+role = "push button"
+in = "Robot clip"
+left_of = { name = "Robot clip", role = "label" }
+within = "window"
+
+# One column: every row is as wide as the reading column (800 px), so the
+# kind, "On screen now" and ▲ ▼ ✕ of every row stand at the same places —
+# ✕ of each row right under ✕ of the row above.
+[[step]]
+do = "assert"
+label = "row \"Robot fractal\" is as wide as the others"
+name = "Robot fractal"
+role = "list item"
+min_width = 800
+max_width = 800
+
+[[step]]
+do = "assert"
+label = "row \"Robot bars\" is as wide as the others"
+name = "Robot bars"
+role = "list item"
+min_width = 800
+max_width = 800
+
+[[step]]
+do = "assert"
+label = "row \"Robot clip\" is as wide as the others"
+name = "Robot clip"
+role = "list item"
+min_width = 800
+max_width = 800
+
+[[step]]
+do = "assert"
+label = "row \"robot-playlist-pattern.png\" is as wide as the others"
+name = "robot-playlist-pattern.png"
+role = "list item"
+min_width = 800
+max_width = 800
+
+[[step]]
+do = "position"
+label = "✕ of \"Robot bars\" under ✕ of \"Robot fractal\""
+name = "Remove from the playlist"
+role = "push button"
+in = "Robot bars"
+below = { name = "Remove from the playlist", role = "push button", in = "Robot fractal" }
+max_gap = 40
+
+[[step]]
+do = "position"
+label = "✕ of \"Robot clip\" under ✕ of \"Robot bars\""
+name = "Remove from the playlist"
+role = "push button"
+in = "Robot clip"
+below = { name = "Remove from the playlist", role = "push button", in = "Robot bars" }
+max_gap = 40
+
+[[step]]
+do = "position"
+label = "✕ of \"robot-playlist-pattern.png\" under ✕ of \"Robot clip\""
+name = "Remove from the playlist"
+role = "push button"
+in = "robot-playlist-pattern.png"
+below = { name = "Remove from the playlist", role = "push button", in = "Robot clip" }
+max_gap = 40
+
+[[step]]
+do = "no_overlap"
+label = "nothing of a row runs into anything"
+role = "list item"
+window = "main"
+
+[[step]]
+do = "shot"

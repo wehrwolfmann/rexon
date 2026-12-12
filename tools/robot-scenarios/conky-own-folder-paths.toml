@@ -1,0 +1,212 @@
+# A Conky widget unpacked from its archive as is: the theme lies one folder
+# down (`RobotOwnFolder/robotown/…`), while its files name the folder the
+# author's instructions copy it to (`~/.config/conky/robotown/…`, in the Lua
+# forms `os.getenv('HOME') .. '/…'` and `HOME .. '/…'` too). The store widgets
+# "Skyrim conky parchment" and "Dovahkiin Desktop Status" were like this on
+# 06.12.2026: started, but "the widget's files are missing".
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+name = "conky-own-folder-paths"
+description = """
+Appearance → Conky Widgets: RobotOwnFolder holds its theme in robotown/, and its
+conky.conf, Lua script and command name ~/.config/conky/robotown/…. Start (the
+question about its command answered Yes) runs conky, the button says Stop, and
+no warning about missing widget files appears; Stop stops it again."""
+branch = "fix/conky-widget-own-folder-paths"
+language = "en"
+allow = []
+settle = 1.5
+
+[stand]
+offline = true
+
+[[stand.file]]
+path = "~/.config/conky/RobotOwnFolder/robotown/conky.conf"
+text = """
+conky.config = {
+    out_to_x = true, out_to_console = false,
+    own_window = true, own_window_type = 'normal',
+    alignment = 'top_left', gap_x = 20, gap_y = 20,
+    minimum_width = 200, minimum_height = 40,
+    update_interval = 2, double_buffer = false,
+    lua_load = os.getenv('HOME') .. '/.config/conky/robotown/lua/robot.lua',
+}
+conky.text = [[Robot own folder ${execi 3600 bash ~/.config/conky/robotown/scripts/robot.sh}]]
+"""
+
+[[stand.file]]
+path = "~/.config/conky/RobotOwnFolder/robotown/lua/robot.lua"
+text = """
+local HOME = os.getenv('HOME')
+local ASSET_DIR = HOME .. '/.config/conky/robotown/images/'
+function conky_robot()
+  return conky_parse('${execi 3600 bash ' .. HOME .. '/.config/conky/robotown/scripts/robot.sh}')
+end
+"""
+
+[[stand.file]]
+path = "~/.config/conky/RobotOwnFolder/robotown/scripts/robot.sh"
+text = """#!/bin/sh
+echo ok
+"""
+
+[[stand.file]]
+path = "~/.config/conky/RobotOwnFolder/robotown/images/robot.txt"
+text = "an asset folder"
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Conky Widgets"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the RobotOwnFolder tile"
+name = "RobotOwnFolder"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "Start RobotOwnFolder"
+name = "Start"
+role = "push button"
+in = "RobotOwnFolder"
+
+[[step]]
+do = "wait"
+label = "the question about the widget's command"
+name = "Yes"
+role = "push button"
+window = "dialog"
+timeout = 30
+
+[[step]]
+do = "press"
+label = "answer Yes"
+name = "Yes"
+role = "push button"
+window = "dialog"
+
+[[step]]
+do = "wait"
+label = "conky runs: the button says Stop"
+name = "Stop"
+role = "push button"
+in = "RobotOwnFolder"
+timeout = 30
+
+[[step]]
+do = "sleep"
+label = "the start result is on screen"
+seconds = 2
+
+# The start result is a short-lived status line: the window's log keeps it.
+[[step]]
+do = "log"
+label = "the window started the widget"
+log = "window"
+contains = "Started: RobotOwnFolder"
+
+[[step]]
+do = "log"
+label = "no warning about missing widget files in the start result"
+log = "window"
+contains = "files are missing"
+gone = true
+
+[[step]]
+do = "assert"
+label = "no warning about missing widget files on screen"
+contains = "files are missing"
+gone = true
+
+# ── The repair is visible ────────────────────────────────────────────────
+[[step]]
+do = "log"
+label = "the log names the repaired places"
+log = "window"
+contains = "repaired 4 path(s) pointing outside its folder"
+
+[[step]]
+do = "log"
+label = "the start result is a done result with the ⚠️ warning, not an error"
+log = "window"
+contains = "▶️ Started: RobotOwnFolder ⚠️ The widget looked for its files in another folder; Rexon fixed the paths (4 places)."
+
+[[step]]
+do = "assert"
+label = "the start result does not fail"
+contains = "❌"
+gone = true
+
+[[step]]
+do = "wait"
+label = "the status line shows the warning"
+contains = "Rexon fixed the paths (4 places)"
+window = "main"
+timeout = 20
+
+# A re-read of the section: the tile reads the remembered repairs.
+[[step]]
+do = "open"
+label = "re-open Conky Widgets"
+section = "Appearance"
+sub = "Conky Widgets"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the tile says the paths were fixed"
+contains = "Worth telling the widget's author"
+in = "RobotOwnFolder"
+timeout = 30
+
+[[step]]
+do = "compare"
+label = "the tile's line is drawn in the warning colour"
+golden = "tools/robot-scenarios/golden/conky-own-folder-paths/tile-warning.png"
+region = { contains = "Worth telling the widget's author", in = "RobotOwnFolder" }
+tolerance = 0.05
+
+[[step]]
+do = "assert"
+label = "the tile is not «Installed partially»"
+contains = "partially"
+in = "RobotOwnFolder"
+gone = true
+
+[[step]]
+do = "press"
+label = "Stop RobotOwnFolder"
+name = "Stop"
+role = "push button"
+in = "RobotOwnFolder"
+
+[[step]]
+do = "wait"
+label = "stopped: the button says Start"
+name = "Start"
+role = "push button"
+in = "RobotOwnFolder"
+timeout = 20
+
+[[step]]
+do = "press"
+label = "open the details of RobotOwnFolder"
+name = "RobotOwnFolder"
+role = "list item"
+
+[[step]]
+do = "wait"
+label = "the details say the paths were fixed"
+contains = "Rexon fixed the paths (4 places)"
+window = "main"
+timeout = 20
+
+[[step]]
+do = "compare"
+label = "the details' warning is drawn in the warning colour"
+golden = "tools/robot-scenarios/golden/conky-own-folder-paths/details-warning.png"
+region = { contains = "Rexon fixed the paths (4 places)", window = "main" }
+tolerance = 0.05

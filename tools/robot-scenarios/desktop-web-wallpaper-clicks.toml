@@ -1,0 +1,120 @@
+# Clicks on a web wallpaper of Rexon's own wallpaper host (--mode web: a page,
+# a link, Rexon's own library — not a Wallpaper Engine package) under the
+# icons of the MATE desktop (X11).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Desktop stand".
+#
+# The stand raises Marco with compositing and Caja's desktop; the wallpaper
+# host built next to the window (cargo build-app) shows a page that is one
+# big button: every click that reaches it changes its background colour.
+# Where Caja's icon window is transparent a click belongs to the wallpaper,
+# on an icon — to Caja. The same checks for the waywallen output:
+# desktop-wallpaper-clicks, desktop-wallpaper-clicks-packaged.
+name = "desktop-web-wallpaper-clicks"
+description = """
+The wallpaper host in web mode: (a) a click on an empty spot of the desktop
+reaches the page, (b) a click on a Caja icon does not (the icon is selected),
+(c) a right click on an empty spot opens Caja's desktop menu."""
+language = "en"
+allow = []
+settle = 1.0
+
+[stand]
+desktop = "mate"
+web_page = "~/web-wallpaper/index.html"
+
+[[stand.file]]
+path = "~/web-wallpaper/index.html"
+text = """
+<!doctype html><html><head><style>
+html,body{margin:0;height:100%;background:#204080}
+#b{position:absolute;left:0;top:0;width:100%;height:100%;font:40px sans-serif;color:#fff;border:0;background:transparent}
+</style></head><body>
+<button id="b">click</button>
+<script>
+var n=0, colors=['#204080','#c03020','#20a040','#d0b020'];
+document.getElementById('b').addEventListener('click',function(){n++;document.body.style.background=colors[n%4];this.textContent='clicks: '+n;});
+</script></body></html>
+"""
+
+[[step]]
+do = "wait"
+label = "the Trash icon is on the desktop"
+name = "Trash"
+timeout = 60
+
+[[step]]
+do = "color"
+label = "the web page (its blue) is on the desktop"
+area = { x = 560, y = 400, w = 800, h = 400 }
+color = "#204080"
+share = 0.6
+timeout = 60
+
+[[step]]
+do = "log"
+label = "the host watches clicks under the see-through icons"
+log = "host"
+contains = "REXON-WPH-CLICKS clicks on empty desktop"
+timeout = 15
+
+[[step]]
+do = "remember"
+label = "the wallpaper before the click on empty space"
+mark = "a"
+area = { x = 560, y = 400, w = 800, h = 400 }
+
+[[step]]
+do = "click_at"
+label = "(a) click on an empty spot above the button's label"
+point = "empty"
+near = [960, 450]
+
+[[step]]
+do = "changed"
+label = "(a) the page got the click"
+mark = "a"
+tolerance = 0.05
+timeout = 10
+
+[[step]]
+do = "remember"
+label = "the wallpaper before the click on the icon"
+mark = "b"
+area = { x = 560, y = 400, w = 800, h = 400 }
+
+[[step]]
+do = "click_at"
+label = "(b) click on the Trash icon"
+name = "Trash"
+
+[[step]]
+do = "unchanged"
+label = "(b) the page did not get the click"
+mark = "b"
+tolerance = 0.002
+seconds = 3
+
+[[step]]
+do = "assert"
+label = "(b) the icon is selected"
+name = "Trash"
+state = "selected"
+
+[[step]]
+do = "click_at"
+label = "(c) right click on an empty spot"
+point = "empty"
+near = [1400, 900]
+button = "right"
+
+[[step]]
+do = "wait"
+label = "(c) Caja's desktop menu is open"
+name = ["Change Desktop Background", "Create Folder"]
+role = "menu item"
+timeout = 10
+
+[[step]]
+do = "key"
+label = "close the menu"
+key = "Escape"

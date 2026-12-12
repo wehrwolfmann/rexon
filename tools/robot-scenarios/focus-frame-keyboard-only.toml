@@ -1,0 +1,144 @@
+# The keyboard focus frame shows only when the keyboard drives the window
+# (`rust/rexon-gui/qml/RexonKeyFocus.qml`). Format and safety: docs/testing.md,
+# "Accessibility robot" → "Scenarios".
+name = "focus-frame-keyboard-only"
+description = """
+A mouse click leaves no focus frame; Tab shows one — on controls
+(`visualFocus`: a section tab, a check box and a push button of Settings) and on a plain Item (`RexonKeyFocus`: a card of
+Appearance → Application Menu). Up to 0.1.3 the frame was drawn on
+`activeFocus` and hung on whatever had been clicked: the clicked tab and the
+clicked check box fail against their golden pictures there. The clicks are
+real pointer clicks (`click_at`), not AT-SPI actions: only a pointer gives
+the focus with the mouse reason. On a picked card the frame and the
+selection look the same, so the card is checked from the keyboard side."""
+branch = "fix/visual-focus-ring"
+language = "en"
+allow = ["Take the tour again"]
+settle = 1.5
+
+[stand]
+env = { XDG_CURRENT_DESKTOP = "MATE", XDG_SESSION_DESKTOP = "mate", DESKTOP_SESSION = "mate" }
+offline = true
+
+# ── A check box and a push button (controls) ─────────────────────────────
+
+[[step]]
+do = "open"
+section = "Settings"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the tour block is up"
+name = "Take the tour again"
+role = "push button"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "click_at"
+label = "click the check box with the mouse"
+name = "Show the tour on first launch"
+role = "check box"
+
+[[step]]
+do = "compare"
+label = "the clicked check box has no focus frame"
+golden = "tools/robot-scenarios/golden/focus-frame-keyboard-only/checkbox-clicked.png"
+region = { name = "Show the tour on first launch", role = "check box" }
+
+[[step]]
+do = "key"
+label = "Tab to the next control"
+key = "Tab"
+
+[[step]]
+do = "compare"
+label = "the button reached by Tab shows the focus frame"
+golden = "tools/robot-scenarios/golden/focus-frame-keyboard-only/button-tabbed.png"
+region = { name = "Take the tour again", role = "push button" }
+
+# ── Section tabs (TabButton) ─────────────────────────────────────────────
+# A click on ANOTHER tab opens its page, and the page takes the focus. The
+# frame hung on the tab of the page already open: the click leaves the focus
+# on the tab itself.
+
+[[step]]
+do = "click_at"
+label = "click the open Settings tab with the mouse"
+name = "Settings"
+role = "page tab"
+
+[[step]]
+do = "compare"
+label = "the clicked tab has no focus frame"
+golden = "tools/robot-scenarios/golden/focus-frame-keyboard-only/tab-clicked.png"
+region = { name = "Settings", role = "page tab" }
+
+[[step]]
+do = "key"
+label = "Tab on from the clicked tab"
+key = "Tab"
+
+[[step]]
+do = "compare"
+label = "the clicked tab still has no focus frame"
+golden = "tools/robot-scenarios/golden/focus-frame-keyboard-only/tab-clicked.png"
+region = { name = "Settings", role = "page tab" }
+
+# ── A card of a plain Item ───────────────────────────────────────────────
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Application Menu"
+timeout = 60
+
+[[step]]
+do = "click_at"
+label = "click the Classic menu bar card with the mouse"
+name = "Classic menu bar"
+role = "radio button"
+
+[[step]]
+do = "key"
+label = "Tab to the next card"
+key = "Tab"
+
+[[step]]
+do = "compare"
+label = "the card reached by Tab shows the focus frame"
+golden = "tools/robot-scenarios/golden/focus-frame-keyboard-only/card-tabbed.png"
+region = { name = "MATE Menu", role = "radio button" }
+
+# ── The tutorial: the focus frame shows from the start ───────────────────
+# A person with a keyboard or a gamepad (Steam Deck) begins in the tutorial
+# and the first-run wizard: their main button takes the focus with the Tab
+# reason, so the frame is there before the first key press. (The wizard is
+# opened only by «Install Rexon» in Settings, which an installed window — the
+# stand's — does not show; it gets the same reason in `settle()`.)
+
+[[step]]
+do = "open"
+section = "Settings"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "start the tutorial again"
+name = "Take the tour again"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "wait"
+label = "the tutorial card is up"
+name = "Next"
+role = "push button"
+timeout = 30
+
+[[step]]
+do = "compare"
+label = "the main button of the tutorial shows the focus frame"
+golden = "tools/robot-scenarios/golden/focus-frame-keyboard-only/tutorial-next.png"
+region = { name = "Next", role = "push button" }

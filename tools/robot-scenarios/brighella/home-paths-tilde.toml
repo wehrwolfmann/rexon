@@ -1,0 +1,78 @@
+# Home paths on screen are written from ~ (~/.local/share/Steam,
+# ~/.local/share/fonts), not /home/<name>/… (branch fix/home-paths-tilde).
+# Needs Brighella's `home_paths` step: this file lives in brighella/, where the
+# old engine does not read. Format and safety: docs/testing.md, "Accessibility robot".
+name = "home-paths-tilde"
+description = """
+Steam: «Found:» names the Steam folder from ~ (~/.local/share/Steam).
+Appearance → Fonts → a store font (network: the KDE Store): «Installed to:»
+reads ~/.local/share/fonts, and on the 1920 stand the picture stands to the
+right of the text column (before: a centred picture above a column whose
+wrapped text stops at 800 px, the right half of the page empty). Nothing on screen spells out the stand
+HOME or /home/<name>. Read-only: nothing is installed or applied."""
+branch = "fix/home-paths-tilde"
+language = "en"
+allow = []
+settle = 1.5
+
+[stand]
+# The live Steam folder and the person's own fonts, read-only in the stand HOME.
+# Not ~/.steam: its links point into the live HOME (/home/<name>), a path of
+# another person's home on the stand.
+share = ["~/.local/share/Steam", "~/.local/share/fonts"]
+
+[[step]]
+do = "open"
+section = "Steam"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "Steam is found"
+contains = "Found"
+window = "main"
+timeout = 60
+
+[[step]]
+do = "home_paths"
+label = "Steam: the folder from ~"
+timeout = 5
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Fonts"
+timeout = 60
+
+[[step]]
+do = "home_paths"
+label = "Fonts: no home path in the catalog"
+timeout = 5
+
+[[step]]
+do = "press"
+label = "open a store font (KDE Store, network)"
+name = "7-Segment Display Font"
+role = "list item"
+window = "main"
+timeout = 90
+
+[[step]]
+do = "wait"
+label = "the install path under the details"
+contains = "Installed to"
+window = "main"
+timeout = 60
+
+[[step]]
+do = "home_paths"
+label = "Fonts details: the install path from ~"
+timeout = 5
+
+[[step]]
+do = "assert"
+label = "the picture stands right of the description (1920), not above it"
+name = "7-Segment Display Font"
+role = "graphic"
+window = "main"
+right_of = "Only supports numbers and a few symbols for now (all shown in the preview)"

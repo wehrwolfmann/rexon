@@ -1,0 +1,133 @@
+# What a blind person hears: the Orca screen reader on a real LMDE (live, in a
+# virtual machine of the robot's own, ~/VMs/lmde/brighella-vm.toml) meets the
+# Rexon AppImage. The scenario installs and starts Orca in the guest itself
+# (`guest_run`), walks the window and its first-run wizard with the keyboard,
+# then reads Orca's speech journal.
+# Red on 09.12.2026 (Rexon-0.1.3-g10d765de, the AT-SPI bridge already in the
+# AppImage): the mode cards of the first-run wizard had no name, and Orca said
+# only "button." when the focus came to them.
+# Needs Brighella with the `guest_run` step (steps/guest-run). On this
+# machine's stand (--no-vm) the guest_run steps are skipped.
+# Format: Brighella's robot.md (https://github.com/wehrwolfmann/brighella/blob/main/docs/robot.md), "A virtual machine: [stand] vm".
+name = "vm-lmde-orca"
+description = """
+On LMDE 7 (live, in a VM) Orca speaks the Rexon AppImage: it names the
+application, says the name of every button it reaches, including the mode
+cards of the first-run wizard, and never a bare "button"."""
+language = "en"
+allow = []
+settle = 1.5
+
+[stand]
+vm = "lmde"
+distro = "lmde"
+window_kind = "appimage"
+offline = true
+warnings = "report"
+
+[stand.deliver]
+appimage = "~/build/rexon-appimage-atspi/out/Rexon-*-x86_64.AppImage"
+collect = ["/tmp/orca-debug.txt", "~/.cache/rexon", "~/.config/rexon"]
+
+[[step]]
+do = "guest_run"
+label = "install Orca in the guest"
+command = "command -v orca >/dev/null || sudo -n apt-get install -y -qq orca"
+timeout = 900
+
+[[step]]
+do = "guest_run"
+label = "start Orca with its debug journal"
+command = "orca --replace --debug --debug-file=/tmp/orca-debug.txt"
+background = true
+
+[[step]]
+do = "guest_run"
+label = "Orca is up"
+command = "for i in $(seq 60); do grep -q 'SPEECH OUTPUT' /tmp/orca-debug.txt 2>/dev/null && exit 0; sleep 1; done; exit 1"
+timeout = 70
+
+# A live session: the AppImage's first start shows the first-run wizard over
+# the window, the focus on the chosen mode card (set before Orca came, so not
+# spoken). Walk the focus chain backwards — Install, Skip, the consent check
+# boxes, then the cards — so Orca speaks the cards. Seven presses: the first
+# one may land before the window is the active one (09.12.2026: Orca's focus
+# was still on the screensaver's window, and the press was lost).
+[[step]]
+do = "wait"
+label = "the first-run wizard: the mode cards"
+name = "Just for you"
+role = "radio button"
+timeout = 120
+
+[[step]]
+do = "key"
+key = "BackTab"
+
+[[step]]
+do = "key"
+key = "BackTab"
+
+[[step]]
+do = "key"
+key = "BackTab"
+
+[[step]]
+do = "key"
+key = "BackTab"
+
+[[step]]
+do = "key"
+key = "BackTab"
+
+[[step]]
+do = "key"
+key = "BackTab"
+
+[[step]]
+do = "key"
+key = "BackTab"
+
+[[step]]
+do = "press"
+label = "skip the wizard"
+name = "Skip"
+role = "push button"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the window is up: the Desktops tab"
+name = "Desktops"
+role = "page tab"
+timeout = 60
+
+[[step]]
+do = "key"
+key = "Tab"
+
+[[step]]
+do = "key"
+key = "Tab"
+
+[[step]]
+do = "key"
+key = "Tab"
+
+[[step]]
+do = "guest_run"
+label = "Orca named Rexon"
+command = "grep \"SPEECH OUTPUT: '.*Rexon\" /tmp/orca-debug.txt | head -3; grep -q \"SPEECH OUTPUT: '.*Rexon\" /tmp/orca-debug.txt"
+timeout = 30
+
+[[step]]
+do = "guest_run"
+label = "Orca spoke the mode cards by name"
+command = "grep \"SPEECH OUTPUT: '\" /tmp/orca-debug.txt | grep -E 'Just for you|For everyone on this computer|Standalone folder' | head -3 | grep -q ."
+timeout = 30
+
+[[step]]
+do = "guest_run"
+label = "Orca never said a bare \"button\""
+command = "! grep -n \"SPEECH OUTPUT: '\\(push \\)\\?button\\.\\?'\" /tmp/orca-debug.txt"
+timeout = 30

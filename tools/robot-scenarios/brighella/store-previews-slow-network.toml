@@ -1,0 +1,147 @@
+# The same as store-previews-own-pictures, on a slow and unreliable picture
+# server: images.pling.com answers after 3 s, a quarter of its connections
+# is refused and a quarter is cut half-way (the journal of 11.12.2026:
+# "timeout: connect", and "request cancelled" on every search change). A
+# picture whose download was cut or cancelled must come again, and never
+# land in another tile (the owner's report of 11.12.2026: "Обои HD" → KDE Store,
+# search "Beach" — "the new cards all show the same picture"). Needs the
+# network: the KDE Store API and images.pling.com.
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# Step `own_pictures` is Brighella's (steps/distinct-pictures); the files a
+# tile's picture comes from are Rexon's fact (`card_picture_sources`: the
+# catalog cache and the preview cache of the stand profile).
+name = "store-previews-slow-network"
+description = """
+Appearance → HD Wallpapers → KDE Store, Russian interface, search "Beach":
+on a slow picture server that drops and cuts connections, a tile whose
+picture is on its way shows "⏳ Готовлю превью…", never an empty box;
+within 150 s every tile on screen shows a picture, and it is the tile's own
+file (its preview or one of its spares), not a picture of another tile, of
+the previous page or of the previous search. Tiles that look alike while
+each shows its own file are the store's content and are reported as a
+note, not a failure. The same after "Next →", after a new search
+("Sunset") and after scrolling the grid. Nothing is installed."""
+branch = "fix/store-previews"
+language = "ru"
+allow = []
+settle = 1.5
+
+[stand.network]
+slow = ["images.pling.com"]
+delay = 3.0
+drop = 0.25
+cut = 0.25
+seed = 11
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Оформление"
+sub = "Обои HD"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "the KDE Store"
+name = "KDE Store"
+timeout = 30
+
+[[step]]
+do = "type"
+label = "search Beach"
+contains = "Поиск"
+role = ["text", "entry"]
+text = "Beach"
+
+[[step]]
+do = "wait"
+label = "a Beach tile"
+contains = "Beach"
+role = "list item"
+timeout = 90
+
+# While the pictures come (3 s each, a share dropped or cut): every tile shows
+# "⏳ Готовлю превью…" or a picture, never an empty dark box — on a slow
+# network a page of those read as "all the new cards show one picture"
+# (fix/store-preview-placeholder). Looked at once, at once.
+[[step]]
+do = "pictures"
+label = "page 1: no empty tile while the pictures come"
+role = "list item"
+min_height = 200
+part = [0.03, 0.03, 0.97, 0.57]
+waiting = ["Готовлю превью"]
+settle = 0
+
+# The picture box is the top 170 of the 285 pixels of a tile (ap::PREVIEW_H
+# of ap::CARD_H); side panel rows are list items too, min_height keeps them out.
+[[step]]
+do = "own_pictures"
+label = "page 1: every tile its own picture"
+role = "list item"
+min_height = 200
+part = [0.0, 0.0, 1.0, 0.596]
+timeout = 150
+
+[[step]]
+do = "unique"
+label = "page 1: no item twice"
+role = "list item"
+min_height = 200
+
+[[step]]
+do = "press"
+label = "the next page"
+name = "Вперёд"
+role = "push button"
+
+[[step]]
+do = "own_pictures"
+label = "page 2: every tile its own picture"
+role = "list item"
+min_height = 200
+part = [0.0, 0.0, 1.0, 0.596]
+timeout = 150
+
+[[step]]
+do = "type"
+label = "a new search: Sunset"
+contains = "Поиск"
+role = ["text", "entry"]
+text = "Sunset"
+
+[[step]]
+do = "wait"
+label = "a Sunset tile"
+contains = "Sunset"
+role = "list item"
+timeout = 90
+
+[[step]]
+do = "own_pictures"
+label = "the new search: no picture of the old one"
+role = "list item"
+min_height = 200
+part = [0.0, 0.0, 1.0, 0.596]
+timeout = 150
+
+[[step]]
+do = "scroll"
+label = "scroll the grid down"
+contains = "Sunset"
+role = "list item"
+notches = 6
+
+[[step]]
+do = "own_pictures"
+label = "after scrolling: every tile its own picture"
+role = "list item"
+min_height = 200
+part = [0.0, 0.0, 1.0, 0.596]
+timeout = 150

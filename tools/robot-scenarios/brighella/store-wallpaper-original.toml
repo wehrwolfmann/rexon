@@ -1,0 +1,151 @@
+# The large view of a store wallpaper shows the wallpaper file, not a
+# stretched preview (the owner's report of 12.12.2026: HD Wallpapers → KDE
+# Store, «KDE NEON Rain 4k», OCS 2368539 — the store's "full-size" preview is
+# 800×450 for a 3840×2160 PNG, and the large view looked half-downloaded).
+# No network: two stand store cards with an 800×450 preview each; the first
+# one's file is a 3840×2160 PNG, the second one's is an archive. The file of
+# a store card lies where the large view keeps a file it fetched earlier
+# (Rexon's `seed_profile`: the stand has no store server), so the first look
+# takes it without downloading; the download itself is tested in the core
+# (`ocs::original_tests`).
+# Format and safety: Brighella's robot.md (https://github.com/wehrwolfmann/brighella/blob/main/docs/robot.md), "Scenarios".
+name = "store-wallpaper-original"
+description = """
+Appearance → HD Wallpapers → KDE Store, Russian interface, offline. The card
+«Robot Neon Rain 4k» opens; its picture opens the large view, and the picture
+drawn there is the 3840 × 2160 wallpaper file (the view names its size), with
+the caption «Оригинал 3840 × 2160» — not the 800 × 450 store preview. The card
+«Robot Wallpaper Pack» has an archive for a file: its large view keeps the
+800 × 450 preview and says so — «Превью магазина 800 × 450; оригинал — после
+установки». Nothing is installed."""
+branch = "fix/viewer-full-wallpaper"
+language = "ru"
+allow = []
+settle = 1.5
+
+[stand]
+offline = true
+
+[[stand.store_item]]
+section = "wallpapers"
+id = "9000002"
+name = "Robot Neon Rain 4k"
+author = "rexon-robot"
+description = "A test wallpaper of the accessibility robot: a small preview, a 4K file."
+preview = "tools/robot-scenarios/media/robot-wallpaper-4k-preview.jpg"
+file = "tools/robot-scenarios/media/robot-wallpaper-4k.png"
+
+[[stand.store_item]]
+section = "wallpapers"
+id = "9000003"
+name = "Robot Wallpaper Pack"
+author = "rexon-robot"
+description = "A test wallpaper set of the accessibility robot: its file is an archive."
+preview = "tools/robot-scenarios/media/robot-wallpaper-4k-preview.jpg"
+file = "tools/robot-scenarios/media/robot-wallpaper-pack.tar.gz"
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Оформление"
+sub = "Обои HD"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "the KDE Store"
+name = "KDE Store"
+timeout = 30
+
+[[step]]
+do = "press"
+label = "open the 4K wallpaper's card"
+contains = "Robot Neon Rain 4k"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "open the large view"
+contains = "увеличить во весь экран"
+role = "push button"
+window = "main"
+timeout = 60
+
+# The view publishes the size of the picture it draws, in the picture's own
+# pixels: 800 × 450 is the stretched store preview (the defect), 3840 × 2160
+# the wallpaper file.
+[[step]]
+do = "wait"
+label = "the picture drawn is the 3840 × 2160 file"
+contains = "Картинка 3840 × 2160"
+role = ["graphic", "image"]
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the caption says it is the original"
+contains = "Оригинал 3840 × 2160"
+window = "main"
+timeout = 10
+
+[[step]]
+do = "assert"
+label = "the large view is at least half of the screen"
+contains = "Крупный просмотр: Robot Neon Rain 4k"
+role = ["graphic", "image"]
+window = "main"
+min_width = 960
+
+[[step]]
+do = "key"
+label = "close the large view"
+key = "Escape"
+
+[[step]]
+do = "press"
+label = "back to the store"
+contains = "Назад"
+role = "push button"
+window = "main"
+
+[[step]]
+do = "press"
+label = "open the archive wallpaper's card"
+contains = "Robot Wallpaper Pack"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "open its large view"
+contains = "увеличить во весь экран"
+role = "push button"
+window = "main"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "an archive: the preview stays, and the caption says so"
+contains = "Превью магазина 800 × 450; оригинал — после установки"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "the picture drawn is the 800 × 450 preview"
+contains = "Картинка 800 × 450"
+role = ["graphic", "image"]
+window = "main"
+
+[[step]]
+do = "key"
+label = "close the large view"
+key = "Escape"

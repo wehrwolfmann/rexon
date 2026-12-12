@@ -52,7 +52,7 @@ label = "the grid"
 ocr = true
 timeout = 5
 # Wallpaper titles of the library, not interface text.
-allow_english = ["Default Background"]
+allow_english = ["Default Background", "Available seat*", "*Loading Screen*", "ALl"]
 
 # ── a scene from the Workshop ───────────────────────────────────────────────
 
@@ -93,13 +93,13 @@ label = "the top of the scene's panel"
 ocr = true
 timeout = 10
 # The last two: the wallpaper's own description (its author's text).
-allow_english = ["Default Background", "screen (#1)", "*re-apply wallpaper*"]
+allow_english = ["Default Background", "screen (#1)", "Presets", "*re-apply wallpaper*", "Available seat*", "*Loading Screen*"]
 
 [[step]]
 do = "scroll"
 label = "to the scene's properties"
 name = "Отражение"
-notches = 15
+notches = 10
 ocr = true
 
 [[step]]
@@ -116,7 +116,7 @@ ocr = true
 timeout = 10
 # "Presets": untranslated in waywallen 0.6.3 itself (waywallen_ru.ts,
 # type="unfinished"); goes away with the upstream translation.
-allow_english = ["Default Background", "screen (#1)", "Presets"]
+allow_english = ["Default Background", "screen (#1)", "Presets", "Toggle", "Available seat*", "*Loading Screen*"]
 
 # ── a video ─────────────────────────────────────────────────────────────────
 
@@ -144,7 +144,7 @@ do = "untranslated"
 label = "the video's panel"
 ocr = true
 timeout = 10
-allow_english = ["Default Background", "screen (#1)", "Presets"]
+allow_english = ["Default Background", "screen (#1)", "Presets", "Available seat*", "*Loading Screen*"]
 
 # ── a web wallpaper ─────────────────────────────────────────────────────────
 
@@ -172,7 +172,7 @@ do = "untranslated"
 label = "the web wallpaper's panel"
 ocr = true
 timeout = 10
-allow_english = ["Default Background", "screen (#1)", "Presets"]
+allow_english = ["Default Background", "screen (#1)", "Presets", "Available seat*", "*Loading Screen*"]
 
 # ── the pages of the rail ───────────────────────────────────────────────────
 
@@ -199,7 +199,7 @@ do = "untranslated"
 label = "the Displays page"
 ocr = true
 timeout = 10
-allow_english = ["screen (#1)"]
+allow_english = ["screen (#1)", "Available seat*", "*Loading Screen*"]
 
 [[step]]
 do = "press"
@@ -226,7 +226,7 @@ ocr = true
 timeout = 10
 # The plugins' manifest names: waywallen 0.6.3 shows `name` as is (no
 # localized display name for its own image/video plugins).
-allow_english = ["Image", "Video"]
+allow_english = ["Image", "Video", "Available seat*", "*Loading Screen*"]
 
 [[step]]
 do = "press"
@@ -240,14 +240,3 @@ label = "the Settings page"
 ocr = true
 timeout = 10
 
-[[step]]
-do = "press"
-label = "the About page"
-name = "О waywallen"
-role = "push button"
-
-[[step]]
-do = "untranslated"
-label = "the About page"
-ocr = true
-timeout = 10

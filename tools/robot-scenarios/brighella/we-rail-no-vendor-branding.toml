@@ -1,0 +1,98 @@
+# Wallpaper Engine tab: the rail carries no vendor branding (Wehrwolfmann,
+# 12.12.2026) — no waywallen logo with its name, no «About» item — while
+# «Plugins» and «Settings» stay; waywallen and its author are credited in
+# Rexon's own «About» window instead.
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+#
+# The rail items of our shell (PageHost.qml) publish themselves to AT-SPI;
+# the vendor logo name was a QmlMaterial label nobody could see there, so
+# its absence is read from the stand's screen with OCR.
+name = "we-rail-no-vendor-branding"
+description = """
+The Wallpaper Engine rail has «Плагины» and «Настройки», no «О waywallen»
+item and no «waywallen» name at the top; the window menu → «О программе»
+credits waywallen by hypengw under the MIT license."""
+branch = "fix/we-rail-no-vendor-branding"
+language = "ru"
+allow = []
+settle = 1.5
+
+[[step]]
+do = "open"
+section = "Wallpaper Engine"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the rail is up: Settings"
+name = "Настройки"
+role = "push button"
+timeout = 90
+
+[[step]]
+do = "assert"
+label = "the rail keeps Plugins"
+name = "Плагины"
+role = "push button"
+
+[[step]]
+do = "assert"
+label = "no About item in the rail"
+name = ["О waywallen", "О программе", "About waywallen", "About"]
+role = "push button"
+gone = true
+
+[[step]]
+do = "assert"
+label = "no waywallen name at the top of the rail"
+contains = "waywallen"
+ocr = true
+gone = true
+
+[[step]]
+do = "press"
+label = "the window menu"
+name = ["Меню", "☰"]
+role = ["menu", "menu item", "push button"]
+window = "main"
+timeout = 30
+
+[[step]]
+do = "press"
+label = "About"
+contains = "О программе"
+role = "menu item"
+window = "main"
+timeout = 15
+
+[[step]]
+do = "wait"
+label = "About credits waywallen"
+contains = "Автор: hypengw · Лицензия: MIT"
+window = "any"
+timeout = 15
+
+[[step]]
+do = "assert"
+# The purpose line of waywallen's credit names the tab as the tab bar does.
+# The name before it is a link, marked ↗ by RexonLinkText, so the plain text
+# is matched after it.
+label = "the waywallen credit names the Wallpaper Engine tab"
+contains = "Вкладка «Wallpaper Engine» построена на его интерфейсе"
+window = "any"
+
+[[step]]
+do = "assert"
+# There is no «Живые обои» page in the window: the credits used to send the
+# reader to one (owner's screenshot of «About Rexon», 12.12.2026).
+label = "no «Живые обои» page in the credits"
+contains = "странице «Живые обои»"
+window = "any"
+gone = true
+
+[[step]]
+do = "assert"
+label = "no «Живые обои» page in the credits (waywallen)"
+contains = "Страница «Живые обои»"
+window = "any"
+gone = true

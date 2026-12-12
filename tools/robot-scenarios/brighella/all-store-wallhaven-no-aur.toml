@@ -1,0 +1,95 @@
+# "All" outside Arch: KDE Store + Wallhaven, no AUR. The stand shows the
+# window Debian's os-release ([stand] distro), as debian-no-aur, so it runs
+# on an Arch machine too. Needs the network (KDE Store, the Wallhaven API
+# and its thumbnails); the AUR must not be asked at all.
+# Format and safety: Brighella's robot.md (https://github.com/wehrwolfmann/brighella/blob/main/docs/robot.md), "Scenarios".
+name = "all-store-wallhaven-no-aur"
+description = """
+The owner's decision of 11.12.2026: outside Arch HD Wallpapers still offers
+«All», and it is KDE Store and Wallhaven together, without the AUR (there is
+no «AUR» chip). «Beach Australia» in «All» finds Wallhaven pictures: the
+status says «found», the grid has a Wallhaven tile («W × H») and no AUR
+tile («🛠️ AUR · …» meta line); the Wallhaven tile carries the «Wallhaven» mark,
+which runs into nothing. Nothing is installed."""
+branch = "fix/all-search-wallhaven"
+language = "en"
+allow = []
+settle = 1.5
+
+[stand]
+distro = "debian"
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "HD Wallpapers"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the KDE Store source is there"
+name = "KDE Store"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "no AUR source on Debian"
+name = "AUR"
+gone = true
+
+[[step]]
+do = "press"
+label = "the «All» store is there on Debian too"
+name = "All"
+role = ["push button", "toggle button", "check box", "radio button"]
+timeout = 30
+
+[[step]]
+do = "type"
+label = "search a word Wallhaven has and KDE Store has not"
+contains = "Search"
+role = ["text", "entry"]
+text = "Beach Australia"
+
+[[step]]
+do = "wait"
+label = "the status says something was found"
+contains = "Beach Australia” — found"
+window = "main"
+timeout = 90
+
+[[step]]
+do = "wait"
+label = "a Wallhaven tile in the grid"
+contains = " × "
+role = "list item"
+window = "main"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "no AUR tile in «All» on Debian"
+contains = "AUR ·"
+gone = true
+window = "main"
+timeout = 10
+
+# The owner's decision of 12.12.2026: in «All» a Wallhaven tile carries the
+# «Wallhaven» mark, as an AUR tile carries its own (the chip «Wallhaven» is a
+# button; the mark on a tile is a label). The picture size stays its name.
+[[step]]
+do = "wait"
+label = "the «Wallhaven» mark on a tile"
+name = "Wallhaven"
+role = "label"
+window = "main"
+timeout = 30
+
+# The mark lies over the picture's corner: it must not run into the tile's
+# name, its button or the neighbouring tile.
+[[step]]
+do = "no_overlap"
+label = "nothing of the tiles runs into anything"
+role = "list item"
+ink = true
+timeout = 20

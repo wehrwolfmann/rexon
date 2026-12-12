@@ -1,0 +1,77 @@
+# Smart autostart: the notification "Autostart … isn't working correctly" and
+# its "Copy report" on a REAL desktop (Plasma (KDE), en interface).
+name = "autostart-notify-kde-en"
+description = """
+The guest's own Plasma (KDE) session (a live system in a virtual machine): its own
+notification service, its own clipboard. The duplicate is MODELLED: Rexon is
+told the session is sway (`[stand] env`) and the guard's journal gets two
+direct starts of this login, as when the person pasted a copy of the line by
+hand. Then the check after login (`rexon --autostart-check --notify`) must
+show the notification on the desktop; the robot finds it on the screen
+(the desktop shell's accessibility tree) and presses its "Copy report"
+button as a person does. The report must reach the real clipboard and stay
+in a file."""
+branch = "feat/smart-autostart"
+language = "en"
+allow = []
+
+[stand]
+vm = "fedora-kde"
+session = "here"
+sync_args = ["--autostart-sync"]
+session_wait = 1
+env = { XDG_CURRENT_DESKTOP = "sway" }
+
+[stand.deliver]
+appimage = "~/build/rexon-appimage/out/Rexon-*-x86_64.AppImage"
+
+[[stand.file]]
+path = "$XDG_CONFIG_HOME/autostart/rexon.desktop"
+text = """
+[Desktop Entry]
+Type=Application
+Name=Rexon
+Comment=Start Rexon in the system tray at login
+Exec={app} --tray
+Icon=rexon
+Terminal=false
+X-GNOME-Autostart-enabled=true
+"""
+
+[[step]]
+do = "run"
+program = "/bin/sh"
+args = ["-c", "mkdir -p \"$XDG_RUNTIME_DIR/autostart-helpers\"; for i in 1 2; do echo \"$(date +%s) direct $WAYLAND_DISPLAY\" >> \"$XDG_RUNTIME_DIR/autostart-helpers/rexon.log\"; done; rm -f \"$XDG_STATE_HOME/rexon/autostart-report.txt\" \"$HOME/.local/state/rexon/autostart-report.txt\"; wl-copy --clear 2>/dev/null; true"]
+expect = 0
+label = "the guard's journal: two direct starts this login (the modelled duplicate)"
+
+[[step]]
+do = "run"
+args = ["--autostart-check", "--notify"]
+background = true
+label = "the check after login, with the notification"
+
+[[step]]
+do = "notification"
+contains = ["Autostart of", "Rexon"]
+name = ["Copy report"]
+timeout = 60
+label = "the notification is on the screen; press its button"
+
+[[step]]
+do = "notification"
+contains = ["The report is copied"]
+timeout = 30
+label = "the notification after copying says it was copied"
+
+[[step]]
+do = "clipboard"
+contains = ["Rexon autostart report", "Rexon version:", "Compositor:", "Starts:", "== Files"]
+timeout = 15
+label = "the clipboard holds the report"
+
+[[step]]
+do = "file"
+path = "$XDG_STATE_HOME/rexon/autostart-report.txt"
+contains = ["Rexon autostart report"]
+label = "the report is kept on disk too"

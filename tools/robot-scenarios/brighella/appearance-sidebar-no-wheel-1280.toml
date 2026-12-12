@@ -1,0 +1,45 @@
+# The Appearance section panel in a 1280×690 window: every section is reached
+# without a mouse wheel (branch fix/sidebar-scrollbar).
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+# `reachable` is Brighella's (a newer one than 6db4392).
+name = "appearance-sidebar-no-wheel-1280"
+description = """
+The same as appearance-sidebar-no-wheel-1366 in English, in what a maximized
+window gets on 1280×768 with a 40-pixel panel: 1280×690. «HD Wallpapers»,
+«Sounds» and the lowest section of the panel are in view or brought into
+view by a scroll bar, never by the wheel. Read-only."""
+branch = "fix/sidebar-scrollbar"
+language = "en"
+allow = []
+settle = 1.5
+
+[stand]
+window_size = [1280, 690]
+offline = true
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Global Themes"
+timeout = 60
+
+[[step]]
+do = "reachable"
+label = "HD Wallpapers without the wheel"
+name = "HD Wallpapers"
+role = "list item"
+timeout = 30
+
+[[step]]
+do = "reachable"
+label = "Sounds without the wheel"
+name = "Sounds"
+role = "list item"
+timeout = 30
+
+[[step]]
+do = "reachable"
+label = "Boot Splash (Plymouth), the lowest section, without the wheel"
+name = "Boot Splash (Plymouth)"
+role = "list item"
+timeout = 30

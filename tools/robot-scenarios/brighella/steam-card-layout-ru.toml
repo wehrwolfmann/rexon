@@ -1,0 +1,107 @@
+# Steam → Startup Movie and Screensaver, Russian, in a maximized window
+# of a 1920×1080 screen: the cards lay out well — titles whole, the rows even,
+# nothing of a card over anything (branch fix/screensaver-card-titles).
+# The steps full_text, rows and no_overlap (with ink) are Brighella's
+# (github.com/wehrwolfmann/brighella, steps/layout-rows).
+name = "steam-card-layout-ru"
+description = """
+Startup Movie is opened first, as a person opens the Steam tab. Every card
+title reads whole; the cards of a row have
+one height and one top edge (a title on two lines grows the whole row);
+no title, star or badge runs out of its card or into another part; the
+text on screen stays where the tree says it is."""
+branch = "fix/screensaver-card-titles"
+language = "ru"
+allow = []
+
+[stand]
+share = ["~/.local/share/Steam", "~/.steam"]
+window_size = [1920, 1000]
+
+# A fresh profile on the stand: Rexon offers its tour over the page.
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Видеозаставка"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the movie cards are loaded"
+name = "Steam Deck OLED"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "full_text"
+label = "the movie card titles are whole"
+name = ["Steam Deck (стандартная)", "Steam Deck (заводской образ)", "Steam Deck OLED", "Big Picture"]
+role = "label"
+min_count = 4
+timeout = 10
+
+# The cards of a row: one height, one top edge (a card pushed down by a
+# second title line would be a row of its own).
+[[step]]
+do = "rows"
+label = "the movie cards stand in even rows"
+role = "list item"
+timeout = 20
+
+# Nothing of a card runs into anything: its title, star, badge and picture
+# inside the card and apart; no card over its neighbour or the row below.
+# `ink`: the text read off the screen stays in the rectangles the tree gives
+# (a text squeezed by its layout draws past them, and the tree never knows).
+[[step]]
+do = "no_overlap"
+label = "nothing of the movie cards runs into anything"
+role = "list item"
+ink = true
+timeout = 20
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Заставка"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the screensaver cards are loaded"
+name = "Отскакивающий логотип"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "full_text"
+label = "the screensaver card titles are whole"
+name = ["Игровое слайд-шоу", "Прыгающий логотип", "Отскакивающий логотип"]
+role = "label"
+min_count = 3
+timeout = 10
+
+# The cards of a row: one height, one top edge (a card pushed down by a
+# second title line would be a row of its own).
+[[step]]
+do = "rows"
+label = "the screensaver cards stand in even rows"
+role = "list item"
+timeout = 20
+
+# Nothing of a card runs into anything: its title, star, badge and picture
+# inside the card and apart; no card over its neighbour or the row below.
+# `ink`: the text read off the screen stays in the rectangles the tree gives
+# (a text squeezed by its layout draws past them, and the tree never knows).
+[[step]]
+do = "no_overlap"
+label = "nothing of the screensaver cards runs into anything"
+role = "list item"
+ink = true
+timeout = 20

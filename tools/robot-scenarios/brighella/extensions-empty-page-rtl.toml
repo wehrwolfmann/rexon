@@ -1,0 +1,146 @@
+# extensions-empty-page.toml mirrored right to left: Qt's `-reverse`, the
+# layout direction of a right-to-left language without its translation (as
+# settings-rows-left-rtl.toml); the words stay English.
+# Extensions with nothing installed, maximized on a 1280×768 laptop with a
+# panel (1280×690; branch fix/extensions-empty-page). The owner's decision
+# for 0.1.4: one install button (the header's «+ Install from File»), no grey
+# «Steam Workshop — coming soon» tile and no «Coming soon» line, and no
+# search, filter chips, view switch or counts while there is nothing to
+# search, filter, switch or count. The empty-state icon is drawn at icon
+# size, not as a dot at the text size of the hint.
+# extensions-empty-page-1366.toml and extensions-empty-page-rtl.toml are the
+# same at 1366×700 and mirrored; extensions-one-installed.toml — the same page
+# once something is installed. Read-only.
+name = "extensions-empty-page-rtl"
+description = """
+Extensions, nothing installed, mirrored (-reverse, English words), 1280×690: the header has «Create Your Own» and
+«+ Install from File»; there is no search field, no «All» chip, no grid/list
+switch, no «Installed: 0» counts, no «From File» tile, nothing about the Steam
+Workshop and nothing «coming soon»; the empty-state icon is its own large
+glyph; nothing runs past the right edge and both header buttons are inside the
+window."""
+branch = "fix/extensions-empty-page"
+language = "en"
+allow = []
+
+[stand]
+window_size = [1280, 690]
+window_args = ["-reverse"]
+offline = true
+
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "No, thanks"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Extensions"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the header's install button"
+contains = "Install from File"
+role = "push button"
+timeout = 30
+
+[[step]]
+do = "position"
+label = "«Create Your Own» is a header button, beside «+ Install from File»"
+name = "Create Your Own"
+role = "push button"
+right_of = { contains = "Install from File" }
+max_gap = 40
+
+[[step]]
+do = "assert"
+label = "no «From File» tile next to the header's install button"
+name = "From File"
+gone = true
+
+[[step]]
+do = "assert"
+label = "no Steam Workshop tile while the Workshop does not work"
+contains = "Workshop"
+gone = true
+
+[[step]]
+do = "assert"
+label = "nothing «coming soon»"
+contains = "coming soon"
+gone = true
+
+[[step]]
+do = "assert"
+label = "no search field with nothing to search"
+contains = "Search by name"
+gone = true
+
+[[step]]
+do = "assert"
+label = "no «All» filter chip"
+name = "All"
+role = "push button"
+gone = true
+
+[[step]]
+do = "assert"
+label = "no grid/list switch"
+name = ["Grid", "List"]
+role = "push button"
+gone = true
+
+[[step]]
+do = "assert"
+label = "no «Installed: 0 • Active: 0» counts"
+contains = "Installed:"
+gone = true
+
+[[step]]
+do = "assert"
+label = "the hint names no button and keeps drag-and-drop and the formats"
+contains = "Drag an .rxn file into the window"
+role = "label"
+
+[[step]]
+do = "assert"
+label = "the hint does not repeat the button's name"
+contains = "Install from File”"
+role = "label"
+gone = true
+
+# The icon is a glyph of its own at icon size: before, the 📭 sat inside the
+# hint at the hint's text size, a dot beside the 20-point page title. A wide
+# label holding 📭 is that old hint, not an icon.
+[[step]]
+do = "assert"
+label = "the empty-state icon is large and on its own"
+contains = "📭"
+role = "label"
+min_height = 36
+max_width = 120
+
+[[step]]
+do = "fits"
+label = "nothing past the right edge"
+axis = "horizontal"
+
+[[step]]
+do = "position"
+label = "«+ Install from File» inside the window"
+contains = "Install from File"
+role = "push button"
+within = "window"
+
+[[step]]
+do = "position"
+label = "«Create Your Own» inside the window"
+name = "Create Your Own"
+role = "push button"
+within = "window"
+
+[[step]]
+do = "shot"

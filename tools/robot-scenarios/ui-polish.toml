@@ -1,0 +1,95 @@
+# The window in Polish: every main tab opens and its first screen shows no
+# English interface text. Added with the Polish catalog (po/pl.po); the same
+# check fits any new language — copy it and change `language` and the names.
+# Format and safety: docs/testing.md, "Accessibility robot" → "Scenarios".
+name = "ui-polish"
+description = """
+A Polish window (LANGUAGE=pl): Desktops, Appearance (Global Themes, Conky
+Widgets, HD Wallpapers), Extensions, Wallpaper Engine, Steam and Settings
+open under their Polish names, and the accessibility tree of each first
+screen has no label a person reads as untranslated English."""
+branch = "i18n/polish"
+language = "pl"
+allow = []
+settle = 1.5
+
+[stand]
+offline = true
+
+[[step]]
+do = "open"
+section = ["Środowiska graficzne", "Desktops"]
+timeout = 60
+
+[[step]]
+do = "untranslated"
+label = "Desktops"
+timeout = 10
+
+[[step]]
+do = "open"
+section = ["Wygląd", "Appearance"]
+sub = ["Motywy globalne", "Global Themes"]
+timeout = 60
+
+[[step]]
+do = "untranslated"
+label = "Appearance → Global Themes"
+timeout = 10
+
+[[step]]
+do = "open"
+section = ["Wygląd", "Appearance"]
+sub = ["Widżety Conky", "Conky Widgets"]
+timeout = 60
+
+[[step]]
+do = "untranslated"
+label = "Appearance → Conky Widgets"
+timeout = 10
+
+[[step]]
+do = "open"
+section = ["Wygląd", "Appearance"]
+sub = ["Tapety HD", "HD Wallpapers"]
+timeout = 60
+
+[[step]]
+do = "untranslated"
+label = "Appearance → HD Wallpapers"
+timeout = 10
+
+[[step]]
+do = "open"
+section = ["Rozszerzenia", "Extensions"]
+timeout = 60
+
+[[step]]
+do = "untranslated"
+label = "Extensions"
+timeout = 10
+
+[[step]]
+do = "open"
+section = "Wallpaper Engine"
+timeout = 60
+
+[[step]]
+do = "open"
+section = "Steam"
+timeout = 60
+
+[[step]]
+do = "untranslated"
+label = "Steam"
+timeout = 10
+
+[[step]]
+do = "open"
+section = ["Ustawienia", "Settings"]
+timeout = 60
+
+[[step]]
+do = "untranslated"
+label = "Settings"
+timeout = 10

@@ -1,0 +1,325 @@
+# Parts of a Conky widget are named by what they show, not by their files
+# (plan 0.1.4, item 8): Future Blue's conkyrc1 … conkyrc4 and conkyexaile read
+# "Time and system", "Memory, network and processor", "Disks and Wi-Fi",
+# "System, battery and sensors" and "Player Exaile and volume".
+# Runs with the Brighella engine (rexon-a11y-robot built from Brighella).
+# Format and safety: Brighella's robot.md (https://github.com/wehrwolfmann/brighella/blob/main/docs/robot.md), "Scenarios".
+name = "conky-part-labels"
+description = """
+Appearance → Conky Widgets: a widget of five settings files (shortened Future
+Blue Conky, the test fixtures of rexon-core/tests/data/conky_parts) seeded on
+the stand without the network, its ring scripts under scripts/ while the files
+name ~/.Conky/future_blue/scripts/…. The details of the widget list its parts
+by meaning, not "Part 1 (conkyrc1)". Nothing is started: the widget only lies
+on disk."""
+branch = "feat/conky-part-labels"
+language = "en"
+allow = []
+settle = 1.5
+
+[stand]
+offline = true
+
+[[stand.file]]
+path = "~/.config/conky/future_blue/config/conkyexaile"
+text = """
+# Excerpt of Future Blue Conky, config/conkyexaile (see ../../SOURCES.txt).
+background yes
+update_interval 1
+own_window yes
+alignment top_right
+gap_x 10
+gap_y 610
+lua_load ~/.Conky/future_blue/scripts/rings3.lua
+lua_load ~/.Conky/future_blue/scripts/bargraph2.lua
+lua_draw_hook_pre main_rings
+lua_draw_hook_post main_bars
+
+TEXT
+${voffset -3}${goto 15}${font Future:size=10}EXAILE${font}
+${if_running exaile}${voffset 6}${goto 15}${scroll 28 Track: ${exec python ~/.Conky/future_blue/scripts/conkyExaile.py --datatype=TI}, Artist: ${exec python ~/.Conky/future_blue/scripts/conkyExaile.py --datatype=AR}, Album: ${exec python ~/.Conky/future_blue/scripts/conkyExaile.py --datatype=AL}}
+${voffset 7}${goto 15}Pos: ${exec python ~/.Conky/future_blue/scripts/conkyExaile.py --datatype=PT} / ${exec python ~/.Conky/future_blue/scripts/conkyExaile.py --datatype=LE}
+${voffset 16}${alignc}Status: ${exec python ~/.Conky/future_blue/scripts/conkyExaile.py --datatype=ST}${endif}
+"""
+
+[[stand.file]]
+path = "~/.config/conky/future_blue/config/conkyrc1"
+text = """
+# Excerpt of Future Blue Conky, config/conkyrc1 (see ../../SOURCES.txt).
+background yes
+update_interval 1
+own_window yes
+alignment top_right
+gap_x 10
+gap_y 50
+lua_load ~/.Conky/future_blue/scripts/clock_rings.lua
+lua_draw_hook_pre clock_rings
+
+TEXT
+${voffset -3}${goto 15}${font Future:size=10}TIME - DATE${font}
+${voffset 9}${goto 122}${time %H:%M}
+${voffset 6}${goto 122}${time %A}
+${voffset 6}${goto 122}${time %B}
+${voffset 6}${goto 122}${time %d - %m - %Y}
+${voffset 6}${goto 122}${uptime}
+
+"""
+
+[[stand.file]]
+path = "~/.config/conky/future_blue/config/conkyrc2"
+text = """
+# Excerpt of Future Blue Conky, config/conkyrc2 (see ../../SOURCES.txt).
+background yes
+update_interval 1
+own_window yes
+alignment top_right
+gap_x 10
+gap_y 190
+lua_load ~/.Conky/future_blue/scripts/rings.lua
+lua_draw_hook_pre main_rings
+
+TEXT
+${voffset -3}${goto 15}${font Future:size=10}CPU - MEMORY - NETWORK ${font}
+${voffset 4}${goto 137}${cpugraph 26,52 A3D1ED A3D1ED}
+${voffset -35}${goto 96}${memmax}
+${voffset 6}${goto 96}${swapmax}
+${voffset 6}${goto 96}${swap}
+${voffset 9}${goto 35}${downspeed wlan0}${voffset -6}${goto 75}${downspeedgraph wlan0 12,56 A3D1ED A3D1ED}
+${voffset 12}${goto 35}${upspeed wlan0}${voffset -6}${goto 75}${upspeedgraph wlan0 12,56 A3D1ED A3D1ED}
+${voffset -37}${goto 29}RAM
+${voffset 21}${goto 155}CPU
+
+"""
+
+[[stand.file]]
+path = "~/.config/conky/future_blue/config/conkyrc3"
+text = """
+# Excerpt of Future Blue Conky, config/conkyrc3 (see ../../SOURCES.txt).
+background yes
+update_interval 1
+own_window yes
+alignment top_right
+gap_x 10
+gap_y 330
+lua_load ~/.Conky/future_blue/scripts/rings2.lua
+lua_draw_hook_pre main_rings
+
+TEXT
+${voffset -3}${goto 15}${font Future:size=10}HDD - WLAN${font}
+${voffset 28}${goto 36}/${goto 161}h
+${voffset -33}${goto 90}${fs_size}
+${voffset 6}${goto 90}${fs_free}
+${voffset 6}${goto 90}${fs_free_perc}%
+${voffset 16}${goto 15}Wireless${goto 156}Link
+
+
+"""
+
+[[stand.file]]
+path = "~/.config/conky/future_blue/config/conkyrc4"
+text = """
+# Excerpt of Future Blue Conky, config/conkyrc4 (see ../../SOURCES.txt).
+background yes
+update_interval 1
+own_window yes
+alignment top_right
+gap_x 10
+gap_y 470
+lua_load ~/.Conky/future_blue/scripts/bargraph.lua
+lua_draw_hook_pre main_bars
+
+TEXT
+${voffset -3}${goto 15}${font Future:size=10}SYSTEM - BATTERY ${font}
+${voffset 4}${goto 15}Kernel: ${kernel}
+${voffset 1}${goto 15}ESSID: ${wireless_essid wlan0} (${wireless_link_qual wlan0}%)
+${voffset 1}${goto 15}Processes: ${running_processes} / ${processes}
+${voffset 1}${goto 15}ACPI: ${color A3D1ED}${acpitemp}ºC   ${color}HDD: ${color A3D1ED}${hddtemp}ºC   ${color}CPU: ${color A3D1ED}${hwmon temp 1}ºC${color}
+${voffset 1}${goto 15}Battery: ${battery BAT1}
+${voffset 1}${goto 15}AC adaptor ${acpiacadapter}
+
+
+"""
+
+[[stand.file]]
+path = "~/.config/conky/future_blue/scripts/bargraph.lua"
+text = """
+-- Excerpt of Future Blue Conky, scripts/bargraph.lua (see ../../SOURCES.txt).
+--[[ a help line like the ones of these ring scripts, to check that comments are skipped:
+name	- the name of the conky variable to display, for example for {$cpu cpu0}, just write name="cpu"
+]]
+settings_table = {
+    { name="battery_percent" },
+}
+function conky_main_bars()
+    if tonumber(conky_parse('${updates}'))>3 then
+        value = tonumber(conky_parse(string.format('${%s %s}', t.name, t.arg)))
+    end
+end
+"""
+
+[[stand.file]]
+path = "~/.config/conky/future_blue/scripts/bargraph2.lua"
+text = """
+-- Excerpt of Future Blue Conky, scripts/bargraph2.lua (see ../../SOURCES.txt).
+--[[ a help line like the ones of these ring scripts, to check that comments are skipped:
+name	- the name of the conky variable to display, for example for {$cpu cpu0}, just write name="cpu"
+]]
+settings_table = {
+    { name="mixer" },
+}
+function conky_main_bars()
+    if tonumber(conky_parse('${updates}'))>3 then
+        value = tonumber(conky_parse(string.format('${%s %s}', t.name, t.arg)))
+    end
+end
+"""
+
+[[stand.file]]
+path = "~/.config/conky/future_blue/scripts/clock_rings.lua"
+text = """
+-- Excerpt of Future Blue Conky, scripts/clock_rings.lua (see ../../SOURCES.txt).
+--[[ a help line like the ones of these ring scripts, to check that comments are skipped:
+    for example for {$cpu cpu0}, just write name="cpu"
+]]
+settings_table = {
+    { name='time' },
+    { name='time' },
+    { name='time' },
+}
+function conky_clock_rings()
+    if tonumber(conky_parse('${updates}'))>3 then
+        value = tonumber(conky_parse(string.format('${%s %s}', t.name, t.arg)))
+    end
+end
+"""
+
+[[stand.file]]
+path = "~/.config/conky/future_blue/scripts/rings.lua"
+text = """
+-- Excerpt of Future Blue Conky, scripts/rings.lua (see ../../SOURCES.txt).
+--[[ a help line like the ones of these ring scripts, to check that comments are skipped:
+			  for example for {$cpu cpu0}, just write name="cpu"
+]]
+settings_table = {
+    { name="memperc" },
+    { name="cpu" },
+}
+function conky_main_rings()
+    if tonumber(conky_parse('${updates}'))>3 then
+        value = tonumber(conky_parse(string.format('${%s %s}', t.name, t.arg)))
+    end
+end
+"""
+
+[[stand.file]]
+path = "~/.config/conky/future_blue/scripts/rings2.lua"
+text = """
+-- Excerpt of Future Blue Conky, scripts/rings2.lua (see ../../SOURCES.txt).
+--[[ a help line like the ones of these ring scripts, to check that comments are skipped:
+			  for example for {$cpu cpu0}, just write name="cpu"
+]]
+settings_table = {
+    { name="fs_used_perc" },
+    { name="fs_used_perc" },
+    { name="wireless_link_qual_perc" },
+    { name="wireless_link_qual" },
+}
+function conky_main_rings()
+    if tonumber(conky_parse('${updates}'))>3 then
+        value = tonumber(conky_parse(string.format('${%s %s}', t.name, t.arg)))
+    end
+end
+"""
+
+[[stand.file]]
+path = "~/.config/conky/future_blue/scripts/rings3.lua"
+text = """
+-- Excerpt of Future Blue Conky, scripts/rings3.lua (see ../../SOURCES.txt).
+--[[ a help line like the ones of these ring scripts, to check that comments are skipped:
+			  for example for {$cpu cpu0}, just write name="cpu"
+]]
+settings_table = {
+    { name="exec python ~/.Conky/future_blue/scripts/conkyExaile.py" },
+}
+function conky_main_rings()
+    if tonumber(conky_parse('${updates}'))>3 then
+        value = tonumber(conky_parse(string.format('${%s %s}', t.name, t.arg)))
+    end
+end
+"""
+
+[[step]]
+do = "open"
+section = "Appearance"
+sub = "Conky Widgets"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the future_blue tile"
+name = "future_blue"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "press"
+label = "open the details of future_blue"
+name = "future_blue"
+role = "list item"
+
+[[step]]
+do = "wait"
+label = "the part «Time and system»"
+name = "Time and system"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the part «Memory, network and processor»"
+name = "Memory, network and processor"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the part «Disks and Wi-Fi»"
+name = "Disks and Wi-Fi"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the part «System, battery and sensors»"
+name = "System, battery and sensors"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "wait"
+label = "the part «Player Exaile and volume»"
+name = "Player Exaile and volume"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "assert"
+label = "no file name for a part: «Part 1 (conkyrc1)»"
+name = "Part 1 (conkyrc1)"
+window = "main"
+gone = true
+
+[[step]]
+do = "assert"
+label = "no file name for a part: «Part 4 (conkyrc4)»"
+name = "Part 4 (conkyrc4)"
+window = "main"
+gone = true
+
+[[step]]
+do = "assert"
+label = "no file name for a part: «exaile»"
+name = "exaile"
+window = "main"
+gone = true
+

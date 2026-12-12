@@ -1,0 +1,202 @@
+# Steam → Startup Movie and Screensaver, Russian, in a maximized window
+# of a 1920×1080 screen: the cards lay out well — titles whole, the rows even,
+# nothing of a card over anything (branch fix/screensaver-card-titles),
+# with a fixed grid of 9 startup movie cards.
+# The steps full_text, rows and no_overlap (with ink) are Brighella's
+# (github.com/wehrwolfmann/brighella, steps/layout-rows).
+name = "steam-card-layout-9-ru"
+description = """
+Startup Movie is opened first, as a person opens the Steam tab. Every card
+title reads whole; the cards of a row have
+one height and one top edge (a title on two lines grows the whole row);
+no title, star or badge runs out of its card or into another part; the
+text on screen stays where the tree says it is."""
+branch = "fix/screensaver-card-titles"
+language = "ru"
+allow = []
+
+[stand]
+# A Steam of its own in the stand profile, no network, so the grid always
+# holds the same cards: the 7 built-in startup movies (stand-in files under steamui/movies)
+# and two bought in the Points Shop (localconfig.vdf and their files in
+# communityitemscache) — 9 cards. The live grid depends on what
+# the network brings in time; this one does not.
+offline = true
+window_size = [1920, 1000]
+
+[[stand.file]]
+path = "~/.steam/registry.vdf"
+text = """
+"Registry"
+{
+	"HKCU"
+	{
+		"Software"
+		{
+			"Valve"
+			{
+				"Steam"
+				{
+					"language"		"russian"
+				}
+			}
+		}
+	}
+}
+"""
+
+[[stand.file]]
+path = "~/.local/share/Steam/config/config.vdf"
+text = """
+"InstallConfigStore"
+{
+}
+"""
+
+[[stand.file]]
+path = "~/.local/share/Steam/steamui/movies/deck_startup.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/steamui/movies/oled_startup.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/steamui/movies/bigpicture_startup.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/steamui/movies/steam_os_startup.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/steamui/movies/startup_machine.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/steamui/movies/steamframe_startup_450x450.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/steamui/movies/steam_os_family_startup.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/userdata/1/config/localconfig.vdf"
+text = """
+"UserLocalConfigStore"
+{
+	"GetStartupMovies"		"[{\\"communityitemid\\":\\"34806265960\\",\\"name\\":\\"Special Delivery\\",\\"item_title\\":\\"Специальная доставка\\",\\"appid\\":2861720,\\"item_class\\":17},{\\"communityitemid\\":\\"34806265961\\",\\"name\\":\\"Days Gone\\",\\"item_title\\":\\"Days Gone\\",\\"appid\\":1259420,\\"item_class\\":17}]"
+}
+"""
+
+[[stand.file]]
+path = "$XDG_CACHE_HOME/rexon/steam_splash_items_76561197960265729.json"
+text = """
+{"lang": "russian", "2861720": {"name": "Special Delivery", "source": "Видеозаставка — Зимняя распродажа 2024 года", "event": "Зимняя распродажа 2024 года", "labels": []}, "1259420": {"name": "Days Gone", "source": "Видеозаставка — Days Gone", "event": "", "labels": []}}
+"""
+
+[[stand.file]]
+path = "~/.local/share/Steam/config/communityitemscache/startupmovies/34806265960_robot.webm"
+text = "not a real movie"
+
+[[stand.file]]
+path = "~/.local/share/Steam/config/communityitemscache/startupmovies/34806265961_robot.webm"
+text = "not a real movie"
+
+# A fresh profile on the stand: Rexon offers its tour over the page.
+[[step]]
+do = "press"
+label = "decline the tour"
+name = "Не нужно"
+timeout = 20
+optional = true
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Видеозаставка"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the movie cards are loaded"
+name = "Steam Deck OLED"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "full_text"
+label = "all 9 movie card titles are there and whole"
+name = ["Steam Deck (стандартная)", "Steam Deck OLED", "Big Picture", "SteamOS", "Steam Machine", "Steam Frame", "Steam Deck (заводской образ)", "Специальная доставка", "Days Gone"]
+role = "label"
+min_count = 9
+timeout = 10
+
+[[step]]
+do = "full_text"
+label = "the source badges are whole, or say themselves whole in a tool tip"
+name = ["Встроенная в Steam", "Зимняя распродажа 2024 года"]
+role = "label"
+min_count = 2
+tooltip = true
+timeout = 10
+
+# The cards of a row: one height, one top edge (a card pushed down by a
+# second title line would be a row of its own).
+[[step]]
+do = "rows"
+label = "the movie cards stand in even rows"
+role = "list item"
+timeout = 20
+
+# Nothing of a card runs into anything: its title, star, badge and picture
+# inside the card and apart; no card over its neighbour or the row below.
+# `ink`: the text read off the screen stays in the rectangles the tree gives
+# (a text squeezed by its layout draws past them, and the tree never knows).
+[[step]]
+do = "no_overlap"
+label = "nothing of the movie cards runs into anything"
+role = "list item"
+ink = true
+timeout = 20
+
+[[step]]
+do = "open"
+section = "Steam"
+sub = "Заставка"
+timeout = 60
+
+[[step]]
+do = "wait"
+label = "the screensaver cards are loaded"
+name = "Прыгающий логотип"
+role = "list item"
+timeout = 60
+
+[[step]]
+do = "full_text"
+label = "the screensaver card titles are whole"
+name = ["Игровое слайд-шоу", "Прыгающий логотип"]
+role = "label"
+min_count = 2
+timeout = 10
+
+# The cards of a row: one height, one top edge (a card pushed down by a
+# second title line would be a row of its own).
+[[step]]
+do = "rows"
+label = "the screensaver cards stand in even rows"
+role = "list item"
+timeout = 20
+
+# Nothing of a card runs into anything: its title, star, badge and picture
+# inside the card and apart; no card over its neighbour or the row below.
+# `ink`: the text read off the screen stays in the rectangles the tree gives
+# (a text squeezed by its layout draws past them, and the tree never knows).
+[[step]]
+do = "no_overlap"
+label = "nothing of the screensaver cards runs into anything"
+role = "list item"
+ink = true
+timeout = 20

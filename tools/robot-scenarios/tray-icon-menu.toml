@@ -1,0 +1,67 @@
+# Rexon's icon in the tray (StatusNotifierItem): it is there, its menu has
+# the entries a person looks for, and its entries DO something — a click on
+# a tray icon or entry that silently does nothing (Arch-Update's icon,
+# 08.12.2026) is a defect no window test sees. The stand serves a tray
+# ([stand] tray = true); the robot reads the menu over D-Bus and clicks.
+# Hiding the window to the tray needs a window manager's close button, which
+# the stand does not have: "Open Rexon" on a hidden window is not checked.
+name = "tray-icon-menu"
+description = """
+The tray icon of Rexon is registered, its menu lists Open Rexon, the
+sections and Quit; Sections → Steam and Sections → Settings switch the
+window to those tabs; activating the icon keeps the window on screen."""
+branch = "master"
+language = "en"
+allow = []
+settle = 1.5
+
+[stand]
+offline = true
+tray = true
+
+[[step]]
+do = "tray"
+label = "the icon and its menu"
+name = "Rexon"
+names = ["Open Rexon", "Sections", "Desktops", "Steam", "Settings", "Start at login", "Quit"]
+timeout = 40
+
+[[step]]
+do = "tray"
+label = "tray: Sections → Steam"
+name = "Rexon"
+menu = ["Sections", "Steam"]
+
+[[step]]
+do = "wait"
+label = "the Steam tab is shown"
+name = "Startup Movie"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "tray"
+label = "tray: Sections → Settings"
+name = "Rexon"
+menu = ["Sections", "Settings"]
+
+[[step]]
+do = "wait"
+label = "the Settings tab is shown"
+name = "Download icons and cursors for the theme automatically"
+role = "check box"
+window = "main"
+timeout = 30
+
+[[step]]
+do = "tray"
+label = "tray: activate the icon"
+name = "Rexon"
+
+[[step]]
+do = "wait"
+label = "the window is still there after activating"
+name = "Settings"
+role = "page tab"
+window = "main"
+timeout = 15
