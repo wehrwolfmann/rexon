@@ -88,12 +88,14 @@
         <li><a class="btn" href="https://github.com/wehrwolfmann/rexon">Source code on GitHub</a></li>
       </ul>
       <figure class="hero-media">
-        <video id="hero-video" width="1100" height="618" autoplay muted loop playsinline controls preload="auto" poster="assets/video/live-wallpaper-poster.webp" aria-label="Rexon: a live Wallpaper Engine wallpaper applied to the whole desktop">
+        <div class="hero-frame">
+          <video id="hero-video" width="1100" height="618" autoplay muted loop playsinline preload="auto" poster="assets/video/live-wallpaper-poster.webp" aria-label="Rexon: a live Wallpaper Engine wallpaper applied to the whole desktop">
           <source src="assets/video/live-wallpaper.mp4" type="video/mp4">
         </video>
+          <button id="hero-toggle" class="hero-toggle" type="button" hidden data-paused="Play the video" data-playing="Pause the video"></button>
+        </div>
         <figcaption>A live Wallpaper Engine wallpaper applied to the whole desktop.</figcaption>
       </figure>
-      <script>if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { var v = document.getElementById('hero-video'); v.removeAttribute('autoplay'); v.pause(); }</script>
     </div>
   </section>
 
@@ -105,12 +107,13 @@
         <p>Rexon is written in Rust with a Qt&nbsp;6 / QML interface. It is early software: the version number is still 0.x, and the main development and test platform is Arch Linux / CachyOS.</p>
         <p>The interface is available in English, Russian, German, Simplified Chinese, French, Spanish and Ukrainian.</p>
       </div>
-      <figure class="media">
-        <video width="1280" height="720" muted loop playsinline controls preload="none" poster="assets/video/global-theme-poster.webp" aria-label="Rexon: a MATE global theme applied — the whole desktop changes its look">
-          <source src="assets/video/global-theme.mp4" type="video/mp4">
-        </video>
-        <figcaption>A MATE global theme applied — the whole desktop changes its look.</figcaption>
-      </figure>
+      <figure class="shot">
+          <div class="frame">
+            <video width="1280" height="720" muted loop playsinline controls preload="none" poster="assets/video/global-theme-poster.webp" aria-label="Rexon: a MATE global theme applied — the whole desktop changes its look"><source src="assets/video/global-theme.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="Play video: Rexon: a MATE global theme applied — the whole desktop changes its look"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>A MATE global theme applied — the whole desktop changes its look.</figcaption>
+        </figure>
     </div>
   </section>
 
@@ -185,28 +188,28 @@
   <section id="screenshots" aria-labelledby="shots-h">
     <div class="wrap">
       <h2 id="shots-h">Screenshots</h2>
-      <ul class="gallery">
-        <li><figure><a href="assets/shots/desktops.png"><img src="assets/shots/desktops-960.webp" width="960" height="515" loading="lazy" alt="The list of desktop environments with details of MATE"></a><figcaption>Desktops</figcaption></figure></li>
-        <li><figure><a href="assets/shots/global-themes.png"><img src="assets/shots/global-themes-960.webp" width="960" height="515" loading="lazy" alt="Global Themes on MATE — the desktop's own themes first, with real previews"></a><figcaption>Global themes</figcaption></figure></li>
-        <li><figure><a href="assets/shots/wallpaper-engine.png"><img src="assets/shots/wallpaper-engine-960.webp" width="960" height="515" loading="lazy" alt="The Wallpaper Engine tab with a library of live wallpapers"></a><figcaption>Wallpaper Engine</figcaption></figure></li>
-        <li><figure><a href="assets/shots/screen-effects.png"><img src="assets/shots/screen-effects-960.webp" width="960" height="515" loading="lazy" alt="Screen effects with live previews"></a><figcaption>Screen effects</figcaption></figure></li>
-        <li><figure><a href="assets/shots/conky.png"><img src="assets/shots/conky-960.webp" width="960" height="515" loading="lazy" alt="Catalog of Conky widgets"></a><figcaption>Conky widgets</figcaption></figure></li>
-        <li><figure><a href="assets/shots/app-style.png"><img src="assets/shots/app-style-960.webp" width="960" height="515" loading="lazy" alt="Qt application styles shown as live widget previews"></a><figcaption>Application style</figcaption></figure></li>
-        <li><figure><a href="assets/shots/steam.png"><img src="assets/shots/steam-960.webp" width="960" height="515" loading="lazy" alt="Steam startup movies at login"></a><figcaption>Steam startup movies</figcaption></figure></li>
-      </ul>
-      <div class="two" style="margin-top:28px">
-        <figure class="media">
-          <video width="1280" height="686" muted loop playsinline controls preload="none" poster="assets/video/desktops-poster.webp" aria-label="The Desktops tab in motion">
-            <source src="assets/video/desktops.mp4" type="video/mp4">
-          </video>
-          <figcaption>The Desktops tab in motion.</figcaption>
+      <div class="gallery">
+        <figure class="shot">
+          <div class="frame">
+            <video width="1280" height="686" muted loop playsinline controls preload="none" poster="assets/video/desktops-poster.webp" aria-label="The Desktops tab in motion"><source src="assets/video/desktops.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="Play video: The Desktops tab in motion"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>The Desktops tab in motion</figcaption>
         </figure>
-        <figure class="media">
-          <video width="1280" height="720" muted loop playsinline controls preload="none" poster="assets/video/steam-poster.webp" aria-label="The Steam tab in motion">
-            <source src="assets/video/steam.mp4" type="video/mp4">
-          </video>
-          <figcaption>The Steam tab in motion.</figcaption>
+        <figure class="shot">
+          <div class="frame">
+            <video width="1280" height="720" muted loop playsinline controls preload="none" poster="assets/video/steam-poster.webp" aria-label="The Steam tab in motion"><source src="assets/video/steam.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="Play video: The Steam tab in motion"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>The Steam tab in motion</figcaption>
         </figure>
+        <figure class="shot"><a class="frame" href="assets/shots/desktops.png"><img src="assets/shots/desktops-960.webp" width="960" height="515" loading="lazy" alt="The list of desktop environments with details of MATE"></a><figcaption>Desktops</figcaption></figure>
+        <figure class="shot"><a class="frame" href="assets/shots/global-themes.png"><img src="assets/shots/global-themes-960.webp" width="960" height="515" loading="lazy" alt="Global Themes on MATE — the desktop's own themes first, with real previews"></a><figcaption>Global themes</figcaption></figure>
+        <figure class="shot"><a class="frame" href="assets/shots/wallpaper-engine.png"><img src="assets/shots/wallpaper-engine-960.webp" width="960" height="515" loading="lazy" alt="The Wallpaper Engine tab with a library of live wallpapers"></a><figcaption>Wallpaper Engine</figcaption></figure>
+        <figure class="shot"><a class="frame" href="assets/shots/screen-effects.png"><img src="assets/shots/screen-effects-960.webp" width="960" height="515" loading="lazy" alt="Screen effects with live previews"></a><figcaption>Screen effects</figcaption></figure>
+        <figure class="shot"><a class="frame" href="assets/shots/conky.png"><img src="assets/shots/conky-960.webp" width="960" height="515" loading="lazy" alt="Catalog of Conky widgets"></a><figcaption>Conky widgets</figcaption></figure>
+        <figure class="shot"><a class="frame" href="assets/shots/app-style.png"><img src="assets/shots/app-style-960.webp" width="960" height="515" loading="lazy" alt="Qt application styles shown as live widget previews"></a><figcaption>Application style</figcaption></figure>
+        <figure class="shot"><a class="frame" href="assets/shots/steam.png"><img src="assets/shots/steam-960.webp" width="960" height="515" loading="lazy" alt="Steam startup movies at login"></a><figcaption>Steam startup movies</figcaption></figure>
       </div>
     </div>
   </section>
@@ -290,5 +293,6 @@ sudo apt install ./rexon_*+ubuntu26.04_amd64.deb   # Ubuntu 26.04</code></pre>
     <p>"Rexon" and the Rexon logo are trademarks of Wehrwolfmann. Rexon is not affiliated with, endorsed by or sponsored by Wallpaper Engine, its developers, or Valve. "Steam", "Steam Deck" and "SteamOS" are trademarks of Valve Corporation; all other product names belong to their owners.</p>
   </div>
 </footer>
+<script src="site.js" defer></script>
 </body>
 </html>

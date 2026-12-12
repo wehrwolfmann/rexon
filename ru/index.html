@@ -87,12 +87,14 @@
         <li><a class="btn" href="https://github.com/wehrwolfmann/rexon">Исходный код на GitHub</a></li>
       </ul>
       <figure class="hero-media">
-        <video id="hero-video" width="1100" height="618" autoplay muted loop playsinline controls preload="auto" poster="../assets/video/live-wallpaper-poster.webp" aria-label="Rexon: живые обои Wallpaper Engine применяются на весь рабочий стол">
+        <div class="hero-frame">
+          <video id="hero-video" width="1100" height="618" autoplay muted loop playsinline preload="auto" poster="../assets/video/live-wallpaper-poster.webp" aria-label="Rexon: живые обои Wallpaper Engine применяются на весь рабочий стол">
           <source src="../assets/video/live-wallpaper.mp4" type="video/mp4">
         </video>
+          <button id="hero-toggle" class="hero-toggle" type="button" hidden data-paused="Запустить видео" data-playing="Приостановить видео"></button>
+        </div>
         <figcaption>Живые обои Wallpaper Engine применяются на весь рабочий стол.</figcaption>
       </figure>
-      <script>if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { var v = document.getElementById('hero-video'); v.removeAttribute('autoplay'); v.pause(); }</script>
     </div>
   </section>
 
@@ -104,12 +106,13 @@
         <p>Rexon написан на Rust, интерфейс — на Qt&nbsp;6 / QML. Программа молодая: номер версии пока 0.x, а основная платформа разработки и проверки — Arch Linux / CachyOS.</p>
         <p>Интерфейс переведён на русский, английский, немецкий, упрощённый китайский, французский, испанский и украинский.</p>
       </div>
-      <figure class="media">
-        <video width="1280" height="720" muted loop playsinline controls preload="none" poster="../assets/video/global-theme-poster.webp" aria-label="Rexon: применение глобальной темы MATE — весь стол меняет вид">
-          <source src="../assets/video/global-theme.mp4" type="video/mp4">
-        </video>
-        <figcaption>Применение глобальной темы MATE — весь стол меняет вид.</figcaption>
-      </figure>
+      <figure class="shot">
+          <div class="frame">
+            <video width="1280" height="720" muted loop playsinline controls preload="none" poster="../assets/video/global-theme-poster.webp" aria-label="Rexon: применение глобальной темы MATE — весь стол меняет вид"><source src="../assets/video/global-theme.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="Запустить видео: Rexon: применение глобальной темы MATE — весь стол меняет вид"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>Применение глобальной темы MATE — весь стол меняет вид.</figcaption>
+        </figure>
     </div>
   </section>
 
@@ -184,28 +187,29 @@
   <section id="screenshots" aria-labelledby="shots-h">
     <div class="wrap">
       <h2 id="shots-h">Снимки экрана</h2>
-      <ul class="gallery">
-        <li><figure><a href="../assets/shots/desktops.png"><img src="../assets/shots/desktops-960.webp" width="960" height="515" loading="lazy" alt="Список рабочих столов и подробности о MATE"></a><figcaption>Рабочие столы</figcaption></figure></li>
-        <li><figure><a href="../assets/shots/global-themes.png"><img src="../assets/shots/global-themes-960.webp" width="960" height="515" loading="lazy" alt="Глобальные темы в MATE — сначала собственные темы стола, с настоящими превью"></a><figcaption>Глобальные темы</figcaption></figure></li>
-        <li><figure><a href="../assets/shots/wallpaper-engine.png"><img src="../assets/shots/wallpaper-engine-960.webp" width="960" height="515" loading="lazy" alt="Вкладка Wallpaper Engine с библиотекой живых обоев"></a><figcaption>Wallpaper Engine</figcaption></figure></li>
-        <li><figure><a href="../assets/shots/screen-effects.png"><img src="../assets/shots/screen-effects-960.webp" width="960" height="515" loading="lazy" alt="Эффекты экрана с живыми превью"></a><figcaption>Эффекты экрана</figcaption></figure></li>
-        <li><figure><a href="../assets/shots/conky.png"><img src="../assets/shots/conky-960.webp" width="960" height="515" loading="lazy" alt="Каталог виджетов Conky"></a><figcaption>Виджеты Conky</figcaption></figure></li>
-        <li><figure><a href="../assets/shots/app-style.png"><img src="../assets/shots/app-style-960.webp" width="960" height="515" loading="lazy" alt="Стили приложений Qt — живые образцы элементов управления"></a><figcaption>Стиль приложений</figcaption></figure></li>
-        <li><figure><a href="../assets/shots/steam.png"><img src="../assets/shots/steam-960.webp" width="960" height="515" loading="lazy" alt="Ролики Steam при входе в систему"></a><figcaption>Ролики Steam при входе</figcaption></figure></li>
-      </ul>
-      <div class="two" style="margin-top:28px">
-        <figure class="media">
-          <video width="1280" height="686" muted loop playsinline controls preload="none" poster="../assets/video/desktops-poster.webp" aria-label="Вкладка «Рабочие столы» в движении">
-            <source src="../assets/video/desktops.mp4" type="video/mp4">
-          </video>
-          <figcaption>Вкладка «Рабочие столы» в движении.</figcaption>
+      <p class="note">Снимки показывают английский интерфейс; программа целиком переведена на русский.</p>
+      <div class="gallery">
+        <figure class="shot">
+          <div class="frame">
+            <video width="1280" height="720" muted loop playsinline controls preload="none" poster="../assets/video/steam.ru-poster.webp" aria-label="Вкладка Steam в движении"><source src="../assets/video/steam.ru.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="Запустить видео: Вкладка Steam в движении"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>Вкладка Steam в движении</figcaption>
         </figure>
-        <figure class="media">
-          <video width="1280" height="720" muted loop playsinline controls preload="none" poster="../assets/video/steam.ru-poster.webp" aria-label="Вкладка Steam в движении">
-            <source src="../assets/video/steam.ru.mp4" type="video/mp4">
-          </video>
-          <figcaption>Вкладка Steam в движении.</figcaption>
+        <figure class="shot">
+          <div class="frame">
+            <video width="1280" height="686" muted loop playsinline controls preload="none" poster="../assets/video/desktops-poster.webp" aria-label="Вкладка «Рабочие столы» в движении (английский интерфейс)"><source src="../assets/video/desktops.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="Запустить видео: Вкладка «Рабочие столы» в движении (английский интерфейс)"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>«Рабочие столы» в движении (интерфейс на английском)</figcaption>
         </figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/desktops.png"><img src="../assets/shots/desktops-960.webp" width="960" height="515" loading="lazy" alt="Список рабочих столов и подробности о MATE"></a><figcaption>Рабочие столы</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/global-themes.png"><img src="../assets/shots/global-themes-960.webp" width="960" height="515" loading="lazy" alt="Глобальные темы в MATE — сначала собственные темы стола, с настоящими превью"></a><figcaption>Глобальные темы</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/wallpaper-engine.png"><img src="../assets/shots/wallpaper-engine-960.webp" width="960" height="515" loading="lazy" alt="Вкладка Wallpaper Engine с библиотекой живых обоев"></a><figcaption>Wallpaper Engine</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/screen-effects.png"><img src="../assets/shots/screen-effects-960.webp" width="960" height="515" loading="lazy" alt="Эффекты экрана с живыми превью"></a><figcaption>Эффекты экрана</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/conky.png"><img src="../assets/shots/conky-960.webp" width="960" height="515" loading="lazy" alt="Каталог виджетов Conky"></a><figcaption>Виджеты Conky</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/app-style.png"><img src="../assets/shots/app-style-960.webp" width="960" height="515" loading="lazy" alt="Стили приложений Qt — живые образцы элементов управления"></a><figcaption>Стиль приложений</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/steam.png"><img src="../assets/shots/steam-960.webp" width="960" height="515" loading="lazy" alt="Ролики Steam при входе в систему"></a><figcaption>Ролики Steam при входе</figcaption></figure>
       </div>
     </div>
   </section>
@@ -289,5 +293,6 @@ sudo apt install ./rexon_*+ubuntu26.04_amd64.deb   # Ubuntu 26.04</code></pre>
     <p>«Rexon» и логотип Rexon — товарные знаки Wehrwolfmann. Rexon не связан с Wallpaper Engine, его разработчиками или Valve, не одобрен и не спонсируется ими. «Steam», «Steam Deck» и «SteamOS» — товарные знаки Valve Corporation; все остальные названия продуктов принадлежат их владельцам.</p>
   </div>
 </footer>
+<script src="../site.js" defer></script>
 </body>
 </html>
