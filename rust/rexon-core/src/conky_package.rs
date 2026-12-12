@@ -2246,6 +2246,7 @@ pub fn prepare(home: &str, dir: &str) -> Vec<String> {
             if name.starts_with("install")
                 || name.starts_with("uninstall")
                 || name.starts_with("setup")
+                || name == crate::de_apply::CONKY_REPAIRS_MARK
                 || document
             {
                 continue;

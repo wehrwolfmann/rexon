@@ -24,6 +24,11 @@ pub mod qobject {
         /// The wallpaper change has finished (text for the user; empty — silently).
         #[qsignal]
         fn finished(self: Pin<&mut WallpaperPlaylistActions>, message: QString);
+
+        /// Missing row thumbnails were made (or could not be): re-read the list.
+        #[qsignal]
+        #[cxx_name = "thumbsReady"]
+        fn thumbs_ready(self: Pin<&mut WallpaperPlaylistActions>);
     }
 
     extern "RustQt" {
@@ -43,6 +48,12 @@ pub mod qobject {
         /// result comes with the `finished` signal.
         #[qinvokable]
         fn command(self: Pin<&mut WallpaperPlaylistActions>, name: &QString);
+
+        /// Make the rows' missing thumbnails outside the GUI thread
+        /// (`wallpaper_playlist::live_make_thumbs`); `thumbsReady` comes after.
+        #[qinvokable]
+        #[cxx_name = "makeThumbs"]
+        fn make_thumbs(self: Pin<&mut WallpaperPlaylistActions>);
     }
 
     impl cxx_qt::Threading for WallpaperPlaylistActions {}
@@ -86,6 +97,15 @@ impl qobject::WallpaperPlaylistActions {
             let _ = handle.queue(move |mut object| {
                 object.as_mut().finished(QString::from(&message));
             });
+        });
+    }
+
+    fn make_thumbs(self: Pin<&mut Self>) {
+        let handle = self.qt_thread();
+        std::thread::spawn(move || {
+            if wp::live_make_thumbs() {
+                let _ = handle.queue(|mut object| object.as_mut().thumbs_ready());
+            }
         });
     }
 }

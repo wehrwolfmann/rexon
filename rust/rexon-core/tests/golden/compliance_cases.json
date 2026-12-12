@@ -3765,7 +3765,59 @@
           "argv": [
             "pacman",
             "-Q",
+            "mate-polkit"
+          ],
+          "timeout": null,
+          "result": {
+            "ok": false,
+            "stdout": ""
+          }
+        },
+        {
+          "op": "run",
+          "argv": [
+            "pacman",
+            "-Q",
             "polkit-gnome"
+          ],
+          "timeout": null,
+          "result": {
+            "ok": false,
+            "stdout": ""
+          }
+        },
+        {
+          "op": "run",
+          "argv": [
+            "pacman",
+            "-Q",
+            "hyprpolkitagent"
+          ],
+          "timeout": null,
+          "result": {
+            "ok": false,
+            "stdout": ""
+          }
+        },
+        {
+          "op": "run",
+          "argv": [
+            "pacman",
+            "-Q",
+            "polkit-kde-agent"
+          ],
+          "timeout": null,
+          "result": {
+            "ok": false,
+            "stdout": ""
+          }
+        },
+        {
+          "op": "run",
+          "argv": [
+            "pacman",
+            "-Q",
+            "lxqt-policykit"
           ],
           "timeout": null,
           "result": {
@@ -3789,7 +3841,7 @@
         "  🌐 Проверка xdg-desktop-portal...",
         "    ✅ xdg-desktop-portal-hyprland установлен",
         "  🔐 Проверка polkit-агента...",
-        "    ⚠️ polkit-gnome не установлен",
+        "    ⚠️ mate-polkit не установлен",
         "✅ Проверка завершена — в порядке: 6, исправлено: 0, с ошибкой: 4"
       ],
       "results": [
@@ -3957,7 +4009,59 @@
           "argv": [
             "pacman",
             "-Q",
+            "mate-polkit"
+          ],
+          "timeout": null,
+          "result": {
+            "ok": false,
+            "stdout": ""
+          }
+        },
+        {
+          "op": "run",
+          "argv": [
+            "pacman",
+            "-Q",
             "polkit-gnome"
+          ],
+          "timeout": null,
+          "result": {
+            "ok": false,
+            "stdout": ""
+          }
+        },
+        {
+          "op": "run",
+          "argv": [
+            "pacman",
+            "-Q",
+            "hyprpolkitagent"
+          ],
+          "timeout": null,
+          "result": {
+            "ok": false,
+            "stdout": ""
+          }
+        },
+        {
+          "op": "run",
+          "argv": [
+            "pacman",
+            "-Q",
+            "polkit-kde-agent"
+          ],
+          "timeout": null,
+          "result": {
+            "ok": false,
+            "stdout": ""
+          }
+        },
+        {
+          "op": "run",
+          "argv": [
+            "pacman",
+            "-Q",
+            "lxqt-policykit"
           ],
           "timeout": null,
           "result": {
@@ -3982,7 +4086,7 @@
         "  🌐 Проверка xdg-desktop-portal...",
         "    ⚠️ xdg-desktop-portal-hyprland не установлен",
         "  🔐 Проверка polkit-агента...",
-        "    ⚠️ polkit-gnome не установлен",
+        "    ⚠️ mate-polkit не установлен",
         "✅ Проверка завершена — в порядке: 0, исправлено: 0, с ошибкой: 10"
       ],
       "results": [

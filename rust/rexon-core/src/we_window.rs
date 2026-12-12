@@ -240,7 +240,8 @@ pub fn qml_page_specs() -> Vec<RailItem> {
         RailItem::vendor("status_qml", "📈", n_("Status"), "StatusPage.qml"),
         // ⚠️ «Plugins» is placed HERE, between «Status» and «Settings», not
         // by taste: at waywallen this is the bottom trio of the rail in the order «Plugins,
-        // Settings, About» (`ui/qml/Window.qml`, rail footer).
+        // Settings, About» (`ui/qml/Window.qml`, rail footer); the third one
+        // is not taken over (see the end of the list).
         //
         // At the vendor all three are not rail pages but buttons that open a
         // popup window (`presentPopup('waywallen.ui/PagePopup', {source:
@@ -268,11 +269,10 @@ pub fn qml_page_specs() -> Vec<RailItem> {
         // is visible, but there is nothing to install or update with (see `header`).
         RailItem::vendor_headed("plugins_qml", "🧩", n_("Plugins"), "PluginManagePage.qml"),
         RailItem::vendor("settings_qml", "⚙️", n_("Settings"), "SettingsPage.qml"),
-        // The label names waywallen on purpose (not the vendor «About»): the
-        // page is about the engine of this tab, not about Rexon, whose own
-        // «About» lives in the window menu. The rail of `PageHost.qml` takes
-        // this label instead of the vendor `Window` one.
-        RailItem::vendor("about_qml", "ℹ️", n_("About waywallen"), "AboutPage.qml"),
+        // No «About» item, unlike the vendor rail (Wehrwolfmann, 12.12.2026):
+        // the tab is a part of Rexon, and its one «About» is Rexon's own, in
+        // the window menu. waywallen and its author hypengw are credited
+        // there, in the «Thanks» section (`window_menu::THIRD_PARTY`).
     ]
 }
 

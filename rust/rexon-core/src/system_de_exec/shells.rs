@@ -149,6 +149,12 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
 
     /// Install the missing shell packages with the product's common plan.
     fn shell_pkg_install(&self, family: PkgFamily, packages: &[String]) -> Step<()> {
+        // The PackageKit way when the core chose it (`crate::packagekit`).
+        if let Some(service) = self.packagekit() {
+            if crate::packagekit::group_names(packages).is_empty() {
+                return self.pk_install(service, packages, false);
+            }
+        }
         let ip = plan::install_plan(
             family,
             packages,
@@ -362,7 +368,12 @@ impl<'a, IO: DeOpsIo + ?Sized> DeOpsExec<'a, IO> {
                 &removing_packages(&packages.join(" ")),
                 Some(0.10),
             );
-            let (ok, message) = self.pkg_remove(family, &packages)?;
+            let keep = system::current_desktop_keep(
+                family,
+                current_de,
+                self.sys.active_login_manager_opt().as_deref(),
+            );
+            let (ok, message) = self.pkg_remove(family, &packages, &keep)?;
             if !ok {
                 return Err(Stop::Failed(message));
             }

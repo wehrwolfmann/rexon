@@ -2063,6 +2063,16 @@ impl HostMode {
     pub fn from_arg(raw: &str) -> Option<HostMode> {
         HostMode::ALL.into_iter().find(|m| m.as_arg() == raw)
     }
+
+    /// The mode shows something that takes the pointer: a web page (web) or the
+    /// waywallen output that sends the pointer on to the daemon (Wallpaper
+    /// Engine web wallpapers, scenes). On X11 a see-through icons window lies
+    /// over the wallpaper and takes every click, so the host hands those on
+    /// empty desktop to the wallpaper window (`wallpaper_host::x11_clicks`).
+    /// Video and Flash take no pointer.
+    pub fn takes_pointer(self) -> bool {
+        matches!(self, HostMode::Web | HostMode::Waywallen)
+    }
 }
 
 /// Wallpaper host exit codes — ONE table for all modes. Shared codes mean the
@@ -2086,6 +2096,8 @@ pub mod host_exit {
     pub const SWF_NO_GPU: i32 = 7;
     /// Flash: the movie could not be read or parsed.
     pub const SWF_MOVIE_FAILED: i32 = 8;
+    /// Web sign-in window (`--login=…`): closed without signing in.
+    pub const LOGIN_CANCELLED: i32 = 9;
 }
 
 // ── One wallpaper host per session ──────────────────────────────────────
@@ -2156,6 +2168,7 @@ pub fn host_takes_session_lock(mode: HostMode, args: &[String]) -> bool {
         a == "-w"
             || a == "--windowed"
             || a == "--preview"
+            || a.starts_with("--login=")
             || a == "--selftest"
             || a.starts_with("--selftest=")
     })
@@ -5649,6 +5662,13 @@ Image=file:///home/u/.local/share/wallpapers/мой.png
             assert_eq!(HostMode::from_arg(mode.as_arg()), Some(mode));
         }
         assert_eq!(HostMode::from_arg("swf"), Some(HostMode::Swf));
+        // Clicks on empty desktop are handed on for the modes that take the
+        // pointer: a web page and the waywallen output, not video or Flash.
+        let takes: Vec<_> = HostMode::ALL
+            .into_iter()
+            .filter(|m| m.takes_pointer())
+            .collect();
+        assert_eq!(takes, vec![HostMode::Web, HostMode::Waywallen]);
         assert_eq!(
             wallpaper_host_argv(host, HostMode::Swf, "/r.swf"),
             vec![host, "--mode", "swf", "/r.swf"]
@@ -5669,6 +5689,7 @@ Image=file:///home/u/.local/share/wallpapers/мой.png
             host_exit::WEB_PAGE_FAILED,
             host_exit::SWF_NO_GPU,
             host_exit::SWF_MOVIE_FAILED,
+            host_exit::LOGIN_CANCELLED,
         ];
         let mut uniq = codes.to_vec();
         uniq.sort_unstable();

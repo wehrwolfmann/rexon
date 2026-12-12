@@ -568,6 +568,49 @@ Item {
             }
         }
 
+        // ── An old copy left in the home folder ───────────────────────
+        //
+        // A copy of the plugin or of the engine put into the home folder before
+        // the system package came: it only takes up space. Rexon removes its own
+        // copy by itself; about anybody else's it explains and asks. The text,
+        // the label and "can it be removed" come from the actions object
+        // (`we_actions.rs`), like the banner above.
+        Rectangle {
+            objectName: "leftoverCopyBanner"
+            Layout.fillWidth: true
+            Layout.margins: 12
+            Layout.bottomMargin: 0
+            visible: ownActions.leftoverNotice !== ""
+            implicitHeight: leftoverColumn.implicitHeight + 24
+            radius: 6
+            color: root.pal.bg_card
+            border.width: 1
+            border.color: root.pal.border
+
+            ColumnLayout {
+                id: leftoverColumn
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 8
+
+                RexonText {
+                    Layout.fillWidth: true
+                    text: ownActions.leftoverNotice
+                    color: root.colText
+                    wrapMode: Text.WordWrap
+                }
+
+                RexonButton {
+                    objectName: "leftoverRemoveButton"
+                    pal: root.pal
+                    visible: ownActions.leftoverRemoveLabel !== ""
+                    enabled: ownActions.leftoverCanRemove
+                    text: ownActions.leftoverRemoveLabel
+                    onClicked: ownActions.removeLeftoverCopies()
+                }
+            }
+        }
+
         // A shell may be started and stopped while the window is open: "whose
         // background" is recomputed on opening and every few seconds while the tab
         // is visible. The check is cheap — the session directory and `/proc`,

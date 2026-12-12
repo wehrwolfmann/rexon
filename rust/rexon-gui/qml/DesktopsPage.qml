@@ -482,7 +482,7 @@ Item {
                                        ? root.pal.list_selected
                                        : (deButton.hovered || deButton.down
                                           ? root.pal.list_hover : "transparent")
-                                border.color: deButton.activeFocus ? root.colAccent
+                                border.color: deButton.visualFocus ? root.colAccent
                                                                    : "transparent"
                                 border.width: 1
                             }
@@ -1254,6 +1254,9 @@ Item {
                                 visible: !root.card.available
                                 text: root.card.notice
                                 color: root.pal.status_unavailable
+                                // Inside a snap the note is a sentence with a command.
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
                             }
 
                             // This is the current desktop: neither "Switch" (we are already in it) nor

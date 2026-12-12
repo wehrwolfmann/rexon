@@ -1300,7 +1300,7 @@ vala-panel-appmenu-registrar, ayatana-indicator-application...",
         ("mate_ubuntu_fonts", "шрифты Ubuntu"),
         (
             "mate_aur_pkgs",
-            "дополнения панели MATE и значки области уведомлений (из AUR)",
+            "дополнения панели MATE и значки в лотке (из AUR)",
         ),
         ("cosmic_wallpapers", "обои COSMIC"),
         ("cosmic_icons", "значки COSMIC"),

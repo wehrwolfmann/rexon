@@ -1024,6 +1024,8 @@ OpenGL renderer string: AMD Radeon 780M
         home: PathBuf,
         bin: PathBuf,
         log: PathBuf,
+        /// The machine has no AUR helper (yay, paru).
+        no_aur_helper: std::cell::Cell<bool>,
     }
 
     impl Bench {
@@ -1051,6 +1053,7 @@ OpenGL renderer string: AMD Radeon 780M
                 home,
                 bin,
                 log,
+                no_aur_helper: std::cell::Cell::new(false),
             }
         }
 
@@ -1067,7 +1070,7 @@ OpenGL renderer string: AMD Radeon 780M
                 lang: "en".into(),
                 wayland: false,
                 cursor_size: None,
-                aur_helper: Some("yay".into()),
+                aur_helper: (!self.no_aur_helper.get()).then(|| "yay".into()),
             }
         }
 
@@ -1240,6 +1243,20 @@ OpenGL renderer string: AMD Radeon 780M
                     &d.join("usr/share/wallpapers/Maldrakor/metadata.json"),
                     "{}",
                 );
+                // Panel Colorizer presets: copied when the applet is on the
+                // system or built from AUR (the role `panel-colorizer`).
+                for preset in [
+                    "Dr460nized Dock",
+                    "Dr460nized Top Panel",
+                    "Dr460nized Top Panel Interaction",
+                ] {
+                    write(
+                        &d.join("usr/share/plasma/plasmoids/luisbocanegra.panel.colorizer/contents/ui/presets")
+                            .join(preset)
+                            .join("settings.json"),
+                        "{}",
+                    );
+                }
                 let lnf = d.join("usr/share/plasma/look-and-feel/Dr460nized");
                 write(&lnf.join("metadata.json"), "{}");
                 write(
@@ -1380,6 +1397,8 @@ OpenGL renderer string: AMD Radeon 780M
         ext_reply: RefCell<Option<Result<gext::DepOutcome, gse::ShellExtError>>>,
         /// Which extensions were asked to be installed.
         ext_calls: RefCell<Vec<String>>,
+        /// The AUR build fails with this reason (`None` — it builds).
+        aur_fails: RefCell<Option<String>>,
     }
 
     impl Pkgs {
@@ -1394,6 +1413,7 @@ OpenGL renderer string: AMD Radeon 780M
                 removed: RefCell::new(Vec::new()),
                 ext_reply: RefCell::new(None),
                 ext_calls: RefCell::new(Vec::new()),
+                aur_fails: RefCell::new(None),
             }
         }
         fn owner(&self, n: &str) -> Option<String> {
@@ -1513,6 +1533,9 @@ OpenGL renderer string: AMD Radeon 780M
             Ok(())
         };
         let install_aur = |names: &[String]| -> Result<(), String> {
+            if let Some(why) = pkgs.aur_fails.borrow().clone() {
+                return Err(why);
+            }
             let mut h = pkgs.have.borrow_mut();
             for n in names {
                 h.insert(n.clone(), n.clone());
@@ -1890,7 +1913,7 @@ OpenGL renderer string: AMD Radeon 780M
         );
         let before = b.snapshot();
         let pkgs = Pkgs::new(&[]);
-        // BeautyLine is not in the repositories — AUR only: the icons are skipped.
+        // BeautyLine is not in the repositories — AUR only: it is built.
         let in_repos = |n: &str| n != "beautyline";
         let (r, missing) = run_apply(
             &b,
@@ -1913,16 +1936,18 @@ OpenGL renderer string: AMD Radeon 780M
         assert_eq!(store("xfwm4/general/theme"), "Sweet-Dark");
         assert_eq!(store("xsettings/Gtk/CursorThemeName"), "Sweet-cursors");
         assert_eq!(store("xsettings/Gtk/FontName"), "Fira Sans 10");
+        // BeautyLine is a living AUR package: built before applying (07.12.2026).
         assert_eq!(
             store("xsettings/Net/IconThemeName"),
-            "Papirus",
-            "значки из AUR сами не ставятся"
+            "BeautyLine",
+            "значки собраны из AUR"
         );
-        assert!(applied
-            .aur
-            .iter()
-            .any(|a| a.packages == vec!["aur/beautyline".to_string()]));
-        assert!(applied.skipped.iter().any(|s| s.kind == "icons"));
+        assert!(applied.aur.is_empty(), "{:?}", applied.aur);
+        assert!(pkgs
+            .installed
+            .borrow()
+            .contains(&"aur/beautyline".to_string()));
+        assert!(!applied.skipped.iter().any(|s| s.kind == "icons"));
         // A global theme outside Plasma is a set of these same parts: not "skipped".
         assert!(!applied.skipped.iter().any(|s| s.kind == "global-look"));
         let data = b.home.join(".local/share");
@@ -2267,14 +2292,104 @@ OpenGL renderer string: AMD Radeon 780M
             "Start"
         );
 
-        let b = Bench::new("xp-menu-missing");
+        // Missing, an AUR helper is there: mate-menu is a living AUR package, so
+        // it is built before applying, without a second question, and the
+        // layout gets the MATE Menu (07.12.2026: it used to be named to the
+        // person with "install it yourself").
+        let b = Bench::new("xp-menu-built");
+        mate_profile(&b);
+        let pkgs = Pkgs::new(&[]);
+        let plan = xp_plan(&b, &pkgs);
+        let build = plan
+            .aur_build
+            .iter()
+            .find(|a| a.role == "mate-menu")
+            .expect("mate-menu собирается из AUR");
+        assert_eq!(build.packages, ["mate-menu"]);
+        assert!(!build.needed, "раскладка ставится и без mate-menu");
+        assert!(plan.aur.is_empty(), "{:?}", plan.aur);
+        let (r, _) = run_apply(&b, "mate", "windows-xp", &pkgs, &|_| false, false, &[]);
+        let applied = r.unwrap();
+        assert_eq!(*pkgs.installed.borrow(), ["aur/mate-menu"]);
+        assert_eq!(applied.installed, ["mate-menu"]);
+        let layout = layout_of(&b);
+        assert!(
+            layout.contains("applet-iid=MateMenuAppletFactory::MateMenuApplet"),
+            "{layout}"
+        );
+        assert!(!applied.message.contains("AUR"), "{}", applied.message);
+
+        // The build failed: the look is still applied, with the built-in menu
+        // button, and the result says what did not install and what is used
+        // instead — in the words of the MATE panel layouts.
+        let b = Bench::new("xp-menu-build-fails");
         mate_profile(&b);
         let before = b.snapshot();
         let pkgs = Pkgs::new(&[]);
+        *pkgs.aur_fails.borrow_mut() = Some("the build failed".into());
+        let (r, _) = run_apply(&b, "mate", "windows-xp", &pkgs, &|_| false, false, &[]);
+        let applied = r.unwrap();
+        assert!(
+            applied
+                .message
+                .contains("mate-menu wasn't installed: the build failed."),
+            "{}",
+            applied.message
+        );
+        assert!(
+            applied
+                .message
+                .contains("the standard MATE menu button will be used instead"),
+            "{}",
+            applied.message
+        );
+        assert!(applied.installed.is_empty(), "{:?}", applied.installed);
+        let layout = layout_of(&b);
+        assert!(layout.contains("object-type=menu\n"), "{layout}");
+        assert!(!layout.contains("MateMenuApplet"), "{layout}");
+        assert!(!b.calls().contains("org.mate.mate-menu"), "{}", b.calls());
+        run_revert(&b, "mate", "windows-xp");
+        assert_eq!(b.snapshot(), before);
+
+        // No AUR helper: nothing to build with — mate-menu is named with the
+        // reason, the layout uses the built-in menu button.
+        let b = Bench::new("xp-menu-no-helper");
+        b.no_aur_helper.set(true);
+        mate_profile(&b);
+        let before = b.snapshot();
+        let pkgs = Pkgs::new(&[]);
+        let plan = xp_plan(&b, &pkgs);
+        assert!(plan.aur_build.is_empty(), "{:?}", plan.aur_build);
+        let aur = plan
+            .aur
+            .iter()
+            .find(|a| a.role == "mate-menu")
+            .expect("mate-menu в списке AUR");
+        assert_eq!(aur.packages, ["aur/mate-menu"]);
+        assert!(aur.why.contains("no AUR helper"), "{}", aur.why);
+        let (r, _) = run_apply(&b, "mate", "windows-xp", &pkgs, &|_| false, false, &[]);
+        let applied = r.unwrap();
+        assert!(pkgs.installed.borrow().is_empty());
+        assert!(
+            applied
+                .message
+                .contains("Not built from AUR: aur/mate-menu"),
+            "{}",
+            applied.message
+        );
+        let layout = layout_of(&b);
+        assert!(layout.contains("object-type=menu\n"), "{layout}");
+        assert!(!layout.contains("MateMenuApplet"), "{layout}");
+        run_revert(&b, "mate", "windows-xp");
+        assert_eq!(b.snapshot(), before);
+    }
+
+    /// The Windows XP plan on MATE with no mate-menu in the repositories.
+    fn xp_plan(b: &Bench, pkgs: &Pkgs) -> dl::LookPlan {
         let t = b.target("mate");
         let owner = |n: &str| pkgs.owner(n);
         let no = |_: &str| false;
-        let plan = ready(dl::plan(
+        ready(dl::plan(
             &look("windows-xp"),
             &t,
             &Request::default(),
@@ -2283,22 +2398,296 @@ OpenGL renderer string: AMD Radeon 780M
                 in_repos: &no,
                 extension_installed: &no,
             },
+        ))
+    }
+
+    /// The looks build their living AUR packages themselves, without a second
+    /// question (07.12.2026): the plan of every affected look, the italic lines
+    /// of the question, and a failed build that leaves the look applied
+    /// without the part.
+    #[test]
+    fn looks_build_living_aur_parts() {
+        rexon_core::i18n::set_language(Some(rexon_core::i18n::SOURCE_LANGUAGE));
+        let no = |_: &str| false;
+        let builds = |plan: &dl::LookPlan| -> Vec<String> {
+            plan.aur_build
+                .iter()
+                .flat_map(|a| a.packages.iter().cloned())
+                .collect()
+        };
+
+        // Windows 7 on MATE: mate-menu, as Windows XP.
+        let b = Bench::new("w7-build");
+        let pkgs = Pkgs::new(&[]);
+        let owner = |n: &str| pkgs.owner(n);
+        let probes = Probes {
+            owner_of: &owner,
+            in_repos: &no,
+            extension_installed: &no,
+        };
+        let plan = ready(dl::plan(
+            &look("windows-7"),
+            &b.target("mate"),
+            &Request::default(),
+            &probes,
         ));
-        let aur = plan
+        assert_eq!(builds(&plan), ["mate-menu"]);
+        assert!(plan.aur.is_empty(), "{:?}", plan.aur);
+
+        // Garuda on Plasma: the panel applets, the wallpaper plugin and the
+        // icons (with no repository that has beautyline) are built.
+        let b = Bench::new("garuda-build");
+        let have = |n: &str| (n == "libplasma").then(|| n.to_string());
+        let in_repos = |n: &str| n != "beautyline";
+        let probes = Probes {
+            owner_of: &have,
+            in_repos: &in_repos,
+            extension_installed: &no,
+        };
+        let t = b.target("kde");
+        let plan = ready(dl::plan(
+            &look("garuda-dr460nized"),
+            &t,
+            &Request::default(),
+            &probes,
+        ));
+        let mut got = builds(&plan);
+        got.sort();
+        assert_eq!(
+            got,
+            [
+                "beautyline",
+                "plasma6-applets-panel-colorizer",
+                "plasma6-applets-window-title",
+                "plasma6-wallpapers-blurredwallpaper",
+            ]
+        );
+        assert!(plan.aur.is_empty(), "{:?}", plan.aur);
+        for role in ["panel-colorizer", "window-title", "blurred-wallpaper"] {
+            assert!(plan.roles.contains(role), "{role}: {:?}", plan.roles);
+        }
+        // The question says it in the neutral italic words of the panel
+        // layouts, not "install them yourself".
+        let offer = dl::offer(look("garuda-dr460nized"), &t, &probes, &|_| false);
+        let rexon_core::qt_desktops::LookConfirm::Ask { text, .. } =
+            rexon_core::qt_desktops::look_confirm(&offer, &PropValues::new(), false)
+        else {
+            panic!("вопрос, а не отказ");
+        };
+        assert!(
+            text.contains("<i>Will be built from AUR: ")
+                && text.contains("plasma6-applets-panel-colorizer")
+                && text.contains("— this takes a few minutes.</i>"),
+            "{text}"
+        );
+        assert!(!text.contains("install them yourself"), "{text}");
+        assert!(!text.contains("Not built from AUR"), "{text}");
+
+        // SteamOS: the game session is built only with "Also turn on game
+        // mode" ticked (the owner's decision of 07.12.2026); without it it is
+        // neither built nor named.
+        let b = Bench::new("steamos-game-session");
+        let owner = |n: &str| (n == "libplasma" || n == "breeze-cursors").then(|| n.to_string());
+        let yes = |_: &str| true;
+        let probes = Probes {
+            owner_of: &owner,
+            in_repos: &yes,
+            extension_installed: &no,
+        };
+        let game = Request {
+            enable: vec!["game-session".into()],
+            ..Default::default()
+        };
+        let plan = ready(dl::plan(&look("steamos"), &b.target("kde"), &game, &probes));
+        assert_eq!(
+            builds(&plan),
+            ["gamescope-session-git", "gamescope-session-steam-git"]
+        );
+        assert!(plan.aur.is_empty(), "{:?}", plan.aur);
+        assert!(plan.items.iter().any(|i| i.kind == "game-session"));
+        let plain = ready(dl::plan(
+            &look("steamos"),
+            &b.target("kde"),
+            &Request::default(),
+            &probes,
+        ));
+        assert!(plain.aur_build.is_empty(), "{:?}", plain.aur_build);
+        assert!(plain.aur.is_empty(), "{:?}", plain.aur);
+
+        // CachyOS's own game session provides (and conflicts with) these
+        // names: building them would make the helper replace it — not built,
+        // named with the reason.
+        let cachy = |n: &str| match n {
+            "libplasma" | "breeze-cursors" => Some(n.to_string()),
+            "gamescope-session-git" | "gamescope-session-steam-git" => {
+                Some("gamescope-session-cachyos".to_string())
+            }
+            _ => None,
+        };
+        let probes = Probes {
+            owner_of: &cachy,
+            in_repos: &yes,
+            extension_installed: &no,
+        };
+        let plan = ready(dl::plan(&look("steamos"), &b.target("kde"), &game, &probes));
+        assert!(plan.aur_build.is_empty(), "{:?}", plan.aur_build);
+        let gs = plan
             .aur
             .iter()
-            .find(|a| a.role == "mate-menu")
-            .expect("mate-menu в списке AUR");
-        assert_eq!(aur.packages, ["aur/mate-menu"]);
-        assert!(!aur.needed, "раскладка ставится и без mate-menu");
-        let (r, _) = run_apply(&b, "mate", "windows-xp", &pkgs, &|_| false, false, &[]);
-        r.unwrap();
-        let layout = layout_of(&b);
-        assert!(layout.contains("object-type=menu\n"), "{layout}");
-        assert!(!layout.contains("MateMenuApplet"), "{layout}");
-        assert!(!b.calls().contains("org.mate.mate-menu"), "{}", b.calls());
-        run_revert(&b, "mate", "windows-xp");
-        assert_eq!(b.snapshot(), before);
+            .find(|a| a.role == "game-session")
+            .expect("сеанс назван человеку");
+        assert!(
+            gs.why
+                .contains("already provided by gamescope-session-cachyos"),
+            "{}",
+            gs.why
+        );
+    }
+
+    /// SteamOS with game mode ticked: the session builds — the look gets game
+    /// mode; the build fails — the look is applied without game mode and the
+    /// result names the packages and the reason.
+    #[test]
+    fn steamos_game_session_builds_or_is_left_out() {
+        rexon_core::i18n::set_language(Some(rexon_core::i18n::SOURCE_LANGUAGE));
+        let game = Request {
+            enable: vec!["game-session".into()],
+            ..Default::default()
+        };
+        let have = [
+            ("libplasma", "libplasma"),
+            ("breeze-cursors", "breeze-cursors"),
+        ];
+
+        let b = Bench::new("game-session-built");
+        plasma_profile(&b);
+        let pkgs = Pkgs::new(&have);
+        let (r, _) = run_apply_with(&b, "kde", "steamos", &game, &pkgs, &|_| true, false, &[]);
+        let applied = r.unwrap();
+        for n in ["gamescope-session-git", "gamescope-session-steam-git"] {
+            assert!(
+                pkgs.installed.borrow().contains(&format!("aur/{n}")),
+                "{n}: {:?}",
+                pkgs.installed.borrow()
+            );
+            assert!(applied.installed.contains(&n.to_string()), "{n}");
+        }
+        assert!(!applied.message.contains("AUR"), "{}", applied.message);
+
+        let b = Bench::new("game-session-fails");
+        plasma_profile(&b);
+        let pkgs = Pkgs::new(&have);
+        *pkgs.aur_fails.borrow_mut() = Some("the build failed".into());
+        let (r, _) = run_apply_with(&b, "kde", "steamos", &game, &pkgs, &|_| true, false, &[]);
+        let applied = r.unwrap();
+        assert!(
+            applied.message.contains(
+                "gamescope-session-git, gamescope-session-steam-git was not built from the AUR \
+                 (the build failed), so what it gives is left out."
+            ),
+            "{}",
+            applied.message
+        );
+        assert!(
+            !applied
+                .installed
+                .iter()
+                .any(|n| n.starts_with("gamescope-session")),
+            "{:?}",
+            applied.installed
+        );
+    }
+
+    /// Garuda on Plasma: every AUR build fails — the look is still applied
+    /// without those parts, and the result names them.
+    #[test]
+    fn garuda_failed_aur_builds_leave_the_look_applied() {
+        rexon_core::i18n::set_language(Some(rexon_core::i18n::SOURCE_LANGUAGE));
+        let b = Bench::new("garuda-aur-fails");
+        plasma_profile(&b);
+        let pkgs = Pkgs::new(&[("libplasma", "libplasma")]);
+        *pkgs.aur_fails.borrow_mut() = Some("the build failed".into());
+        let (r, _) = run_apply(&b, "kde", "garuda-dr460nized", &pkgs, &|_| true, false, &[]);
+        let applied = r.unwrap();
+        for p in [
+            "plasma6-applets-panel-colorizer",
+            "plasma6-applets-window-title",
+            "plasma6-wallpapers-blurredwallpaper",
+        ] {
+            assert!(
+                applied.message.contains(&format!(
+                    "{p} was not built from the AUR (the build failed), so what it gives is left out."
+                )),
+                "{p}: {}",
+                applied.message
+            );
+        }
+        assert!(
+            !pkgs
+                .installed
+                .borrow()
+                .iter()
+                .any(|n| n.starts_with("aur/")),
+            "{:?}",
+            pkgs.installed.borrow()
+        );
+    }
+
+    /// Which AUR packages are built and why the others are not.
+    #[test]
+    fn aur_build_refusal_reasons() {
+        rexon_core::i18n::set_language(Some(rexon_core::i18n::SOURCE_LANGUAGE));
+        use dl::AurCheck;
+        let table = [("alive", AurCheck::Alive), ("orphan", AurCheck::Orphan)];
+        let v = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let b = Bench::new("aur-refusal");
+        let mut t = b.target("mate");
+        assert_eq!(dl::aur_build_refusal("r", &v(&["alive"]), &t, &table), None);
+        let why = dl::aur_build_refusal("r", &v(&["alive", "orphan"]), &t, &table).unwrap();
+        assert!(why.contains("orphan has no maintainer in AUR"), "{why}");
+        let why = dl::aur_build_refusal("r", &v(&["unknown"]), &t, &table).unwrap();
+        assert!(why.contains("has not checked"), "{why}");
+        // The real table: every look package is checked and alive.
+        for n in [
+            "mate-menu",
+            "gamescope-session-git",
+            "gamescope-session-steam-git",
+        ] {
+            assert_eq!(
+                dl::aur_build_refusal("r", &v(&[n]), &t, dl::AUR_CHECKED),
+                None,
+                "{n}"
+            );
+        }
+        t.wayland = true;
+        assert!(dl::aur_build_refusal(dl::COMPIZ_ROLE, &v(&["compiz"]), &t, &table).is_some());
+        assert_eq!(dl::aur_build_refusal("r", &v(&["alive"]), &t, &table), None);
+        t.aur_helper = None;
+        let why = dl::aur_build_refusal("r", &v(&["alive"]), &t, &table).unwrap();
+        assert!(why.contains("no AUR helper"), "{why}");
+    }
+
+    /// Every AUR package a look may need has been checked by hand
+    /// (`distro_looks::AUR_CHECKED`): a new one is not built until it is.
+    #[test]
+    fn every_look_aur_package_is_checked() {
+        for id in dl::all_builtin_ids() {
+            for dep in &look(id).pkg.requires.packages {
+                for n in dep
+                    .names
+                    .get("aur")
+                    .and_then(|v| v.as_array())
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|v| v.as_str())
+                {
+                    assert!(
+                        dl::AUR_CHECKED.iter().any(|(p, _)| *p == n),
+                        "{id}: {n} не проверен"
+                    );
+                }
+            }
+        }
     }
 
     /// All file modes under `dir` that still have an executable bit.
@@ -2866,12 +3255,14 @@ OpenGL renderer string: AMD Radeon 780M
                 "{de}: {:?}",
                 plan.skipped
             );
-            let aur: Vec<&String> = plan
-                .aur
-                .iter()
-                .chain(&plan.aur_build)
-                .flat_map(|a| &a.packages)
-                .collect();
+            let aur: Vec<&String> = plan.aur.iter().flat_map(|a| &a.packages).collect();
+            // The game session is built from AUR (the checkbox is the consent).
+            let built: Vec<&String> = plan.aur_build.iter().flat_map(|a| &a.packages).collect();
+            assert_eq!(
+                built,
+                ["gamescope-session-git", "gamescope-session-steam-git"],
+                "{de}"
+            );
             assert!(aur.iter().all(|n| n.starts_with("aur/")), "{de}: {aur:?}");
             assert!(
                 !aur.iter()

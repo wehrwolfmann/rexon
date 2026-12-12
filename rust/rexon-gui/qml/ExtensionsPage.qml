@@ -129,12 +129,15 @@ Item {
     // dispatched here, not in the delegate: that way it can be called both
     // from the keyboard and from a check, without imitating a mouse click at
     // coordinates.
+    // "From file" and "Create your own" are header buttons; the block holds
+    // only sources the core says work (`qt_extensions::install_sources`).
     function runSource(kind) {
         if (kind === "file")
             root.runInstallDialog();
         else if (kind === "create")
             createDialog.open();
-        // "workshop" is disabled: the button is inactive and cannot be pressed.
+        // "workshop": shown only once the core marks it ready; its action
+        // arrives together with it.
     }
 
     function runInstallDialog() {
@@ -332,8 +335,12 @@ Item {
                 // not the skin's highlighted buttons: icon size 14 and minimum width 32
                 // come from the core. The selection is drawn with a tone, not `checked`:
                 // pressing the selected one again must not "deselect" it.
+                // The view switch, the search, the filter chips and the counts are
+                // shown only with something installed — the core decides
+                // (`browseVisible`).
                 RexonButton {
                     id: gridButton
+                    visible: page.browseVisible
                     pal: root.pal
                     text: page.viewGridText
                     tone: page.viewMode === "grid" ? root.toneChipOn : root.toneChip
@@ -344,12 +351,15 @@ Item {
                                    + leftPadding + rightPadding
                     ToolTip.visible: hovered
                     ToolTip.text: page.viewGridTooltip
+                    // The label is a sign ("⊞"): a screen reader says the tooltip.
+                    Accessible.name: page.viewGridTooltip
                     onClicked: page.setViewMode("grid")
                     onActiveFocusChanged: if (activeFocus) root.ensureVisible(gridButton)
                 }
 
                 RexonButton {
                     id: listButton
+                    visible: page.browseVisible
                     pal: root.pal
                     text: page.viewListText
                     tone: page.viewMode === "list" ? root.toneChipOn : root.toneChip
@@ -360,8 +370,22 @@ Item {
                                    + leftPadding + rightPadding
                     ToolTip.visible: hovered
                     ToolTip.text: page.viewListTooltip
+                    Accessible.name: page.viewListTooltip
                     onClicked: page.setViewMode("list")
                     onActiveFocusChanged: if (activeFocus) root.ensureVisible(listButton)
+                }
+
+                // "Create your own" opens the help on building an .rxn. It installs
+                // nothing, so it is not a tile of the "Install" block; beside the
+                // one install button both actions of the page are in one place.
+                RexonButton {
+                    id: createButton
+                    pal: root.pal
+                    text: page.createButtonText
+                    ToolTip.visible: hovered
+                    ToolTip.text: page.createButtonTooltip
+                    onClicked: createDialog.open()
+                    onActiveFocusChanged: if (activeFocus) root.ensureVisible(createButton)
                 }
 
                 RexonButton {
@@ -379,6 +403,7 @@ Item {
             // ── Search ────────────────────────────────────────────────────
             RexonTextField {
                 id: searchField
+                visible: page.browseVisible
                 Layout.fillWidth: true
                 pal: root.pal
                 placeholderText: page.searchPlaceholder
@@ -395,6 +420,7 @@ Item {
             // cut off the tail — the same defect the "Compare" header had.
             Flow {
                 Layout.fillWidth: true
+                visible: page.browseVisible
                 spacing: root.st.page.filterSpacing
 
                 Repeater {
@@ -419,6 +445,7 @@ Item {
             // ── Statistics ────────────────────────────────────────────────
             RexonText {
                 Layout.fillWidth: true
+                visible: page.browseVisible
                 text: page.statsLine
                 textFormat: Text.RichText
                 wrapMode: Text.WordWrap
@@ -726,90 +753,80 @@ Item {
                             color: root.colInfo
                         }
 
-                        // Row padding is the layout margins plus the `padding` of its style sheet:
-                        // in the widgets they add up.
-                        Rectangle {
+                        // A list row (`RexonListRow.qml`): the buttons right after
+                        // the name and the description, all rows one column in
+                        // the reading width — not pressed to the far edge.
+                        RexonListRow {
                             id: rowFrame
-                            readonly property int padH: root.st.row.marginH + root.st.row.padding
-                            readonly property int padV: root.st.row.marginV + root.st.row.padding
-                            Layout.fillWidth: true
-                            implicitHeight: rowLayout.implicitHeight + 2 * rowFrame.padV
+                            alignIn: rowBlock.parent
+                            label: rowText
+                            // Row padding is the layout margins plus the `padding` of its
+                            // style sheet: in the widgets they add up.
+                            paddingH: root.st.row.marginH + root.st.row.padding
+                            paddingV: root.st.row.marginV + root.st.row.padding
+                            spacing: root.st.row.spacing
                             radius: root.st.row.radius
-                            color: rowHover.hovered ? root.st.row.hover : root.st.row.background
+                            color: rowFrame.hovered ? root.st.row.hover : root.st.row.background
+                            tappable: true
+                            onTapped: root.openDetail(rowBlock.extId)
 
-                            HoverHandler {
-                                id: rowHover
-                            }
-                            TapHandler {
-                                onTapped: root.openDetail(rowBlock.extId)
+                            RexonText {
+                                Layout.preferredWidth: root.st.row.iconWidth
+                                text: rowBlock.placeholder
+                                color: root.colText
+                                font.pointSize: root.st.row.iconPointSize
                             }
 
-                            RowLayout {
-                                id: rowLayout
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.margins: rowFrame.padH
-                                y: rowFrame.padV
-                                height: implicitHeight
-                                spacing: root.st.row.spacing
+                            ColumnLayout {
+                                id: rowText
+                                Layout.fillWidth: true
+                                spacing: 0
 
                                 RexonText {
-                                    Layout.preferredWidth: root.st.row.iconWidth
-                                    text: rowBlock.placeholder
-                                    color: root.colText
-                                    font.pointSize: root.st.row.iconPointSize
-                                }
-
-                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    spacing: 0
-
-                                    RexonText {
-                                        Layout.fillWidth: true
-                                        text: rowBlock.titleHtml
-                                        textFormat: Text.RichText
-                                        color: root.colText
-                                        elide: Text.ElideRight
-                                    }
-
-                                    RexonText {
-                                        Layout.fillWidth: true
-                                        visible: rowBlock.subtitle !== ""
-                                        text: rowBlock.subtitle
-                                        color: root.colTextSecondary
-                                        font.weight: root.pal.text_secondary_weight
-                                        elide: Text.ElideRight
-                                    }
+                                    text: rowBlock.titleHtml
+                                    textFormat: Text.RichText
+                                    color: root.colText
+                                    elide: Text.ElideRight
                                 }
 
-                                RexonButton {
-                                    id: rowToggle
-                                    visible: rowBlock.hasToggle
-                                    pal: root.pal
-                                    text: rowBlock.toggleIcon
-                                    implicitWidth: root.st.row.buttonWidth
-                                    leftPadding: 0
-                                    rightPadding: 0
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: rowBlock.toggleTooltip
-                                    onClicked: root.runToggle(rowBlock.extId)
-                                    onActiveFocusChanged: if (activeFocus)
-                                        root.ensureVisible(rowToggle)
+                                RexonText {
+                                    Layout.fillWidth: true
+                                    visible: rowBlock.subtitle !== ""
+                                    text: rowBlock.subtitle
+                                    color: root.colTextSecondary
+                                    font.weight: root.pal.text_secondary_weight
+                                    elide: Text.ElideRight
                                 }
+                            }
 
-                                RexonDangerButton {
-                                    id: rowDelete
-                                    pal: root.pal
-                                    text: page.uninstallIcon
-                                    implicitWidth: root.st.row.buttonWidth
-                                    leftPadding: 0
-                                    rightPadding: 0
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: page.uninstallTooltip
-                                    onClicked: root.runUninstall(rowBlock.extId, false)
-                                    onActiveFocusChanged: if (activeFocus)
-                                        root.ensureVisible(rowDelete)
-                                }
+                            RexonButton {
+                                id: rowToggle
+                                visible: rowBlock.hasToggle
+                                pal: root.pal
+                                text: rowBlock.toggleIcon
+                                implicitWidth: root.st.row.buttonWidth
+                                leftPadding: 0
+                                rightPadding: 0
+                                ToolTip.visible: hovered
+                                ToolTip.text: rowBlock.toggleTooltip
+                                onClicked: root.runToggle(rowBlock.extId)
+                                onActiveFocusChanged: if (activeFocus)
+                                    root.ensureVisible(rowToggle)
+                            }
+
+                            RexonDangerButton {
+                                id: rowDelete
+                                pal: root.pal
+                                text: page.uninstallIcon
+                                implicitWidth: root.st.row.buttonWidth
+                                leftPadding: 0
+                                rightPadding: 0
+                                ToolTip.visible: hovered
+                                ToolTip.text: page.uninstallTooltip
+                                onClicked: root.runUninstall(rowBlock.extId, false)
+                                onActiveFocusChanged: if (activeFocus)
+                                    root.ensureVisible(rowDelete)
                             }
                         }
                     }
@@ -817,19 +834,39 @@ Item {
             }
 
             // ── Empty state ───────────────────────────────────────────────
-            RexonText {
+            //
+            // The icon is its own glyph at icon size (the same as a tile's stand-in
+            // icon): inside the hint it took the hint's text size and read as a dot
+            // beside the large page title.
+            RowLayout {
                 Layout.fillWidth: true
                 Layout.margins: root.st.page.emptyPadding
                 visible: page.emptyText !== ""
-                text: page.emptyText
-                textFormat: Text.RichText
-                wrapMode: Text.WordWrap
-                color: root.colTextSecondary
-                font.weight: root.pal.text_secondary_weight
+                spacing: root.st.page.emptyPadding
+
+                RexonText {
+                    Layout.alignment: Qt.AlignVCenter
+                    visible: page.emptyIcon !== ""
+                    text: page.emptyIcon
+                    font.pointSize: root.st.page.emptyIconPointSize
+                }
+
+                RexonText {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+                    text: page.emptyText
+                    wrapMode: Text.WordWrap
+                    color: root.colTextSecondary
+                    font.weight: root.pal.text_secondary_weight
+                }
             }
 
             // ── "⬇ Install" block ─────────────────────────────────────────
+            //
+            // Only sources that work: today none, so the block is not shown (the
+            // Steam Workshop joins it once the core marks it ready).
             RexonText {
+                visible: page.installSectionVisible
                 text: page.installSectionHeader
                 color: root.colText
                 font.pointSize: page.sectionPointSize
@@ -838,6 +875,7 @@ Item {
 
             Flow {
                 Layout.fillWidth: true
+                visible: page.installSectionVisible
                 spacing: root.st.source.spacing
 
                 Repeater {
@@ -848,6 +886,8 @@ Item {
                         required property var modelData
                         pal: root.pal
                         text: sourceButton.modelData.text
+                        // The screen reader hears the words, not the icon.
+                        Accessible.name: sourceButton.modelData.label
                         enabled: sourceButton.modelData.enabled
                         tone: root.toneSource
                         padding: root.st.source.padding
@@ -857,8 +897,27 @@ Item {
                                                 Math.min(page.sourceMaxWidth,
                                                          implicitContentWidth
                                                          + leftPadding + rightPadding))
-                        implicitHeight: page.sourceMinHeight
-                        ToolTip.visible: hovered
+                        implicitHeight: Math.max(page.sourceMinHeight,
+                                                 implicitContentHeight
+                                                 + topPadding + bottomPadding)
+                        // The icon above the label at icon size, not at the label's
+                        // text size.
+                        contentItem: Column {
+                            spacing: 2
+                            RexonText {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: sourceButton.modelData.icon
+                                font.pointSize: root.st.source.iconPointSize
+                            }
+                            RexonText {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                text: sourceButton.modelData.label
+                                color: sourceButton.enabled ? root.colText
+                                                            : root.pal.text_disabled
+                                font: sourceButton.font
+                            }
+                        }
+                        ToolTip.visible: hovered && sourceButton.modelData.tooltip !== ""
                         ToolTip.text: sourceButton.modelData.tooltip
                         onClicked: root.runSource(sourceButton.modelData.kind)
                         onActiveFocusChanged: if (activeFocus)
@@ -871,22 +930,13 @@ Item {
             //
             // Room for the line is ALWAYS taken, even when there is nothing to report:
             // in the original this is a permanent `QLabel` that is hidden never, not
-            // on empty text, and the empty line keeps its 21 pixels between the
-            // "Install" block and the plans. While `visible: statusText !== ""` stood
-            // here, the line collapsed, the plans rose 30 pixels above the original,
-            // and on the very first installation the whole page jerked down.
+            // on empty text, and the empty line keeps its 21 pixels below the
+            // showcase. While `visible: statusText !== ""` stood here, the line
+            // collapsed, what followed it rose 30 pixels above the original, and on
+            // the very first installation the whole page jerked down.
             RexonText {
                 Layout.fillWidth: true
                 text: page.statusText
-                wrapMode: Text.WordWrap
-                color: root.colTextSecondary
-                font.weight: root.pal.text_secondary_weight
-            }
-
-            // ── Plans ─────────────────────────────────────────────────────
-            RexonText {
-                Layout.fillWidth: true
-                text: page.roadmapNote
                 wrapMode: Text.WordWrap
                 color: root.colTextSecondary
                 font.weight: root.pal.text_secondary_weight
@@ -1299,8 +1349,11 @@ Item {
     property int focusAttempts: 0
 
     function focusFirstControl() {
-        gridButton.forceActiveFocus();
-        if (gridButton.activeFocus) {
+        // With nothing installed the view switch is hidden: the first control
+        // is then "Create your own".
+        const first = gridButton.visible ? gridButton : createButton;
+        first.forceActiveFocus();
+        if (first.activeFocus) {
             root.focusAttempts = 0;
             return;
         }

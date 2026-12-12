@@ -1013,6 +1013,8 @@ pub fn ensure_running() {
                 broadcast(&DaemonEvent::Starting { slow: false });
                 return;
             }
+            // The daemon picks its output at start: ours must already be there.
+            prepare_x11_output_before_start();
             // In a separate session: the daemon must outlive Rexon being closed —
             // the wallpaper does not go out together with the window.
             let Some(child) = spawn_engine(&program, &args) else {
@@ -1886,6 +1888,10 @@ fn package_watch_loop() {
         // pointing to the previous copy would bring up the old daemon at login
         // after the package update (and so would the service restart below).
         crate::autostart_queries::refresh_autostart_unit();
+        // A system update may have overtaken a home copy of the plugin or of the
+        // engine: clean it up BEFORE the comparison, so that a restart for the
+        // package's sake already sees one copy.
+        sweep_leftover_copies();
         let mut retries = 0;
         while package_check() && retries < we_client::ENGINE_WATCH_BUSY_RETRIES {
             retries += 1;
@@ -2028,6 +2034,246 @@ fn publish_kde_plugin(state: KdePluginState) {
     }
 }
 
+// ── a leftover home copy next to a package copy ─────────────────────────────
+//
+// A copy of the OWE plugin or of the engine AppImage left in the home folder
+// from before the system package: the decision is the core's
+// (`engine_update::leftover_copy_action`, analysis in its section header), the
+// observations and the removal are `we_update_workers`. Here is only WHEN:
+//   * the engine package watcher — right at start-up of the tray and after
+//     every batch of writes into the package directories, i.e. exactly when a
+//     system update could have overtaken a home copy;
+//   * the wallpaper tab opening — for a Rexon without the tray.
+// Rexon's own copy goes without asking (one notification says what was freed);
+// anybody else's reaches the tab as a banner with a button.
+
+/// What the tab shows about home copies Rexon did not put there.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LeftoverState {
+    /// Copies waiting for the person's consent.
+    pub offers: Vec<rexon_core::engine_update::LeftoverCopy>,
+    /// A removal by consent is in progress.
+    pub removing: bool,
+    /// A removal by consent failed — the text for the person.
+    pub failure: Option<String>,
+}
+
+type LeftoverSink = std::sync::Arc<dyn Fn(&LeftoverState) + Send + Sync>;
+
+static LEFTOVER_STATE: Mutex<Option<LeftoverState>> = Mutex::new(None);
+static LEFTOVER_SINKS: Mutex<Vec<(u64, LeftoverSink)>> = Mutex::new(Vec::new());
+static LEFTOVER_NEXT_SINK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// One pass at a time: the watcher and the tab may start one together.
+static LEFTOVER_LOCK: Mutex<()> = Mutex::new(());
+/// The restart key of the last removal (`restart_daemon` bookkeeping).
+static LEFTOVER_RESTART_TRIED: Mutex<Option<String>> = Mutex::new(None);
+/// A removed copy was the running one, and the daemon was busy — restart on
+/// the next pass.
+static LEFTOVER_RESTART_PENDING: AtomicBool = AtomicBool::new(false);
+
+/// Subscribe to the banner state; the current one is delivered at once.
+pub fn subscribe_leftovers(sink: impl Fn(&LeftoverState) + Send + Sync + 'static) -> u64 {
+    let id = LEFTOVER_NEXT_SINK.fetch_add(1, Ordering::SeqCst) + 1;
+    let sink: LeftoverSink = std::sync::Arc::new(sink);
+    if let Ok(mut sinks) = LEFTOVER_SINKS.lock() {
+        sinks.push((id, sink.clone()));
+    }
+    let current = LEFTOVER_STATE.lock().ok().and_then(|s| s.clone());
+    if let Some(state) = current {
+        sink(&state);
+    }
+    id
+}
+
+/// Remove a subscription; `0` means there was no subscription.
+pub fn unsubscribe_leftovers(id: u64) {
+    if id == 0 {
+        return;
+    }
+    if let Ok(mut sinks) = LEFTOVER_SINKS.lock() {
+        sinks.retain(|(entry, _)| *entry != id);
+    }
+}
+
+fn publish_leftovers(state: LeftoverState) {
+    if let Ok(mut slot) = LEFTOVER_STATE.lock() {
+        *slot = Some(state.clone());
+    }
+    let sinks: Vec<LeftoverSink> = LEFTOVER_SINKS
+        .lock()
+        .map(|s| s.iter().map(|(_, f)| f.clone()).collect())
+        .unwrap_or_default();
+    for sink in sinks {
+        sink(&state);
+    }
+}
+
+/// Remove one copy; on success — a notification, and whether the daemon has
+/// to be restarted for it.
+fn remove_leftover(
+    env: &crate::we_update_workers::UpdateEnv,
+    copy: &rexon_core::engine_update::LeftoverCopy,
+) -> Result<bool, String> {
+    use rexon_core::engine_update as eu;
+    crate::we_update_workers::remove_leftover_copy(env, copy)?;
+    rexon_core::log_info!(
+        "we",
+        "removed the home copy of {} {} (package has {})",
+        copy.key,
+        copy.copy_version,
+        copy.package_version
+    );
+    rexon_core::utils::notify_live(
+        &eu::leftover_removed_title(),
+        &eu::leftover_removed_body(copy),
+    );
+    Ok(eu::leftover_needs_restart(
+        &copy.key,
+        &copy.package_version,
+        &copy.copy_version,
+    ))
+}
+
+/// The removed copy was the one the daemon ran: restart it so that it takes
+/// the package copy. A busy daemon is left alone until the next pass.
+fn restart_after_leftover(needed: bool) {
+    let needed = needed || LEFTOVER_RESTART_PENDING.swap(false, Ordering::SeqCst);
+    if !needed {
+        return;
+    }
+    // On the bus — asked with `busctl`, not with the transport's QtDBus: this
+    // runs in a plain background thread (as `restart_daemon` does).
+    let on_bus = run(
+        &rexon_core::engine_update::busctl_version_argv(),
+        rexon_core::engine_update::BUSCTL_TIMEOUT_SECS as f64,
+    )
+    .is_some_and(|out| !rexon_core::engine_update::parse_busctl_version(&out.stdout).is_empty());
+    if !on_bus {
+        return;
+    }
+    let outcome = restart_daemon(
+        "leftover-home-copy",
+        &LEFTOVER_RESTART_TRIED,
+        "after removing a home plugin copy",
+    );
+    if outcome == RestartOutcome::Busy {
+        LEFTOVER_RESTART_PENDING.store(true, Ordering::SeqCst);
+    }
+    if let Ok(mut g) = LEFTOVER_RESTART_TRIED.lock() {
+        *g = None;
+    }
+}
+
+/// One pass: remove Rexon's own leftover copies, offer the rest. Blocking
+/// (file system, `--version` of the AppImages) — call from a background
+/// thread.
+pub fn sweep_leftover_copies() {
+    use rexon_core::engine_update::LeftoverAction;
+    let Ok(_pass) = LEFTOVER_LOCK.lock() else {
+        return;
+    };
+    let env = crate::we_update_workers::UpdateEnv::from_process();
+    let mut restart = false;
+    let mut offers = Vec::new();
+    for copy in crate::we_update_workers::find_leftover_copies(&env) {
+        match copy.action {
+            LeftoverAction::Remove => match remove_leftover(&env, &copy) {
+                Ok(needed) => restart |= needed,
+                // Rexon's own copy: the next pass tries again, the person is not
+                // bothered with it.
+                Err(e) => rexon_core::log_warn!(
+                    "we",
+                    "could not remove the home copy of {}: {e}",
+                    copy.key
+                ),
+            },
+            LeftoverAction::Offer => offers.push(copy),
+            LeftoverAction::Keep => {}
+        }
+    }
+    publish_leftovers(LeftoverState {
+        offers,
+        ..LeftoverState::default()
+    });
+    restart_after_leftover(restart);
+}
+
+/// [`sweep_leftover_copies`] in a background thread (the tab opening).
+pub fn sweep_leftover_copies_later() {
+    let spawned = std::thread::Builder::new()
+        .name("leftover-copies".into())
+        .spawn(sweep_leftover_copies);
+    if let Err(e) = spawned {
+        rexon_core::log_warn!("we", "leftover copy check not started: {e}");
+    }
+}
+
+/// The banner button: the person agreed to remove the copies Rexon did not
+/// put there.
+pub fn remove_leftover_copies_with_consent() {
+    let offers = LEFTOVER_STATE
+        .lock()
+        .ok()
+        .and_then(|s| s.clone())
+        .map(|s| s.offers)
+        .unwrap_or_default();
+    if offers.is_empty() {
+        return;
+    }
+    publish_leftovers(LeftoverState {
+        offers: offers.clone(),
+        removing: true,
+        failure: None,
+    });
+    let spawned = std::thread::Builder::new()
+        .name("leftover-remove".into())
+        .spawn(move || {
+            let env = crate::we_update_workers::UpdateEnv::from_process();
+            let mut restart = false;
+            let mut failure = None;
+            {
+                let Ok(_pass) = LEFTOVER_LOCK.lock() else {
+                    return;
+                };
+                for copy in &offers {
+                    match remove_leftover(&env, copy) {
+                        Ok(needed) => restart |= needed,
+                        Err(e) => {
+                            failure = Some(rexon_core::engine_update::leftover_remove_fail_text(
+                                copy, &e,
+                            ))
+                        }
+                    }
+                }
+            }
+            // What is still there after the removal — from a fresh look.
+            sweep_leftover_copies();
+            restart_after_leftover(restart);
+            if failure.is_some() {
+                let offers = LEFTOVER_STATE
+                    .lock()
+                    .ok()
+                    .and_then(|s| s.clone())
+                    .map(|s| s.offers)
+                    .unwrap_or_default();
+                publish_leftovers(LeftoverState {
+                    offers,
+                    removing: false,
+                    failure,
+                });
+            }
+        });
+    if let Err(e) = spawned {
+        rexon_core::log_warn!("we", "leftover copy removal not started: {e}");
+        publish_leftovers(LeftoverState {
+            offers: Vec::new(),
+            removing: false,
+            failure: None,
+        });
+        sweep_leftover_copies_later();
+    }
+}
+
 use rexon_core::waywallen_kde_plugin::EnsurePurpose as KdePurpose;
 
 /// Preparing the plugin is done by one thread at a time: a wallpaper apply
@@ -2136,6 +2382,40 @@ fn ensure_display_manifest(host: &str) -> Result<bool, String> {
     std::fs::write(&tmp, wb::rexon_display_manifest(host)).map_err(|e| format!("{tmp}: {e}"))?;
     std::fs::rename(&tmp, &path).map_err(|e| format!("{path}: {e}"))?;
     Ok(true)
+}
+
+/// X11 desktops where Rexon's host is the daemon's output: the output
+/// definition goes down BEFORE the daemon starts, not on the first «Apply».
+///
+/// LMDE check 08.12.2026 (Cinnamon 6.4, X11): opening the Wallpaper Engine tab
+/// started the daemon, and with no definition of ours yet it brought up its own
+/// `waywallen-x11`, whose desktop window is black from the start — the Cinnamon
+/// wallpaper went black before any live wallpaper was chosen. Our host shows
+/// nothing until frames flow (`WallpaperWaywallen.qml`). The definition is only
+/// written when the host can show anything at all (the binary and an output
+/// element): otherwise the daemon would restart a host that exits at once.
+fn prepare_x11_output_before_start() {
+    if display_setup() != rexon_core::wallpaper_backend::DisplaySetup::RexonHost {
+        return;
+    }
+    let Some(host) = display_host_binary() else {
+        return;
+    };
+    if !x11_output_element_available() {
+        rexon_core::log_info!(
+            "x11-display",
+            "no output element yet: the output definition will be written on the first apply"
+        );
+        return;
+    }
+    match ensure_display_manifest(&host) {
+        Ok(true) => rexon_core::log_info!(
+            "x11-display",
+            "output definition written before the engine starts (host {host})"
+        ),
+        Ok(false) => {}
+        Err(e) => rexon_core::log_warn!("x11-display", "output definition not written: {e}"),
+    }
 }
 
 /// Whether another host instance already holds the output (its lock is
@@ -2653,18 +2933,26 @@ static X11_MODULE_FAILED: AtomicBool = AtomicBool::new(false);
 /// plasmoid. A distribution build of Rexon carries no plasmoid, so without the
 /// package the output would silently disappear: Rexon installs it itself, like
 /// any missing program (once per process; the reason stays in the banner).
-fn ensure_x11_output_element() {
+/// Whether the X11 output host has an output element to show frames with
+/// (the `Waywallen.Display` module or the plasmoid in Rexon's data). Only "is
+/// there one at all": the host itself picks where the wrapper goes.
+fn x11_output_element_available() -> bool {
     use rexon_core::waywallen_kde_plugin as wkp;
     let env = |name: &str| std::env::var(name).unwrap_or_default();
     let is_file = |p: &str| std::path::Path::new(p).is_file();
-    let available = || {
-        let plasmoids =
-            wkp::plasmoid_display_wrappers(Some(&crate::we_env::pkg_dir()), &crate::we_env::home());
-        let dirs = wkp::qml_import_dirs(&env("QML_IMPORT_PATH"), &env("QML2_IMPORT_PATH"));
-        // Only "is there an element at all": the host itself picks where the wrapper goes.
-        wkp::pick_display_item(&dirs, Some("-"), &plasmoids, &is_file).is_some()
-    };
-    if available() || X11_MODULE_FAILED.load(Ordering::SeqCst) {
+    let plasmoids =
+        wkp::plasmoid_display_wrappers(Some(&crate::we_env::pkg_dir()), &crate::we_env::home());
+    let dirs = wkp::qml_import_dirs(
+        &env("QML_IMPORT_PATH"),
+        &env("QML2_IMPORT_PATH"),
+        rexon_core::self_locate::system_qt_loaded(),
+    );
+    wkp::pick_display_item(&dirs, Some("-"), &plasmoids, &is_file).is_some()
+}
+
+fn ensure_x11_output_element() {
+    use rexon_core::waywallen_kde_plugin as wkp;
+    if x11_output_element_available() || X11_MODULE_FAILED.load(Ordering::SeqCst) {
         return;
     }
     let result = install_package_with_banner(

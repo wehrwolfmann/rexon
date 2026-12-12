@@ -1210,7 +1210,7 @@ fn enrich_movies_showcase_fields() {
         .iter()
         .map(|(k, v)| (k.parse::<i64>().unwrap(), v.as_str().unwrap().to_string()))
         .collect();
-    let got = ss::enrich_movies(&movies, &g["items"], &names);
+    let got = ss::enrich_movies(&movies, &g["items"], &names, true);
     assert_eq!(Value::Array(got.clone()), g["enriched"]);
     // The key showcase rules are pinned separately from the general comparison:
     // the localized item_title beats the English name (rule #13),
@@ -1983,7 +1983,7 @@ impl SplashIo for FakeIo {
     }
     fn step_install_desktop_autostart(&mut self) -> (bool, String) {
         self.note("step desk".into());
-        (true, "Заставка при входе включена".into())
+        (true, "Видеозаставка при входе включена".into())
     }
     fn step_remove_desktop_autostart(&mut self) {
         self.note("step rmdesk".into());
@@ -2280,7 +2280,7 @@ fn splash_slot_conflict_branches() {
         c.question
     );
     assert_eq!(c.kept, ss::msg_slot_kept_instead_of("Breeze"));
-    assert!(c.kept.contains("не применена"), "{}", c.kept);
+    assert!(c.kept.contains("не применён"), "{}", c.kept);
 
     // A whole appearance: the splash is only one of its parts, so «No»
     // applies THE REST, and the slot stays with the video.
@@ -2324,7 +2324,7 @@ fn splash_slot_texts_are_human() {
     }
     // A refusal must explain WHY the splash was not applied, not just
     // say "did not work".
-    assert!(failed.contains("не применена"), "{failed}");
+    assert!(failed.contains("не применён"), "{failed}");
     assert!(released.contains("выключена"), "{released}");
 }
 
@@ -2791,7 +2791,14 @@ fn flow_scan_reads_steam_tree() {
 /// into Rexon's folder, and from there the scan shows them as Points Shop
 /// clips. Regression of 27.11.2026 (7 built-in clips, the two owned missing).
 #[test]
+#[cfg_attr(
+    feature = "isolated-checks",
+    ignore = "needs a live machine: builds po/ru.po with the real msgfmt"
+)]
 fn flow_scan_keeps_owned_movies_steam_has_not_downloaded() {
+    // The titles below are in Russian: a Russian Steam client and a Russian
+    // interface (see `owned_movie_titles_follow_the_interface_language`).
+    let _lang = i18n_pin::ru();
     let root = "/HOME/.local/share/Steam";
     let shop = "/HOME/.local/share/rexon/steam-shop-movies";
     let cfg = format!("{root}/userdata/89291590/config/localconfig.vdf");
@@ -2826,6 +2833,10 @@ fn flow_scan_keeps_owned_movies_steam_has_not_downloaded() {
         io.texts.insert(
             cfg.clone(),
             format!("\"UserLocalConfigStore\"\n{{\n\t\"GetStartupMovies\"\t\t\"{owned}\"\n}}\n"),
+        );
+        io.texts.insert(
+            format!("{HOME}/.steam/registry.vdf"),
+            STEAM_REGISTRY_RU.into(),
         );
         io
     };
@@ -2906,6 +2917,67 @@ fn flow_scan_keeps_owned_movies_steam_has_not_downloaded() {
     assert!(movies.iter().all(|m| m["id"] != "999"), "{movies:#?}");
 }
 
+/// The Steam client is Russian (`registry.vdf`).
+const STEAM_REGISTRY_RU: &str = "\"Registry\"\n{\n\t\"HKCU\"\n\t{\n\t\t\"Software\"\n\t\t{\n\t\t\t\"Valve\"\n\t\t\t{\n\t\t\t\t\"Steam\"\n\t\t\t\t{\n\t\t\t\t\t\"language\"\t\t\"russian\"\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\n";
+
+/// `item_title` in `localconfig.vdf` is in the Steam client language. It is
+/// the title only when that is the interface language; otherwise the original
+/// `name` (an English interface showed «Специальная доставка», 06.12.2026).
+#[test]
+#[cfg_attr(
+    feature = "isolated-checks",
+    ignore = "needs a live machine: builds po/ru.po with the real msgfmt"
+)]
+fn owned_movie_titles_follow_the_interface_language() {
+    let root = "/HOME/.local/share/Steam";
+    let cfg = format!("{root}/userdata/1/config/localconfig.vdf");
+    let sm = format!("{root}/config/communityitemscache/startupmovies");
+    let owned = json!([{"communityitemid": "34806", "name": "Special Delivery",
+                        "item_title": "Специальная доставка", "appid": 2861720}])
+    .to_string()
+    .replace('"', "\\\"");
+    let io_with = |registry: Option<&str>| {
+        let mut io = FakeIo::new()
+            .with_dir(root)
+            .with_dir(&format!("{root}/config"))
+            .with_dir(&sm)
+            .with_file(&format!("{sm}/34806_ab.webm"))
+            .with_dir(&format!("{root}/userdata"))
+            .with_dir(&format!("{root}/userdata/1"))
+            .with_file(&cfg);
+        io.texts.insert(
+            cfg.clone(),
+            format!("\"UserLocalConfigStore\"\n{{\n\t\"GetStartupMovies\"\t\t\"{owned}\"\n}}\n"),
+        );
+        if let Some(r) = registry {
+            io.texts
+                .insert(format!("{HOME}/.steam/registry.vdf"), r.to_string());
+        }
+        io
+    };
+    let title = |io: &mut FakeIo| {
+        let movies = Splash::new(io, HOME).scan_startup_movies();
+        let m = movies
+            .iter()
+            .find(|m| m["id"] == "34806")
+            .expect("the owned clip");
+        m["title"].as_str().unwrap().to_string()
+    };
+    {
+        let _lang = i18n_pin::ru();
+        assert_eq!(
+            title(&mut io_with(Some(STEAM_REGISTRY_RU))),
+            "Специальная доставка"
+        );
+        // No registry: the client language is unknown — the original name.
+        assert_eq!(title(&mut io_with(None)), "Special Delivery");
+    }
+    let _lang = i18n_pin::en();
+    assert_eq!(
+        title(&mut io_with(Some(STEAM_REGISTRY_RU))),
+        "Special Delivery"
+    );
+}
 #[test]
 fn shop_movie_file_name_is_safe() {
     assert_eq!(
@@ -3244,15 +3316,19 @@ fn russian_slot_texts_as_before() {
     assert_eq!(ss::origin_label(ss::ORIGIN_BUILTIN), "Встроенная в Steam");
     assert_eq!(ss::origin_label(ss::ORIGIN_CUSTOM), "Свой файл");
     assert_eq!(ss::origin_label(ss::ORIGIN_SHOP), "Points Shop");
-    assert_eq!(ss::msg_choose_first(), "Сначала выберите заставку");
-    assert_eq!(ss::slot_question_title(), "Заставка при входе — место одно");
+    assert_eq!(ss::msg_choose_first(), "Сначала выберите видеозаставку");
+    assert_eq!(
+        ss::slot_question_title(),
+        "Сплэш-экран и видеозаставка — место одно"
+    );
     assert_eq!(
         ss::msg_slot_kept_instead_of("Breeze"),
-        "Заставка «Breeze» не применена — при входе остаётся видеозаставка Rexon."
+        "Сплэш-экран «Breeze» не применён — при входе остаётся видеозаставка Rexon."
     );
     let c = ss::splash_slot_conflict("splash", "Breeze", true).unwrap();
     assert!(
-        c.question.contains("«Да» — поставить заставку «Breeze»."),
+        c.question
+            .contains("«Да» — поставить сплэш-экран «Breeze»."),
         "{}",
         c.question
     );
@@ -3388,7 +3464,7 @@ fn scan_reads_custom_movies_like_steam() {
     assert_eq!(out[3]["thumb"], "/S/config/uioverrides/movies/b.webm.jpg");
     assert_eq!(out[2]["thumb"], "");
     // Enrichment does not turn our own video into "Points Shop".
-    let enriched = ss::enrich_movies(&out, &json!({}), &[]);
+    let enriched = ss::enrich_movies(&out, &json!({}), &[], false);
     assert_eq!(enriched[4]["origin"], ss::ORIGIN_CUSTOM);
     assert_eq!(enriched[4]["origin_label"], "Свой ролик");
     assert_eq!(enriched[4]["title"], "моя заставка");
@@ -3565,7 +3641,7 @@ fn movie_probe_verdicts() {
     assert_eq!(c.verdict, Reject);
     assert_eq!(
         c.reason,
-        "Ролик длиннее минуты — заставка должна быть короткой. Обрежьте его или выберите другой."
+        "Ролик длиннее минуты — видеозаставка должна быть короткой. Обрежьте его или выберите другой."
     );
     let c = check(webm, Some("4"), json!([vstream("vp9", 450, 450)]));
     assert_eq!(c.verdict, Reject);
@@ -3588,7 +3664,7 @@ fn movie_probe_verdicts() {
     // Longer than 30 s — a warning, but not a refusal.
     assert_eq!(
         c.warnings,
-        vec!["Ролик длиннее 30 секунд — это заставка, а не фильм: ждать её придётся при каждом входе.".to_string()]
+        vec!["Ролик длиннее 30 секунд — это видеозаставка, а не фильм: ждать её придётся при каждом входе.".to_string()]
     );
     assert!(check(webm, Some("30"), json!([vstream("vp9", 640, 360)]))
         .warnings

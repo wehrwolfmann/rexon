@@ -43,6 +43,10 @@
 //!   conky-autostart <widget> on|off — the «Start at login» switch
 //!   system-apply sddm|plymouth <theme> <helper> — «Apply» of a system theme
 //!                                with a FAKE pkexec first in PATH (no password)
+//!   recover                    — the emergency rollback `--recover` of this
+//!                                environment; root steps (pkexec/sudo) are
+//!                                refused, so no password window can reach the
+//!                                live desktop
 
 use rexon_core::{
     appearance_installer, categories, defaults, gtk_sanitizer, qt_settings as qs, utils,
@@ -493,6 +497,76 @@ fn installer(de: &str) -> appearance_installer::LiveInstaller {
     )
 }
 
+/// The live executor without root: `pkexec`/`sudo` are answered "not
+/// started". On the bench a password window must not appear: polkit would
+/// show it on the live desktop of the person who started the bench.
+struct NoRootIo;
+
+impl NoRootIo {
+    fn live() -> rexon_core::system_exec::LiveSystemIo {
+        rexon_core::system_exec::LiveSystemIo
+    }
+}
+
+impl rexon_core::system_exec::SystemIo for NoRootIo {
+    fn exists(&self, path: &str) -> bool {
+        Self::live().exists(path)
+    }
+    fn is_file(&self, path: &str) -> bool {
+        Self::live().is_file(path)
+    }
+    fn is_dir(&self, path: &str) -> bool {
+        Self::live().is_dir(path)
+    }
+    fn is_executable(&self, path: &str) -> bool {
+        Self::live().is_executable(path)
+    }
+    fn realpath(&self, path: &str) -> Option<String> {
+        Self::live().realpath(path)
+    }
+    fn read_text(&self, path: &str) -> Option<String> {
+        Self::live().read_text(path)
+    }
+    fn list_dir(&self, dir: &str) -> Option<Vec<String>> {
+        Self::live().list_dir(dir)
+    }
+    fn which(&self, name: &str) -> bool {
+        Self::live().which(name)
+    }
+    fn run(
+        &self,
+        argv: &[String],
+        timeout_secs: Option<u64>,
+        lang_c: bool,
+    ) -> rexon_core::system_exec::RunOut {
+        let head = argv.first().map(String::as_str).unwrap_or("");
+        if head.ends_with("pkexec") || head.ends_with("sudo") {
+            eprintln!("  ✗ no root on the stand: {}", argv.join(" "));
+            return rexon_core::system_exec::RunOut::missing();
+        }
+        eprintln!("  > {}", argv.join(" "));
+        Self::live().run(argv, timeout_secs, lang_c)
+    }
+    fn env(&self, name: &str) -> String {
+        Self::live().env(name)
+    }
+    fn which_path(&self, name: &str) -> Option<String> {
+        Self::live().which_path(name)
+    }
+    fn write_text(&self, path: &str, content: &str) -> Result<(), String> {
+        Self::live().write_text(path, content)
+    }
+    fn copy_file(&self, src: &str, dst: &str) -> Result<(), String> {
+        Self::live().copy_file(src, dst)
+    }
+    fn unlink_file(&self, path: &str) -> Result<(), String> {
+        Self::live().unlink_file(path)
+    }
+    fn replace_with_symlink(&self, path: &str, target: &str) -> Result<(), String> {
+        Self::live().replace_with_symlink(path, target)
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let action = args.first().map(String::as_str).unwrap_or("de");
@@ -505,6 +579,15 @@ fn main() {
 
     let (ok, message) = match action {
         "de" => (true, de.clone()),
+        "recover" => {
+            use rexon_core::system_exec::{LiveRecoverParts, SystemExec};
+            let mut lines = Vec::new();
+            let rc = SystemExec::new(&NoRootIo).recover(&LiveRecoverParts, &mut |l: &str| {
+                println!("{l}");
+                lines.push(l.to_string());
+            });
+            (rc == 0, format!("{} lines", lines.len()))
+        }
         "categories" => {
             let home = std::path::PathBuf::from(home());
             let mut out = Vec::new();

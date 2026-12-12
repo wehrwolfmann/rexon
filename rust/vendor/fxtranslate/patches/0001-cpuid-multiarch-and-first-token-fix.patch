@@ -38,9 +38,32 @@ src/gemmology_shim.cpp, src/ops.rs, src/shortlist.rs.
    На процессоре без AVX2 таблицы нет вовсе: `PreparedB::new` отдаёт
    `None` и движок уходит на скалярное ядро крейта — замедление в 9 раз
    вместо падения. Аварийный выход для поддержки — `FXT_GEMM_FORCE_SCALAR=1`.
-   ⚠️Многоарочная ветка написана под x86-64 и GNU binutils (`objcopy`,
-   `ar`); aarch64 идёт прежним одноарочным путём (i8mm), MSVC не
-   поддержан. Для Rexon это не важно.
+   ⚠️MSVC не поддержан. Для Rexon это не важно.
+
+1a. AARCH64: I8MM OR PLAIN NEON, PICKED AT RUN TIME (build.rs, gemm.rs,
+   gemmology_shim.cpp). 0.4.2 builds the aarch64 shim with
+   `-march=armv8.4-a+i8mm` and never checks the CPU: on CPUs without i8mm
+   (Cortex-A72/A76, i.e. Raspberry Pi 4 and 5, Neoverse N1, Apple M1) the
+   first multiply dies with SIGILL after the model has loaded. Reproduced
+   under `qemu-aarch64 -cpu cortex-a76`: exit 132. On aarch64 build.rs now
+   always compiles the shim twice, `i8mm` (`-march=armv8-a+i8mm`, i.e.
+   exactly what the run time check proves) and `neon64` (`-march=armv8-a`,
+   new `FXT_GEMM_NEON64` arch in the shim, `xsimd::neon64`), with the same
+   suffixes, hidden visibility and `--localize-hidden` as on x86-64;
+   gemm.rs picks i8mm by `is_aarch64_feature_detected!("i8mm")`, NEON
+   otherwise (`FXT_GEMM_AARCH64_ARCH=neon64` forces NEON for comparisons).
+   gemmology has no `sdot` (dotprod) kernel, so there is no variant in
+   between. For cross builds the localize step tries `$OBJCOPY`, the host's
+   `objcopy`, then `llvm-objcopy`, and the static libraries are archived
+   with cc's archiver (`AR_<target>`/`AR`). x86-64: same kernels, flags and
+   choice as before.
+   Checked under qemu-aarch64 11.1 (aarch64-unknown-linux-gnu cross build,
+   en->ru Firefox model, 86 sentences): cortex-a76 takes `arm64+neon` and
+   translates; `max` takes `i8mm+neon64` with output identical to the
+   unpatched i8mm build; NEON output is byte-identical to the scalar kernel
+   (86/86), the i8mm output differs from both in 27/86 sentences, which is
+   the i8mm kernel's own float rounding (tests/gemm_parity.rs: max_diff
+   3.8e-6 on i8mm, 0 on NEON), not this change.
 
 2. ПОЧИНКА ПЕРВОГО ТОКЕНА (src/engine.rs). Крейт на нулевом шаге
    декодирования систематически выбирает пьесу-ПРОДОЛЖЕНИЕ слова, и начало
@@ -70,21 +93,25 @@ src/gemmology_shim.cpp, src/ops.rs, src/shortlist.rs.
 
 Годится ли наверх: пункт 2 — да, хороший кандидат. Пункт 1 — тоже, но
 он крупнее и требует ветки под MSVC. Наверх ничего не отправлялось.
+Upstream (gregtatum/translations, branch inference-rs): the x86-64 part
+of item 1 was offered in issue #4 (as a gist); PR #5 there (not ours) adds
+only a scalar fallback. The aarch64 part (1a) has not been sent.
 
 diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон/build.rs fxtranslate-patched/build.rs
---- a/build.rs	2026-09-20 17:34:31.864098520 +0200
-+++ b/build.rs	2026-09-20 14:53:49.876629364 +0200
-@@ -23,6 +23,9 @@
+--- a/build.rs	2006-07-24 03:21:28.000000000 +0200
++++ b/build.rs	2026-12-07 01:50:43.863151872 +0100
+@@ -23,6 +23,10 @@
      // one cfg means the call sites don't fork per-backend.
      println!("cargo::rustc-check-cfg=cfg(fast_gemm)");
      println!("cargo:rerun-if-env-changed=FXTRANSLATE_REQUIRE_SIMD");
 +    println!("cargo:rerun-if-env-changed=FXT_GEMM_X86_ARCH");
 +    println!("cargo:rerun-if-env-changed=FXT_GEMM_X86_MULTI");
++    println!("cargo:rerun-if-env-changed=OBJCOPY");
 +    println!("cargo::rustc-check-cfg=cfg(fxt_multiarch)");
  
      let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
  
-@@ -64,13 +67,126 @@
+@@ -64,13 +68,148 @@
          "aarch64" => ("FXT_GEMM_I8MM", "-march=armv8.4-a+i8mm"),
          // AVX2 baseline: runs on every x86-64-v2+ CPU. The exact VNNI kernels
          // behind CPUID dispatch are a possible follow-up.
@@ -113,8 +140,39 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
 +    // прочие символы локальными: иначе компоновщик мог бы слить одинаково
 +    // названные шаблонные копии из разных наборов и подсунуть сборке под AVX2
 +    // тело, скомпилированное под AVX-512.
-+    let multi = arch == "x86_64" && std::env::var_os("FXT_GEMM_X86_MULTI").is_some();
-+    if multi {
++    //
++    // aarch64 always builds two kernels: i8mm (`usdot`, Armv8.6 and optional
++    // from Armv8.2: Neoverse V1/N2, Cortex-X2/A710 and later, Apple M2 and
++    // later) and plain NEON, which every aarch64 CPU has. A single i8mm build
++    // dies with SIGILL on the first multiply on CPUs without it (Cortex-A72/A76,
++    // so Raspberry Pi 4 and 5, Neoverse N1, Apple M1). gemmology has no `sdot`
++    // (dotprod) kernel, so there is no third variant in between. The i8mm unit
++    // is compiled for Armv8-A plus i8mm only, which is exactly what the run
++    // time check (`is_aarch64_feature_detected!("i8mm")`) proves.
++    let x86_targets: [(&str, &str, &str); 4] = [
++        ("avx2", "FXT_GEMM_AVX2", "-mavx2"),
++        ("avxvnni", "FXT_GEMM_AVXVNNI", "-mavx2 -mavxvnni"),
++        (
++            "avx512bw",
++            "FXT_GEMM_AVX512BW",
++            "-mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl",
++        ),
++        (
++            "avx512vnni",
++            "FXT_GEMM_AVX512VNNI",
++            "-mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl -mavx512vnni",
++        ),
++    ];
++    let aarch64_targets: [(&str, &str, &str); 2] = [
++        ("i8mm", "FXT_GEMM_I8MM", "-march=armv8-a+i8mm"),
++        ("neon64", "FXT_GEMM_NEON64", "-march=armv8-a"),
++    ];
++    let targets: &[(&str, &str, &str)] = match arch.as_str() {
++        "x86_64" if std::env::var_os("FXT_GEMM_X86_MULTI").is_some() => &x86_targets,
++        "aarch64" => &aarch64_targets,
++        _ => &[],
++    };
++    if !targets.is_empty() {
 +        let vendor = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("vendor");
 +        let gemmology = std::env::var_os("GEMMOLOGY_DIR")
 +            .map(PathBuf::from)
@@ -128,21 +186,7 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
 +        }
 +        println!("cargo:rerun-if-changed=src/gemmology_shim.cpp");
 +        let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-+        let targets: [(&str, &str, &str); 4] = [
-+            ("avx2", "FXT_GEMM_AVX2", "-mavx2"),
-+            ("avxvnni", "FXT_GEMM_AVXVNNI", "-mavx2 -mavxvnni"),
-+            (
-+                "avx512bw",
-+                "FXT_GEMM_AVX512BW",
-+                "-mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl",
-+            ),
-+            (
-+                "avx512vnni",
-+                "FXT_GEMM_AVX512VNNI",
-+                "-mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl -mavx512vnni",
-+            ),
-+        ];
-+        for (name, define, flags) in targets {
++        for &(name, define, flags) in targets {
 +            let mut build = cc::Build::new();
 +            build
 +                .cpp(true)
@@ -170,23 +214,28 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
 +            // Сделать локальными все скрытые символы: только 7 точек входа с
 +            // суффиксом остаются глобальными, шаблонные копии — нет.
 +            for o in &objs {
-+                let st = std::process::Command::new("objcopy")
-+                    .arg("--localize-hidden")
-+                    .arg(o)
-+                    .status();
-+                match st {
-+                    Ok(s) if s.success() => {}
-+                    _ => {
-+                        bail(format!("objcopy --localize-hidden не сработал на {}", o.display()));
-+                        return;
-+                    }
++                // `$OBJCOPY` when set, then the host's `objcopy` (as before),
++                // then `llvm-objcopy`, which reads every target: a cross build
++                // whose objects the host's GNU objcopy cannot read gets there.
++                let ok = objcopy_candidates().iter().any(|tool| {
++                    std::process::Command::new(tool)
++                        .arg("--localize-hidden")
++                        .arg(o)
++                        .stderr(std::process::Stdio::null())
++                        .status()
++                        .is_ok_and(|s| s.success())
++                });
++                if !ok {
++                    bail(format!("objcopy --localize-hidden не сработал на {}", o.display()));
++                    return;
 +                }
 +            }
 +            // Заархивировать в свою статическую библиотеку и слинковать.
 +            let lib = out_dir.join(format!("libgemmology_shim_{name}.a"));
 +            let _ = std::fs::remove_file(&lib);
-+            let ar = std::env::var("AR").unwrap_or_else(|_| "ar".into());
-+            let mut cmd = std::process::Command::new(&ar);
++            // cc's archiver: `AR_<target>`/`AR` or the target's own `ar`, so a
++            // cross build gets an index the target linker can read.
++            let mut cmd = build.get_archiver();
 +            cmd.arg("crs").arg(&lib);
 +            for o in &objs {
 +                cmd.arg(o);
@@ -212,7 +261,7 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
      let vendor = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("vendor");
      let gemmology = std::env::var_os("GEMMOLOGY_DIR")
          .map(PathBuf::from)
-@@ -97,7 +213,7 @@
+@@ -97,7 +236,7 @@
      build
          .cpp(true)
          .std("c++17")
@@ -221,9 +270,21 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
          .define(arch_define, None)
          .opt_level(3)
          .include(&gemmology)
+@@ -119,3 +258,11 @@
+         Err(e) => bail(format!("gemmology C++ build failed ({e})")),
+     }
+ }
++
++/// Tools tried in turn for `objcopy --localize-hidden`: `$OBJCOPY` when set,
++/// then the host's `objcopy`, then `llvm-objcopy`.
++fn objcopy_candidates() -> Vec<String> {
++    let mut tools: Vec<String> = std::env::var("OBJCOPY").into_iter().collect();
++    tools.extend(["objcopy".to_string(), "llvm-objcopy".to_string()]);
++    tools
++}
 diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон/src/engine.rs fxtranslate-patched/src/engine.rs
---- a/src/engine.rs	2026-09-20 17:34:31.865291590 +0200
-+++ b/src/engine.rs	2026-09-20 17:19:41.077503757 +0200
+--- a/src/engine.rs	2006-07-24 03:21:28.000000000 +0200
++++ b/src/engine.rs	2026-12-07 01:50:43.863993359 +0100
 @@ -27,6 +27,8 @@
      weights: Weights,
      src_vocab: SpmVocab,
@@ -638,12 +699,15 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
          on_phase(Phase::DecodeEnd);
  
 diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон/src/gemmology_shim.cpp fxtranslate-patched/src/gemmology_shim.cpp
---- a/src/gemmology_shim.cpp	2026-09-20 17:34:31.865291590 +0200
-+++ b/src/gemmology_shim.cpp	2026-09-20 14:56:08.265589526 +0200
-@@ -49,6 +49,12 @@
+--- a/src/gemmology_shim.cpp	2006-07-24 03:21:28.000000000 +0200
++++ b/src/gemmology_shim.cpp	2026-12-07 01:50:43.865526568 +0100
+@@ -49,6 +49,15 @@
  // to the scalar kernel), so the #error only fires on a build.rs/arch mismatch.
  #if defined(FXT_GEMM_I8MM)
  using Arch = xsimd::i8mm<xsimd::neon64>;
++#elif defined(FXT_GEMM_NEON64)
++// Plain NEON, for aarch64 CPUs without i8mm (picked at run time in gemm.rs).
++using Arch = xsimd::neon64;
 +#elif defined(FXT_GEMM_AVX512VNNI)
 +using Arch = xsimd::avx512vnni<xsimd::avx512bw>;
 +#elif defined(FXT_GEMM_AVX512BW)
@@ -653,7 +717,7 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
  #elif defined(FXT_GEMM_AVX2)
  using Arch = xsimd::avx2;
  #else
-@@ -209,11 +215,25 @@
+@@ -209,11 +218,25 @@
  
  }  // namespace
  
@@ -680,7 +744,7 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
    if (k % kRegElems != 0) return nullptr;
    const size_t n_pad = round_up(n, kColStride);
  
-@@ -232,7 +252,7 @@
+@@ -232,7 +255,7 @@
    return new PreparedB{packed, n, n_pad, k};
  }
  
@@ -689,7 +753,7 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
    if (!handle) return;
    PreparedB *h = static_cast<PreparedB *>(handle);
    g_prepared_bytes.fetch_sub(h->n_pad * h->k, std::memory_order_relaxed);
-@@ -241,14 +261,14 @@
+@@ -241,14 +264,14 @@
  }
  
  // Total retained bytes of prepared-B weight buffers (persistent C++ allocations).
@@ -706,7 +770,7 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
  #ifdef FXT_GEMM_THREADS
    return GemmPool::instance().size();
  #else
-@@ -260,7 +280,7 @@
+@@ -260,7 +283,7 @@
  // from the arch actually instantiated above, so the Rust side (and CI) can prove
  // which SIMD kernel is live rather than trusting it didn't silently fall back to
  // scalar. Returns a static string; never null.
@@ -715,7 +779,7 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
  
  // Read logical row `id` (0 <= id < n) of the packed weight back into `out`
  // (length k), inverting PrepareBQuantizedTransposed. That pack is a pure
-@@ -270,7 +290,7 @@
+@@ -270,7 +293,7 @@
  // and each register is kRegElems contiguous channels — so a row is k/kRegElems
  // contiguous kRegElems-byte copies. Lets the caller drop the raw int8 copy and
  // serve embedding lookups out of this one packed buffer.
@@ -724,7 +788,7 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
    const PreparedB *h = static_cast<const PreparedB *>(handle);
    const size_t kblocks = h->k / kRegElems;
    const size_t row_block = id / kColStride;
-@@ -285,7 +305,7 @@
+@@ -285,7 +308,7 @@
  // (row-major), `bias` is the prepared bias of length n, `out` is [m, n]
  // row-major. All caller buffers may be unaligned; the shim stages aligned
  // copies as gemmology requires aligned SIMD access.
@@ -734,8 +798,8 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
    const PreparedB *h = static_cast<const PreparedB *>(handle);
    const size_t k = h->k, n = h->n, n_pad = h->n_pad;
 diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон/src/gemm.rs fxtranslate-patched/src/gemm.rs
---- a/src/gemm.rs	2026-09-20 17:34:31.865291590 +0200
-+++ b/src/gemm.rs	2026-09-20 17:32:35.324354034 +0200
+--- a/src/gemm.rs	2006-07-24 03:21:28.000000000 +0200
++++ b/src/gemm.rs	2026-12-07 01:50:43.864797010 +0100
 @@ -18,8 +18,11 @@
  
  #[cfg(gemmology_simd)]
@@ -749,7 +813,7 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
      extern "C" {
          fn gemmology_prepare_b(b_transposed: *const i8, n: usize, k: usize) -> *mut c_void;
          fn gemmology_free_b(handle: *mut c_void);
-@@ -37,6 +40,174 @@
+@@ -37,6 +40,204 @@
          fn gemmology_gemm_threads() -> usize;
      }
  
@@ -815,15 +879,24 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
 +                }
 +            };
 +        }
++        #[cfg(target_arch = "x86_64")]
 +        арка!(avx2, "_avx2");
++        #[cfg(target_arch = "x86_64")]
 +        арка!(avxvnni, "_avxvnni");
++        #[cfg(target_arch = "x86_64")]
 +        арка!(avx512bw, "_avx512bw");
++        #[cfg(target_arch = "x86_64")]
 +        арка!(avx512vnni, "_avx512vnni");
++        #[cfg(target_arch = "aarch64")]
++        арка!(i8mm, "_i8mm");
++        #[cfg(target_arch = "aarch64")]
++        арка!(neon64, "_neon64");
 +
 +        /// Лучший набор, который умеет этот процессор. `None` — нет даже AVX2.
 +        /// Порядок: AVX512-VNNI → AVX512-BW → AVX-VNNI → AVX2.
 +        /// Переменная `FXT_GEMM_X86_ARCH` задаёт набор принудительно (для сверок);
 +        /// набор, которого процессор не умеет, она навязать не может.
++        #[cfg(target_arch = "x86_64")]
 +        fn выбрать() -> Option<&'static Table> {
 +            // Аварийный выход для поддержки: принудительно скалярное ядро, если
 +            // на машине покупателя SIMD-путь повёл себя не так.
@@ -861,6 +934,23 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
 +                .into_iter()
 +                .find(|н| умеет(н))
 +                .and_then(таблица)
++        }
++
++        /// aarch64: i8mm when the CPU has it, plain NEON otherwise (every
++        /// aarch64 CPU has NEON, so there is always a table).
++        /// `FXT_GEMM_AARCH64_ARCH` (`i8mm` | `neon64`) forces one for
++        /// comparisons; it cannot force i8mm on a CPU without it.
++        #[cfg(target_arch = "aarch64")]
++        fn выбрать() -> Option<&'static Table> {
++            if std::env::var("FXT_GEMM_FORCE_SCALAR").as_deref() == Ok("1") {
++                return None;
++            }
++            let has_i8mm = std::arch::is_aarch64_feature_detected!("i8mm");
++            match std::env::var("FXT_GEMM_AARCH64_ARCH").as_deref() {
++                Ok("neon64") => Some(&neon64::TABLE),
++                _ if has_i8mm => Some(&i8mm::TABLE),
++                _ => Some(&neon64::TABLE),
++            }
 +        }
 +
 +        pub fn table() -> Option<&'static Table> {
@@ -911,7 +1001,11 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
 +        pub unsafe fn gemmology_backend_name() -> *const c_char {
 +            match table() {
 +                Some(t) => (t.backend_name)(),
++                #[cfg(target_arch = "x86_64")]
 +                None => c"scalar (нет AVX2)".as_ptr(),
++                // aarch64 always has a table; only FXT_GEMM_FORCE_SCALAR gets here.
++                #[cfg(not(target_arch = "x86_64"))]
++                None => c"scalar".as_ptr(),
 +            }
 +        }
 +        pub unsafe fn gemmology_gemm_threads() -> usize {
@@ -925,8 +1019,8 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
      /// `FXT_GEMM_THREADS`): `1` = inert (sequential), `0` = feature not compiled.
      pub fn gemm_threads() -> usize {
 diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон/src/ops.rs fxtranslate-patched/src/ops.rs
---- a/src/ops.rs	2026-09-20 17:34:31.865291590 +0200
-+++ b/src/ops.rs	2026-09-20 14:41:14.192603315 +0200
+--- a/src/ops.rs	2006-07-24 03:21:28.000000000 +0200
++++ b/src/ops.rs	2026-12-07 01:50:43.870796357 +0100
 @@ -464,10 +464,18 @@
  pub fn prepare_a_into(input: &[f32], quant_mult: f32, out: &mut Vec<u8>) {
      out.clear();
@@ -983,8 +1077,8 @@ diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон
 +    }
 +}
 diff --color -ruN --no-dereference -x vendor -x tests -x Cargo.lock эталон/src/shortlist.rs fxtranslate-patched/src/shortlist.rs
---- a/src/shortlist.rs	2026-09-20 17:34:31.865291590 +0200
-+++ b/src/shortlist.rs	2026-09-20 14:41:14.193028155 +0200
+--- a/src/shortlist.rs	2006-07-24 03:21:28.000000000 +0200
++++ b/src/shortlist.rs	2026-12-07 01:50:43.875710259 +0100
 @@ -65,6 +65,39 @@
          }
      }

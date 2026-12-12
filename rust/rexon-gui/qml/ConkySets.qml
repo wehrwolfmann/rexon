@@ -49,15 +49,18 @@ ColumnLayout {
 
     Component.onCompleted: reload()
 
-    RowLayout {
-        Layout.fillWidth: true
+    // The name field and «Save» right after the hint, not at the far edge of
+    // the window (`RexonListRow.qml`; the hint is the part that shrinks).
+    RexonListRow {
         spacing: 8
+        label: setsHint
         RexonText {
             text: box.t.title || ""
             color: box.colText
             font.bold: true
         }
         RexonText {
+            id: setsHint
             Layout.fillWidth: true
             text: box.t.hint || ""
             color: box.colHint

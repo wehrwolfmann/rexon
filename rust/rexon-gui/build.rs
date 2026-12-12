@@ -28,6 +28,7 @@ const QML_FILES: &[&str] = &[
     // Web wallpapers: the same technique, the same set of placements, but the
     // content is drawn by QtWebEngine.
     "qml/WallpaperWeb.qml",
+    "qml/WebLogin.qml",
     // The waywallen daemon output client on X11 (`--mode waywallen`): desktop
     // windows with the waywallen output item.
     "qml/WallpaperWaywallen.qml",
@@ -140,6 +141,12 @@ const QML_FILES: &[&str] = &[
     // A line of action buttons that sits at the start of the line (the
     // form rule — in the file header).
     "qml/RexonActionRow.qml",
+    // A row of a list (label + status / row action) in the reading column,
+    // its statuses lined up right after the labels (why — in the file header).
+    "qml/RexonListRow.qml",
+    // A wrapping row of cards whose rows are even: one height per row, the
+    // card buttons level (why a separate type — in the file header).
+    "qml/RexonCardFlow.qml",
     "qml/RexonCheckBox.qml",
     "qml/RexonComboBox.qml",
     "qml/RexonScrollBar.qml",
@@ -156,6 +163,10 @@ const QML_FILES: &[&str] = &[
     // Directional icons and the ← → keys by mirroring of the place — one for
     // all pagers and chevrons (why a separate type — in the file header).
     "qml/RexonArrows.qml",
+    // The keyboard focus frame of a plain Item (a Control has `visualFocus`)
+    // — one rule for all tiles and slots (why a separate type — in the file
+    // header).
+    "qml/RexonKeyFocus.qml",
     // `%1` substitutions in QML strings — with isolates for a right-to-left
     // language, like `i18n::fill` in the core (why a separate type — in the
     // file header).
@@ -200,6 +211,8 @@ const BRIDGE_FILES: &[&str] = &[
     // Links from third-party text: the `LinkGuard` singleton of the shared
     // `RexonLinkText.qml` component (our own store card, the question, ↗).
     "src/link_guard.rs",
+    // Home paths from `~` in the shared status banner (`RexonToast.qml`).
+    "src/home_paths.rs",
     // The first-run tutorial: the scenario and progress from the core for the
     // overlay.
     "src/onboarding_overlay.rs",
@@ -399,6 +412,15 @@ fn main() {
         println!("cargo:rustc-link-search=native={}", lib.display());
     }
     println!("cargo:rustc-link-lib=LayerShellQtInterface");
+    // LayerShellQt::Window::setScreen()/screen() appeared in layer-shell-qt 6.6;
+    // older ones (Debian 13 has 6.3) place the surface on QWindow::screen()
+    // (ScreenFromQWindow). The installed header says which API is there: the
+    // library installs no version header.
+    let layer_shell_window_h = layer_shell_prefix.join("include/LayerShellQt/window.h");
+    println!("cargo:rerun-if-changed={}", layer_shell_window_h.display());
+    let layer_shell_has_set_screen = std::fs::read_to_string(&layer_shell_window_h)
+        .map(|h| h.contains("void setScreen(QScreen"))
+        .unwrap_or(false);
 
     // SAFETY (`cc_builder`): the callback only ADDS Qt header directories and
     // does not touch the flags and paths that cxx-qt-build itself sets.
@@ -452,6 +474,9 @@ fn main() {
             }
             if let Some((include, _)) = &layer_shell_paths {
                 cc.include(include);
+            }
+            if layer_shell_has_set_screen {
+                cc.define("REXON_LAYER_SHELL_HAS_SET_SCREEN", None);
             }
         })
         // The gadget shim is ONE per project: the source lives in rexon-qt-filter,

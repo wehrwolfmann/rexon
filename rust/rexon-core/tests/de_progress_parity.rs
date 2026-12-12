@@ -866,16 +866,32 @@ fn pacman_install_lists_steps_and_counts_the_rest() {
     assert_eq!(
         w.steps,
         [
-            "📋 Total packages: 86",
-            "⬇️  Download size: 90.29 MiB",
-            "💾 Installed size: 192.52 MiB",
+            "📋 In this operation: 86 packages",
+            "⬇️  Download size: 90 MB",
+            "💾 Installed size: 193 MB",
             "⬇️  Downloading packages…",
+            "🔧 Setting up the system after the installation (13 steps)",
         ],
         "{:#?}",
         w.details
     );
-    // The table rows are program output: under "Details", as they were.
-    assert!(w.details.iter().any(|l| l.starts_with("extra/granite7")));
+    // The table rows are said for a person, under "Details" (06.12.2026: they
+    // went there raw).
+    assert!(
+        w.details
+            .iter()
+            .any(|l| l == "📦 granite7 7.6.0 — 461 KB to download, 2.1 MB on disk"),
+        "{:#?}",
+        w.details
+    );
+    assert!(!w.details.iter().any(|l| l.starts_with("extra/")));
+    // The hooks are one line, not one per hook.
+    assert_eq!(
+        w.details.iter().filter(|l| l.starts_with("🔧")).count(),
+        1,
+        "{:#?}",
+        w.details
+    );
     // No hook goes raw any more ("( 1/13)" was not understood before).
     assert!(
         !w.details
@@ -913,6 +929,116 @@ fn pacman_install_reads_in_russian() {
         );
     }
     assert_eq!(dp::details_label(), "Подробности");
+}
+
+// ── The journals of «Check / Repair» judged as the robot judges them ───────
+
+/// The canned pacman log of a robot scenario (`[[stand.privileged]] output`):
+/// the same log the stand gives the window.
+fn scenario_log(file: &str) -> String {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tools/robot-scenarios")
+        .join(file);
+    let text = std::fs::read_to_string(&path).expect("the scenario is there");
+    let value: toml::Value = toml::from_str(&text).expect("the scenario parses");
+    value["stand"]["privileged"][0]["output"]
+        .as_str()
+        .expect("a canned log")
+        .to_string()
+}
+
+/// The window of a «Check / Repair» with `missing` of `set` packages missing:
+/// the executor's lines around the canned pacman log.
+fn repair_window(file: &str, set: usize, missing: usize, installed: u64) -> Window {
+    use rexon_core::system_de_exec as exec;
+    let mut w = Window::default();
+    w.feed("install", &exec::check_intro(set, 0));
+    w.feed(
+        "install",
+        &plan::pkg_install_missing_message(missing, set, false),
+    );
+    for line in scenario_log(file).lines() {
+        w.pacman(line);
+    }
+    w.feed(
+        "done_main",
+        &exec::main_installed_summary(set, missing, installed),
+    );
+    w
+}
+
+/// Both text areas of the window keep the robot's journal rules
+/// (`journal_lint`): what `desktop-repair-journal-*` checks on the stand.
+fn assert_journal_clean(w: &Window) {
+    use rexon_core::journal_lint::{lint, JournalVocab};
+    let vocab = JournalVocab::current("ru");
+    for (area, lines) in [("steps", &w.steps), ("details", &w.details)] {
+        let findings = lint(&lines.join("\n"), &vocab);
+        assert!(
+            findings.is_empty(),
+            "{area}:\n{}\n\n{}",
+            findings
+                .iter()
+                .map(|f| f.describe())
+                .collect::<Vec<_>>()
+                .join("\n"),
+            lines.join("\n")
+        );
+    }
+}
+
+/// COSMIC, 2 of 29 missing (the owner's screenshot of 06.12.2026).
+#[test]
+fn cosmic_repair_journal_reads_well() {
+    let _lang = i18n_pin::ru();
+    let w = repair_window("desktop-repair-journal-cosmic.toml", 29, 2, 2);
+    assert_eq!(
+        w.steps,
+        [
+            "🔍 Проверка: 29 пакетов",
+            "📦 Не хватает 2 из 29 — ставлю",
+            "📋 В операции: 2 пакета",
+            "⬇️  Скачать: 28 МБ",
+            "💾 На диске: 99 МБ",
+            "⬇️  Скачивание пакетов…",
+            "🔧 Готовлю систему (2 шага)",
+            "🔧 Настраиваю систему после установки (6 шагов)",
+            "✅ Проверено 29, не хватало 2, поставлено 2",
+        ],
+        "{:#?}",
+        w.details
+    );
+    assert!(
+        w.details
+            .contains(&"📦 cosmic-store 1.12.0 — 13 МБ скачать, 47 МБ на диске".to_string()),
+        "{:#?}",
+        w.details
+    );
+    assert_journal_clean(&w);
+}
+
+/// Xfce with the xfce4-goodies group, 8 of 52 missing, 13 dependencies.
+#[test]
+fn xfce_repair_journal_reads_well() {
+    let _lang = i18n_pin::ru();
+    let w = repair_window("desktop-repair-journal-xfce.toml", 52, 8, 21);
+    assert_eq!(w.steps[0], "🔍 Проверка: 52 пакета");
+    assert_eq!(w.steps[1], "📦 Не хватает 8 из 52 — ставлю");
+    assert!(w.steps.contains(&"📋 В операции: 21 пакет".to_string()));
+    // The group is checked whole and only its missing members are installed:
+    // "ставим целиком" was untrue on a check (06.12.2026).
+    assert!(
+        w.steps.contains(
+            &"🧩 Группа xfce4-goodies (36 пакетов) — проверяю всю, недостающее ставлю".to_string()
+        ),
+        "{:#?}",
+        w.steps
+    );
+    assert_eq!(
+        w.steps.last().map(String::as_str),
+        Some("✅ Проверено 52, не хватало 8, поставлено 21 (из них 13 — зависимости)")
+    );
+    assert_journal_clean(&w);
 }
 
 /// A build (`repo_rebuild`, makepkg + ninja): the compiler lines go to

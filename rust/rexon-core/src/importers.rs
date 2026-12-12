@@ -535,7 +535,6 @@ impl Ini {
         let mut optname: Option<String> = None;
         let mut indent_level: usize = 0;
         let mut errors: Vec<(usize, String)> = Vec::new();
-        let mut fatal: Option<ImpError> = None;
 
         for (lineno0, raw) in text.split_inclusive('\n').enumerate() {
             let lineno = lineno0 + 1;
@@ -606,14 +605,13 @@ impl Ini {
             }
 
             if cursect.is_none() {
-                fatal = Some(ImpError::new(
-                    "MissingSectionHeaderError",
-                    format!(
-                        "File contains no section headers.\nfile: '<string>', line: {lineno}\n{}",
-                        py_repr(raw)
-                    ),
-                ));
-                break; // CPython aborts parsing immediately
+                // A line before the first section. CPython aborts the whole
+                // parse here (MissingSectionHeaderError), and a `.theme` that
+                // starts with a stray line lost every section after it.
+                // Windows reads such a file; so do we — the line is reported
+                // like any other unreadable line, the rest is parsed.
+                errors.push((lineno, raw.to_string()));
+                continue;
             }
 
             // option: the delimiter is the first occurrence of '=' or ':'
@@ -654,7 +652,7 @@ impl Ini {
                 .collect(),
         };
 
-        let err = fatal.or_else(|| {
+        let err = (|| {
             if errors.is_empty() {
                 return None;
             }
@@ -663,7 +661,7 @@ impl Ini {
                 msg.push_str(&format!("\n\t[line {lineno:2}]: {}", py_repr(line)));
             }
             Some(ImpError::new("ParsingError", msg))
-        });
+        })();
         (ini, err)
     }
 
@@ -704,107 +702,23 @@ impl Ini {
             .map(|(_, v)| v.as_str())
     }
 
-    /// `config.get(section, option, fallback=...)` with BasicInterpolation.
-    /// NoSection/NoOption → fallback; interpolation errors propagate.
+    /// `config.get(section, option, fallback=...)` — the RAW value.
+    /// NoSection/NoOption → fallback.
+    ///
+    /// A deliberate divergence from the Python original: configparser's
+    /// BasicInterpolation treated `%` as its own syntax, and Windows `.theme`
+    /// files are full of `%SystemRoot%`/`%ThemeDir%`: a Windows 10 theme with
+    /// `DisplayName=@%SystemRoot%\System32\themeui.dll,-2060` failed the whole
+    /// import with "'%' must be followed by '%' or '('". Windows has no such
+    /// syntax, so the value is taken as written.
     fn get_fb(&self, section: &str, option: &str, fallback: &str) -> Result<String, ImpError> {
         let opt_lower = option.to_lowercase();
         if section != "DEFAULT" && !self.has_section(section) {
             return Ok(fallback.to_string());
         }
-        let Some(raw) = self.raw_lookup(section, &opt_lower) else {
-            return Ok(fallback.to_string());
-        };
-        let raw = raw.to_string();
-        let mut accum = String::new();
-        self.interpolate_some(section, &opt_lower, &mut accum, &raw, &raw, 1)?;
-        Ok(accum)
-    }
-
-    /// Port of `BasicInterpolation._interpolate_some` (error texts 1-to-1).
-    fn interpolate_some(
-        &self,
-        section: &str,
-        option: &str,
-        accum: &mut String,
-        mut rest: &str,
-        rawval: &str,
-        depth: usize,
-    ) -> Result<(), ImpError> {
-        const MAX_INTERPOLATION_DEPTH: usize = 10;
-        if depth > MAX_INTERPOLATION_DEPTH {
-            return Err(ImpError::new(
-                "InterpolationDepthError",
-                format!(
-                    "Recursion limit exceeded in value substitution: option {} in section {} contains an interpolation key which cannot be substituted in {MAX_INTERPOLATION_DEPTH} steps. Raw value: {}",
-                    py_repr(option),
-                    py_repr(section),
-                    py_repr(rawval)
-                ),
-            ));
-        }
-        while !rest.is_empty() {
-            let Some(p) = rest.find('%') else {
-                accum.push_str(rest);
-                return Ok(());
-            };
-            if p > 0 {
-                accum.push_str(&rest[..p]);
-                rest = &rest[p..];
-            }
-            match rest[1..].chars().next() {
-                Some('%') => {
-                    accum.push('%');
-                    rest = &rest[2..];
-                }
-                Some('(') => {
-                    // _KEYCRE = %\(([^)]+)\)s
-                    let key_end = rest[2..].find(')').map(|i| i + 2);
-                    let matched = key_end.and_then(|j| {
-                        if j > 2 && rest[j + 1..].starts_with('s') {
-                            Some((&rest[2..j], j + 2))
-                        } else {
-                            None
-                        }
-                    });
-                    let Some((var_raw, m_end)) = matched else {
-                        return Err(ImpError::new(
-                            "InterpolationSyntaxError",
-                            format!("bad interpolation variable reference {}", py_repr(rest)),
-                        ));
-                    };
-                    let var = var_raw.to_lowercase();
-                    rest = &rest[m_end..];
-                    let v = self.raw_lookup(section, &var).map(str::to_string);
-                    let Some(v) = v else {
-                        return Err(ImpError::new(
-                            "InterpolationMissingOptionError",
-                            format!(
-                                "Bad value substitution: option {} in section {} contains an interpolation key {} which is not a valid option name. Raw value: {}",
-                                py_repr(option),
-                                py_repr(section),
-                                py_repr(&var),
-                                py_repr(rawval)
-                            ),
-                        ));
-                    };
-                    if v.contains('%') {
-                        self.interpolate_some(section, option, accum, &v, rawval, depth + 1)?;
-                    } else {
-                        accum.push_str(&v);
-                    }
-                }
-                _ => {
-                    return Err(ImpError::new(
-                        "InterpolationSyntaxError",
-                        format!(
-                            "'%' must be followed by '%' or '(', found: {}",
-                            py_repr(rest)
-                        ),
-                    ));
-                }
-            }
-        }
-        Ok(())
+        Ok(self
+            .raw_lookup(section, &opt_lower)
+            .map_or_else(|| fallback.to_string(), str::to_string))
     }
 }
 
@@ -1366,6 +1280,15 @@ pub fn import_dialog_filter() -> String {
     parts.join(";;")
 }
 
+/// A file whose extension promises a Windows theme the importers convert, but
+/// whose contents are not that format (an empty or truncated download, a
+/// renamed file). Archives (`.zip`/`.rar`/`.7z`) are not counted: a ZIP
+/// without cursors may well be a `.rxn`.
+pub fn is_damaged_windows_theme(path: &str) -> bool {
+    let ext = ext_lower(path);
+    is_importable_ext(&ext) && !matches!(ext.as_str(), ".zip" | ".rar" | ".7z")
+}
+
 /// `WindowsThemeImporter.can_import` — dispatch by extension.
 pub fn windows_theme_can_import(io: &mut dyn ImpIo, path: &str) -> bool {
     let ext = ext_lower(path);
@@ -1471,11 +1394,34 @@ fn themepack_inner(
             .ok;
     }
     if !ok {
+        // With cabextract present the file itself is at fault: the old text
+        // ("install cabextract") sent the person to install a program they
+        // already have, for a truncated download.
+        if io.which("cabextract") {
+            return Err(rerr(tr(
+                "Couldn't unpack the .themepack: the file is damaged or incomplete. Download it again.",
+            )));
+        }
         return Err(rerr(trf(
             "Couldn't unpack the .themepack. %1",
             &[&legacy_hint(HINT_CABEXTRACT)],
         )));
     }
+    themepack_build(io, &extract_dir, themepack_path, output_dir, work_dir)
+}
+
+/// Steps 2–5 of the `.themepack` import on an unpacked tree. `themepack_path`
+/// only names the package (its stem is the fallback name) and the output
+/// folder: converting again from the originals passes a path that does not
+/// exist on disk.
+fn themepack_build(
+    io: &mut dyn ImpIo,
+    extract_dir: &str,
+    themepack_path: &str,
+    output_dir: Option<&str>,
+    work_dir: &str,
+) -> Result<String, ImpError> {
+    let extract_dir = extract_dir.to_string();
 
     // ── 2. Find and parse the .theme ──
     let mut theme_file: Option<String> = None;
@@ -1510,8 +1456,8 @@ fn themepack_inner(
                 for key in ini.options(&section) {
                     if key.to_lowercase().contains("background") {
                         let val = ini.get_fb(&section, &key, "")?;
-                        if !val.is_empty() {
-                            accent_color = val;
+                        if let Some(hex) = windows_color_hex(&val) {
+                            accent_color = hex;
                             break; // only the inner loop — as in Python
                         }
                     }
@@ -1522,7 +1468,12 @@ fn themepack_inner(
 
     // ── 3. Resources: wallpapers, icons, cursors ──
     const IMG_EXTS: &[&str] = &[".jpg", ".jpeg", ".png", ".bmp", ".webp"];
-    const ICO_EXTS: &[&str] = &[".ico", ".cur", ".ani"];
+    // Only `.ico` are icons. A deliberate divergence from the Python original:
+    // `.cur`/`.ani` counted as icons too, and the theme's mouse pointers came
+    // out as 48×48 "place" icons named «Robot Arrow» in the icon theme (an
+    // animated `.ani` — not even that: ImageMagick cannot read it). The
+    // cursors stay in the package's originals.
+    const ICO_EXTS: &[&str] = &[".ico"];
     let mut all_images: Vec<(String, u64)> = Vec::new();
     let mut all_icons: Vec<String> = Vec::new();
     let mut themepack_icons = OrdMap::default();
@@ -1596,6 +1547,7 @@ fn themepack_inner(
             themepack_icons.insert(name, path.clone());
         }
     }
+    sort_wallpapers(&mut wallpapers, &theme_text);
 
     let has_icons = !all_icons.is_empty() || !themepack_icons.is_empty();
     if wallpapers.is_empty() && !has_icons {
@@ -1814,6 +1766,146 @@ fn themepack_inner(
     Ok(rxn_path)
 }
 
+/// Wallpapers of a loose `.theme` (> 50 KB): pictures it names
+/// (`Wallpaper=`, `[Slideshow] ItemNPath=`), pictures in its
+/// `DesktopBackground` folder (or the folder `ImagesRootPath=` names) and
+/// pictures lying right next to it; in [`sort_wallpapers`] order.
+///
+/// A deliberate divergence from the Python original: there EVERY picture
+/// under the .theme's folder went into the pack, recursively — a `.theme`
+/// saved into Downloads swept up the whole Downloads tree as "wallpapers".
+fn theme_wallpapers(io: &mut dyn ImpIo, theme_path: &str, content: &str) -> Vec<String> {
+    let theme_dir = dirname(theme_path);
+    const IMG_EXTS: &[&str] = &[".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tiff"];
+    let named = themepack_wallpaper_names(content);
+    let folders = theme_wallpaper_folders(content);
+    let mut wallpapers: Vec<String> = Vec::new();
+    for (root, _dirs, files) in io.walk(&theme_dir) {
+        let rel = root
+            .strip_prefix(&theme_dir)
+            .unwrap_or("")
+            .trim_start_matches('/')
+            .to_lowercase();
+        let in_folder = rel.split('/').any(|part| folders.iter().any(|f| f == part));
+        for f in &files {
+            if !IMG_EXTS.contains(&ext_lower(f).as_str()) {
+                continue;
+            }
+            let is_named = named.iter().any(|n| *n == f.to_lowercase());
+            if !(rel.is_empty() || in_folder || is_named) {
+                continue;
+            }
+            let full = join(&root, f);
+            if io.getsize(&full) > 50_000 {
+                wallpapers.push(full);
+            }
+        }
+    }
+    sort_wallpapers(&mut wallpapers, content);
+    wallpapers
+}
+
+/// The picture `.theme` shows first (`Wallpaper=` of `[Control Panel\\Desktop]`):
+/// its file name, lowercase.
+fn theme_current_wallpaper(theme_text: &str) -> Option<String> {
+    theme_text
+        .lines()
+        .find_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            (key.trim().eq_ignore_ascii_case("wallpaper")).then(|| {
+                let v = value
+                    .trim()
+                    .trim_matches('"')
+                    .replace('\\', "/")
+                    .to_lowercase();
+                v.rsplit('/').next().unwrap_or("").to_string()
+            })
+        })
+        .filter(|n| !n.is_empty())
+}
+
+/// Folders (lowercase names) that hold a theme's wallpapers: `DesktopBackground`
+/// always, and the last part of `ImagesRootPath=` of `[Slideshow]`.
+fn theme_wallpaper_folders(theme_text: &str) -> Vec<String> {
+    let mut out = vec!["desktopbackground".to_string()];
+    for line in theme_text.lines() {
+        if let Some((key, value)) = line.split_once('=') {
+            if key.trim().eq_ignore_ascii_case("imagesrootpath") {
+                let v = value
+                    .trim()
+                    .trim_matches('"')
+                    .replace('\\', "/")
+                    .to_lowercase();
+                let v = v.trim_end_matches('/');
+                // `%ThemeDir%DesktopBackground` — the variable sticks to the name.
+                let last = v.rsplit('/').next().unwrap_or("");
+                let last = last.rsplit('%').next().unwrap_or(last);
+                if !last.is_empty() && !out.iter().any(|o| o == last) {
+                    out.push(last.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Order of a pack's wallpapers: the picture the theme shows first comes
+/// first, the rest in natural order of their names (`2castle` before
+/// `10castle`).
+///
+/// A deliberate divergence from the Python original: the order was that of
+/// the directory walk, and «Apply» of Microsoft's «Castles of Europe» put
+/// `10castle_ireland.jpg` on the desktop instead of the theme's own
+/// `1castle_netherlands.jpg`.
+fn sort_wallpapers(wallpapers: &mut [String], theme_text: &str) {
+    let current = theme_current_wallpaper(theme_text);
+    wallpapers.sort_by_cached_key(|p| {
+        let name = basename(p).to_lowercase();
+        (Some(&name) != current.as_ref(), natural_key(&name))
+    });
+}
+
+/// A sort key that compares runs of digits by value.
+fn natural_key(s: &str) -> Vec<(u8, u64, String)> {
+    let mut out = Vec::new();
+    let mut chars = s.chars().peekable();
+    while let Some(&c) = chars.peek() {
+        let mut run = String::new();
+        let digits = c.is_ascii_digit();
+        while let Some(&d) = chars.peek() {
+            if d.is_ascii_digit() != digits {
+                break;
+            }
+            run.push(d);
+            chars.next();
+        }
+        if digits {
+            out.push((0, run.parse().unwrap_or(u64::MAX), run));
+        } else {
+            out.push((1, 0, run));
+        }
+    }
+    out
+}
+
+/// A `.theme` colour (`[Control Panel\\Colors]`, decimal `R G B`) as `#rrggbb`.
+/// `None` — not such a colour.
+///
+/// A deliberate divergence from the Python original: the raw `58 110 165`
+/// went into the manifest's `accent_color` and into the card description
+/// ("color: 58 110 165") — neither a colour any consumer reads nor text for a
+/// person.
+pub fn windows_color_hex(value: &str) -> Option<String> {
+    let parts: Vec<u8> = value
+        .split_whitespace()
+        .map(|p| p.parse::<u8>().ok())
+        .collect::<Option<Vec<u8>>>()?;
+    match parts.as_slice() {
+        [r, g, b] => Some(format!("#{r:02x}{g:02x}{b:02x}")),
+        _ => None,
+    }
+}
+
 /// File names (lowercase, without directories) that `.theme` calls
 /// wallpapers: `Wallpaper=` in `[Control Panel\\Desktop]` and `ItemNPath=` in
 /// `[Slideshow]`. Parsing is line by line: values in these files are Windows
@@ -1865,11 +1957,11 @@ fn theme_file_inner(
     work_dir: &str,
 ) -> Result<String, ImpError> {
     let content = io.read_text(theme_path).ok_or_else(|| oserr(theme_path))?;
-    // read_string is NOT wrapped in try here — parse errors propagate
-    let (ini, err) = Ini::read_string(&content);
-    if let Some(e) = err {
-        return Err(e);
-    }
+    // A deliberate divergence from the Python original: there a single line
+    // without `=` (a stray note, a broken export) failed the import with a
+    // ParsingError. Windows reads such a `.theme`; the readable part is used
+    // here too — the same as the `.themepack` path always did.
+    let (ini, _unreadable_lines) = Ini::read_string(&content);
 
     let mut theme_name = ini.get_fb("Theme", "DisplayName", "")?;
     if theme_name.is_empty() || theme_name.starts_with('@') {
@@ -1881,7 +1973,8 @@ fn theme_file_inner(
         if section.to_lowercase().contains("color") {
             for key in ini.options(&section) {
                 if key.to_lowercase().contains("background") {
-                    accent = ini.get_fb(&section, &key, "")?;
+                    accent =
+                        windows_color_hex(&ini.get_fb(&section, &key, "")?).unwrap_or_default();
                     break; // the break here is unconditional — as in Python
                 }
             }
@@ -1898,20 +1991,7 @@ fn theme_file_inner(
         slideshow_shuffle = ini.get_fb("Slideshow", "Shuffle", "0")? == "1";
     }
 
-    // Wallpapers next to the .theme file (> 50 KB)
-    let theme_dir = dirname(theme_path);
-    const IMG_EXTS: &[&str] = &[".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tiff"];
-    let mut wallpapers: Vec<String> = Vec::new();
-    for (root, _dirs, files) in io.walk(&theme_dir) {
-        for f in &files {
-            if IMG_EXTS.contains(&ext_lower(f).as_str()) {
-                let full = join(&root, f);
-                if io.getsize(&full) > 50_000 {
-                    wallpapers.push(full);
-                }
-            }
-        }
-    }
+    let wallpapers = theme_wallpapers(io, theme_path, &content);
     if wallpapers.is_empty() {
         return Err(verr(tr("No wallpapers found next to the .theme file")));
     }
@@ -2246,6 +2326,410 @@ fn gadget_inner(
     let rxn_path = join(&out_dir, &format!("gadget-{safe_id}.rxn"));
     io.pack_rxn(&rxn_dir, &rxn_path);
     Ok(rxn_path)
+}
+
+// ============================================================================
+// Originals of the other Windows imports (themes, styles, icons, video, gadgets)
+// ============================================================================
+//
+// Wehrwolfmann's decision of 12.12.2026: like cursor sets since 03.10
+// (`windows_cursors`), every imported Windows theme keeps the files it was
+// made from, so a better converter can make it again without the person
+// finding the original download. The cursor format stays as it was released
+// (old `.rxn` keep working); the other formats share one manifest block:
+//
+//   "windows_import": {
+//     "kind": "themepack"|"theme"|"dreamscene"|"gadget"|"msstyles"|"icons",
+//     "converter": 2,                 — [`windows_import_converter`] of the kind;
+//     "source": "Castles.themepack",  — the file the person chose;
+//     "originals": ["Castles o.theme", …],  — files under originals/ (paths
+//                                        relative to the original's root);
+//     "links": {"DesktopBackground/1castle.jpg": "data/wallpaper_1.jpg"},
+//                                      — originals byte-for-byte equal to a
+//                                        file of the package: kept ONCE (a
+//                                        themepack's wallpapers are not stored
+//                                        twice);
+//     "skipped": ["big.bmp: larger than 16 MB"]  — what was not kept and why.
+//   }
+//
+// A `.rxn` without the block reads as before; it simply cannot be converted
+// again.
+
+/// Manifest key of the block above.
+pub const WINDOWS_IMPORT_KEY: &str = "windows_import";
+
+/// Converter version per import kind. Bump a kind's number when its
+/// conversion changes in a way worth converting old packages again.
+///
+/// Version 2 (12.12.2026, the first checks on real files):
+/// * themepack — `.cur`/`.ani` are no longer turned into icons, the theme's
+///   own wallpaper comes first, `.theme` read as Windows reads it (no `%`
+///   syntax, UTF-16/ANSI), colours as `#rrggbb`;
+/// * theme — the same `.theme` reading, wallpapers only from the theme's own
+///   folders;
+/// * msstyles — our own PE reader (Wine's styles), part names with separators;
+/// * icons — our own ICO decoder: every size, no stretched 16 px.
+pub const WINDOWS_IMPORT_CONVERTERS: &[(&str, u32)] = &[
+    ("themepack", 2),
+    ("theme", 2),
+    ("dreamscene", 1),
+    ("gadget", 1),
+    ("msstyles", 2),
+    ("icons", 2),
+];
+
+/// The import kind of a file (`None` — cursors, which keep their own block,
+/// or not a Windows import).
+pub fn windows_import_kind(path: &str) -> Option<&'static str> {
+    Some(match ext_lower(path).as_str() {
+        ".themepack" | ".deskthemepack" => "themepack",
+        ".theme" => "theme",
+        ".wmv" | ".mpeg" | ".mpg" => "dreamscene",
+        ".gadget" => "gadget",
+        ".msstyles" => "msstyles",
+        ".ico" | ".icl" | ".dll" | ".exe" | ".iconpackage" | ".ip" | ".7tsp" => "icons",
+        _ => return None,
+    })
+}
+
+/// The current converter version of a kind (0 — unknown kind).
+pub fn windows_import_converter(kind: &str) -> u32 {
+    WINDOWS_IMPORT_CONVERTERS
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map_or(0, |(_, v)| *v)
+}
+
+/// Whether a package converted by an older converter can and should be made
+/// again from its originals.
+pub fn windows_import_retranslate_due(manifest: &Value) -> bool {
+    let Some(block) = manifest.get(WINDOWS_IMPORT_KEY) else {
+        return false;
+    };
+    let kind = block.get("kind").and_then(Value::as_str).unwrap_or("");
+    let from = block.get("converter").and_then(Value::as_u64).unwrap_or(1) as u32;
+    from < windows_import_converter(kind)
+}
+
+/// What to keep: a file the person chose, or (converting again) the tree
+/// the originals were restored into.
+enum OriginalsFrom<'a> {
+    File(&'a str),
+    ThemepackTree(&'a str),
+}
+
+/// Put the originals of `source_path` into the ready `rxn_path`. Returns the
+/// path of the package WITH the originals (a new file next to `rxn_path`, so
+/// a failure halfway never damages the converted package); `Ok(None)` — the
+/// format keeps no originals (cursors have their own).
+pub fn attach_windows_originals(
+    io: &mut dyn ImpIo,
+    source_path: &str,
+    rxn_path: &str,
+) -> Result<Option<String>, ImpError> {
+    let Some(kind) = windows_import_kind(source_path) else {
+        return Ok(None);
+    };
+    attach_originals(
+        io,
+        kind,
+        OriginalsFrom::File(source_path),
+        basename(source_path),
+        rxn_path,
+    )
+    .map(Some)
+}
+
+fn attach_originals(
+    io: &mut dyn ImpIo,
+    kind: &str,
+    from: OriginalsFrom,
+    source_name: &str,
+    rxn_path: &str,
+) -> Result<String, ImpError> {
+    let work = io.mkdtemp("rexon_originals_");
+    let result = attach_originals_inner(io, kind, from, source_name, rxn_path, &work);
+    io.remove_tree(&work);
+    result
+}
+
+/// (path relative to the original's root, full path).
+fn original_files(
+    io: &mut dyn ImpIo,
+    kind: &str,
+    from: &OriginalsFrom,
+    work: &str,
+) -> Result<Vec<(String, String)>, ImpError> {
+    let tree_files = |io: &mut dyn ImpIo, root: &str| -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for (dir, _subdirs, files) in io.walk(root) {
+            let rel_dir = dir
+                .strip_prefix(root)
+                .unwrap_or("")
+                .trim_start_matches('/')
+                .to_string();
+            for f in files {
+                let full = join(&dir, &f);
+                if io.is_symlink(&full) {
+                    continue; // a link out of an archive could lead anywhere
+                }
+                let rel = if rel_dir.is_empty() {
+                    f
+                } else {
+                    format!("{rel_dir}/{f}")
+                };
+                out.push((rel, full));
+            }
+        }
+        out.sort();
+        out
+    };
+    match (kind, from) {
+        (_, OriginalsFrom::ThemepackTree(root)) => Ok(tree_files(io, root)),
+        ("themepack", OriginalsFrom::File(src)) => {
+            // The unpacked cabinet, not the cabinet itself: its wallpapers are
+            // then the same bytes as the package's and are kept once.
+            let tree = join(work, "src");
+            io.makedirs(&tree);
+            let ok =
+                io.run(
+                    vec![
+                        "cabextract".into(),
+                        "-q".into(),
+                        "-d".into(),
+                        tree.clone(),
+                        (*src).into(),
+                    ],
+                    60,
+                )
+                .ok || io
+                    .run(
+                        vec![
+                            "7z".into(),
+                            "x".into(),
+                            "-y".into(),
+                            format!("-o{tree}"),
+                            (*src).into(),
+                        ],
+                        60,
+                    )
+                    .ok;
+            if !ok {
+                return Err(rerr(tr(
+                    "Couldn't unpack the .themepack to keep its originals",
+                )));
+            }
+            Ok(tree_files(io, &tree))
+        }
+        ("theme", OriginalsFrom::File(src)) => {
+            let content = io.read_text(src).unwrap_or_default();
+            let theme_dir = dirname(src);
+            let mut out = vec![(basename(src).to_string(), (*src).to_string())];
+            for wp in theme_wallpapers(io, src, &content) {
+                let rel = wp
+                    .strip_prefix(&theme_dir)
+                    .unwrap_or(&wp)
+                    .trim_start_matches('/')
+                    .to_string();
+                out.push((rel, wp));
+            }
+            Ok(out)
+        }
+        (_, OriginalsFrom::File(src)) => Ok(vec![(basename(src).to_string(), (*src).to_string())]),
+    }
+}
+
+fn attach_originals_inner(
+    io: &mut dyn ImpIo,
+    kind: &str,
+    from: OriginalsFrom,
+    source_name: &str,
+    rxn_path: &str,
+    work: &str,
+) -> Result<String, ImpError> {
+    let files = original_files(io, kind, &from, work)?;
+    let rxn_dir = join(work, "rxn");
+    io.extract_zip(rxn_path, &rxn_dir);
+    let manifest_path = join(&rxn_dir, "manifest.json");
+    let text = io
+        .read_text(&manifest_path)
+        .ok_or_else(|| oserr(&manifest_path))?;
+    let mut manifest: Value = serde_json::from_str(&text)
+        .map_err(|e| verr(trf("manifest.json can't be read: %1", &[&e])))?;
+
+    // Files of the package by size: a candidate twin is compared byte for byte.
+    let mut by_size: Vec<(u64, String)> = Vec::new();
+    for (dir, _subdirs, names) in io.walk(&join(&rxn_dir, "data")) {
+        for n in names {
+            let full = join(&dir, &n);
+            if !io.is_symlink(&full) {
+                by_size.push((io.getsize(&full), full));
+            }
+        }
+    }
+
+    let originals_dir = join(&rxn_dir, "originals");
+    let mut originals: Vec<String> = Vec::new();
+    let mut links = Map::new();
+    let mut skipped: Vec<String> = Vec::new();
+    let mut total = 0u64;
+    for (rel, full) in &files {
+        // A path from an archive must stay inside originals/.
+        if rel
+            .split('/')
+            .any(|p| p.is_empty() || p == "." || p == "..")
+        {
+            skipped.push(format!("{rel}: unsafe path"));
+            continue;
+        }
+        let size = io.getsize(full);
+        let twins: Vec<String> = by_size
+            .iter()
+            .filter(|(s, _)| *s == size)
+            .map(|(_, p)| p.clone())
+            .collect();
+        if !twins.is_empty() {
+            let mine = io.read_bytes(full);
+            let twin = twins
+                .into_iter()
+                .find(|t| mine.is_some() && io.read_bytes(t) == mine);
+            if let Some(t) = twin {
+                let in_pkg = t
+                    .strip_prefix(&rxn_dir)
+                    .unwrap_or(&t)
+                    .trim_start_matches('/');
+                links.insert(rel.clone(), json!(in_pkg));
+                continue;
+            }
+        }
+        if size > MAX_ORIGINAL_BYTES {
+            skipped.push(format!(
+                "{rel}: larger than {} MB",
+                MAX_ORIGINAL_BYTES >> 20
+            ));
+            continue;
+        }
+        if total + size > MAX_ORIGINALS_TOTAL {
+            skipped.push(format!(
+                "{rel}: the {} MB limit for one theme is reached",
+                MAX_ORIGINALS_TOTAL >> 20
+            ));
+            continue;
+        }
+        let dest = join(&originals_dir, rel);
+        io.makedirs(&dirname(&dest));
+        io.copy_file(full, &dest);
+        total += size;
+        originals.push(rel.clone());
+    }
+
+    if let Some(obj) = manifest.as_object_mut() {
+        obj.insert(
+            WINDOWS_IMPORT_KEY.to_string(),
+            json!({
+                "kind": kind,
+                "converter": windows_import_converter(kind),
+                "source": source_name,
+                "originals": originals,
+                "links": links,
+                "skipped": skipped,
+            }),
+        );
+    }
+    io.write_file(&manifest_path, &dumps_indent2(&manifest));
+    let (stem_part, _) = splitext(rxn_path);
+    let out = format!("{stem_part}.orig.rxn");
+    io.pack_rxn(&rxn_dir, &out);
+    Ok(out)
+}
+
+/// Convert a Windows import again from the originals lying in an unpacked
+/// `.rxn` (or an installed extension's directory) — without the original
+/// download. The new `.rxn` (same id: the names come from the same files)
+/// goes to `output_dir`, with the originals again.
+pub fn windows_import_retranslate_dir(
+    io: &mut dyn ImpIo,
+    rxn_dir: &str,
+    output_dir: &str,
+) -> Result<String, ImpError> {
+    let manifest_path = join(rxn_dir, "manifest.json");
+    let text = io
+        .read_text(&manifest_path)
+        .ok_or_else(|| oserr(&manifest_path))?;
+    let m: Value = serde_json::from_str(&text)
+        .map_err(|e| verr(trf("manifest.json can't be read: %1", &[&e])))?;
+    let no_originals = || verr(tr("This theme has no Windows originals to convert again"));
+    let block = m.get(WINDOWS_IMPORT_KEY).ok_or_else(no_originals)?;
+    let kind = block
+        .get("kind")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let source = block
+        .get("source")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    if windows_import_converter(&kind) == 0 || source.is_empty() || source.contains('/') {
+        return Err(no_originals());
+    }
+
+    let work = io.mkdtemp("rexon_reimport_");
+    let result = (|| {
+        // Restore the original tree: the stored files plus the linked ones.
+        let src = join(&work, "src");
+        let stored = join(rxn_dir, "originals");
+        if io.is_dir(&stored) {
+            io.copy_tree(&stored, &src);
+        } else {
+            io.makedirs(&src);
+        }
+        if let Some(links) = block.get("links").and_then(Value::as_object) {
+            for (rel, in_pkg) in links {
+                let Some(in_pkg) = in_pkg.as_str() else {
+                    continue;
+                };
+                let unsafe_path =
+                    |p: &str| p.split('/').any(|x| x.is_empty() || x == "." || x == "..");
+                if unsafe_path(rel) || unsafe_path(in_pkg) {
+                    continue;
+                }
+                let dest = join(&src, rel);
+                io.makedirs(&dirname(&dest));
+                io.copy_file(&join(rxn_dir, in_pkg), &dest);
+            }
+        }
+        let out_tmp = join(&work, "out");
+        io.makedirs(&out_tmp);
+        let input = join(&src, &source);
+        let rxn = if kind == "themepack" {
+            // The tree is the unpacked cabinet; the source name only gives the
+            // package its fallback name (`input` does not exist on disk).
+            themepack_build(io, &src, &input, Some(&out_tmp), &join(&work, "build"))?
+        } else {
+            if !io.exists(&input) {
+                return Err(no_originals());
+            }
+            match kind.as_str() {
+                "theme" => theme_file_import_to_rxn(io, &input, Some(&out_tmp))?,
+                "dreamscene" => dreamscene_import_to_rxn(io, &input, Some(&out_tmp))?,
+                "gadget" => gadget_import_to_rxn(io, &input, Some(&out_tmp))?,
+                "msstyles" => msstyles_import_to_rxn(io, &input, Some(&out_tmp))?,
+                _ => icon_import_to_rxn(io, &input, "", Some(&out_tmp))?,
+            }
+        };
+        let from = if kind == "themepack" {
+            OriginalsFrom::ThemepackTree(&src)
+        } else {
+            OriginalsFrom::File(&input)
+        };
+        let with = attach_originals(io, &kind, from, &source, &rxn)?;
+        let final_path = join(output_dir, basename(&rxn));
+        io.copy_file(&with, &final_path);
+        Ok(final_path)
+    })();
+    io.remove_tree(&work);
+    result
 }
 
 // ============================================================================
@@ -3060,9 +3544,11 @@ fn icon_inner(
         }
     } else if ext == ".ico" {
         let name = stem(source_path).to_lowercase();
-        ico_files.insert(name.clone(), source_path.to_string());
+        ico_files.insert(name, source_path.to_string());
         if theme_name.is_empty() {
-            theme_name = name;
+            // The theme (and card) name keeps the file's own case: «Robot
+            // Folder», not «robot folder». Only the lookup key is lowercase.
+            theme_name = stem(source_path).to_string();
         }
     } else if ext == ".icl" || ext == ".dll" || ext == ".exe" {
         if !has_wrestool {
@@ -3151,11 +3637,21 @@ fn icon_inner(
     }
 
     let mut converted: u64 = 0;
+    let mut unreadable: Vec<String> = Vec::new();
+    let mut preview_images: Vec<wincursor::CurImage> = Vec::new();
     for (win_name, ico_path) in ico_files.iter() {
         // Linux names and context
+        // Names are compared without spaces, `_` and `-`: `TrashFull.ico` is
+        // the key `trash_full`, `My-Computer.ico` — `my computer`.
+        let squeeze = |s: &str| s.replace([' ', '_', '-'], "");
         let linux_names: Vec<String> = ICON_MAP
             .iter()
             .find(|(k, _)| *k == win_name.as_str())
+            .or_else(|| {
+                ICON_MAP
+                    .iter()
+                    .find(|(k, _)| squeeze(k) == squeeze(win_name))
+            })
             .map_or_else(
                 || vec![win_name.clone()],
                 |(_, names)| names.iter().map(|s| (*s).to_string()).collect(),
@@ -3168,6 +3664,7 @@ fn icon_inner(
             }
         }
 
+        let mut produced = false;
         if has_icotool {
             // icotool extracts all sizes
             let tmp_extract = join(work_dir, &format!("_ico_{win_name}"));
@@ -3197,6 +3694,7 @@ fn icon_inner(
                             &format!("{}.png", linux_names[0]),
                         );
                         io.copy_file(&join(&tmp_extract, &png_file), &dest);
+                        produced = true;
                         matched = true;
                         break;
                     }
@@ -3209,27 +3707,38 @@ fn icon_inner(
                     );
                     if !io.exists(&dest) {
                         io.copy_file(&join(&tmp_extract, &png_file), &dest);
+                        produced = true;
                     }
                 }
             }
         } else {
-            // Fallback: ImageMagick (takes the first frame)
-            for size in [48u32, 32, 16] {
+            // Without icotool — our own ICO decoder (`wincursor::parse_icondir`),
+            // every size the file has.
+            //
+            // A deliberate divergence from the Python original: the fallback was
+            // `convert file.ico[0] -resize NxN` for 48, 32 and 16 — the FIRST
+            // picture of the file (usually the 16×16 one) stretched to 48×48,
+            // the 256×256 PNG picture never used; a damaged `.ico` gave an
+            // icon theme with no icons that still "installed".
+            let images = io
+                .read_bytes(ico_path)
+                .and_then(|b| wincursor::parse_icondir(&b).ok())
+                .unwrap_or_default();
+            for (size, png) in icon_pngs_by_size(&images) {
                 let dest = join(
                     &join(&join(&theme_base, &format!("{size}x{size}")), ctx),
                     &format!("{}.png", linux_names[0]),
                 );
-                io.run(
-                    vec![
-                        "convert".into(),
-                        format!("{ico_path}[0]"),
-                        "-resize".into(),
-                        format!("{size}x{size}"),
-                        dest,
-                    ],
-                    10,
-                );
+                io.write_bytes(&dest, &png);
+                produced = true;
             }
+            if preview_images.is_empty() {
+                preview_images = images;
+            }
+        }
+        if !produced {
+            unreadable.push(basename(ico_path).to_string());
+            continue;
         }
 
         // Symlinks for alternative names
@@ -3246,6 +3755,13 @@ fn icon_inner(
         }
 
         converted += 1;
+    }
+    if converted == 0 {
+        return Err(verr(trf(
+            // TRANSLATORS: %1 lists the icon files that could not be read.
+            "None of the icons could be read — the files are damaged or aren't Windows icons: %1",
+            &[&unreadable.join(", ")],
+        )));
     }
 
     // ── 3. index.theme ──
@@ -3289,22 +3805,29 @@ fn icon_inner(
         .first_value()
         .expect("ico_files не пуст — проверено выше")
         .to_string();
-    io.run(
-        vec![
-            "convert".into(),
-            format!("{first_ico}[0]"),
-            "-resize".into(),
-            "128x128".into(),
-            "-gravity".into(),
-            "center".into(),
-            "-background".into(),
-            "none".into(),
-            "-extent".into(),
-            "620x348".into(),
-            preview,
-        ],
-        15,
-    );
+    match icon_preview_png(&preview_images) {
+        // Our own picture: the largest size of the first icon, not its first
+        // (smallest) one blown up to 128 px.
+        Some(png) => io.write_bytes(&preview, &png),
+        None => {
+            io.run(
+                vec![
+                    "convert".into(),
+                    format!("{first_ico}[0]"),
+                    "-resize".into(),
+                    "128x128".into(),
+                    "-gravity".into(),
+                    "center".into(),
+                    "-background".into(),
+                    "none".into(),
+                    "-extent".into(),
+                    "620x348".into(),
+                    preview,
+                ],
+                15,
+            );
+        }
+    }
 
     let manifest = json!({
         "format_version": 3,
@@ -3339,6 +3862,72 @@ fn icon_inner(
     Ok(rxn_path)
 }
 
+/// PNG bytes for every icon size of [`ICON_SIZES`] a picture set can give:
+/// the exact size when the file has it; 16, 32 and 48 (the sizes every
+/// desktop asks for) are also made from the nearest larger picture when the
+/// file lacks them. Nothing is stretched up.
+fn icon_pngs_by_size(images: &[wincursor::CurImage]) -> Vec<(u32, Vec<u8>)> {
+    let mut out = Vec::new();
+    for &size in ICON_SIZES {
+        let square = |i: &&wincursor::CurImage| i.width == i.height;
+        let exact = images.iter().filter(square).find(|i| i.width == size);
+        let src = exact.or_else(|| {
+            if !matches!(size, 16 | 32 | 48) {
+                return None;
+            }
+            images
+                .iter()
+                .filter(square)
+                .filter(|i| i.width > size)
+                .min_by_key(|i| i.width)
+        });
+        let Some(img) = src else {
+            continue;
+        };
+        let Some(rgba) = image::RgbaImage::from_raw(img.width, img.height, img.rgba.clone()) else {
+            continue;
+        };
+        let rgba = if img.width == size {
+            rgba
+        } else {
+            image::imageops::resize(&rgba, size, size, image::imageops::FilterType::Lanczos3)
+        };
+        if let Some(png) = encode_png(&rgba) {
+            out.push((size, png));
+        }
+    }
+    out
+}
+
+/// The card picture of an icon set: the largest picture of the first icon,
+/// at most 128 px, centred on a transparent 620×348.
+fn icon_preview_png(images: &[wincursor::CurImage]) -> Option<Vec<u8>> {
+    let img = images.iter().max_by_key(|i| i.width * i.height)?;
+    let mut tile = image::RgbaImage::from_raw(img.width, img.height, img.rgba.clone())?;
+    if img.width > 128 || img.height > 128 {
+        tile = image::imageops::resize(&tile, 128, 128, image::imageops::FilterType::Lanczos3);
+    }
+    let mut canvas = image::RgbaImage::new(620, 348);
+    let x = (620 - tile.width() as i64) / 2;
+    let y = (348 - tile.height() as i64) / 2;
+    image::imageops::overlay(&mut canvas, &tile, x, y);
+    encode_png(&canvas)
+}
+
+fn encode_png(img: &image::RgbaImage) -> Option<Vec<u8>> {
+    use image::ImageEncoder;
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut out)
+        .write_image(
+            img.as_raw(),
+            img.width(),
+            img.height(),
+            image::ExtendedColorType::Rgba8,
+        )
+        .ok()?;
+    Some(out)
+}
+
 // ============================================================================
 // MSStyImporter
 // ============================================================================
@@ -3370,7 +3959,23 @@ fn msstyles_inner(
     let bitmaps_dir = join(work_dir, "bitmaps");
     io.makedirs(&bitmaps_dir);
 
-    if has_wrestool {
+    // Our own PE resource reader first (`crate::pe_resources`): it needs no
+    // icoutils, and it reads the visual styles `7z` refuses — the one Wine 11
+    // ships (`aero.msstyles`) gave "no bitmap resources" before, and the 7z
+    // fallback unpacked Wine's `light.msstyles` into extensionless files the
+    // filter below never saw. The external tools stay as the fallback for
+    // what the reader cannot parse (16-bit NE files, damaged headers).
+    let mut own_reader = false;
+    if let Some(bytes) = io.read_bytes(source_path) {
+        if let Ok(resources) = crate::pe_resources::read_resources(&bytes) {
+            for (name, data) in crate::pe_resources::style_images(&resources) {
+                io.write_bytes(&join(&bitmaps_dir, &name), &data);
+                own_reader = true;
+            }
+        }
+    }
+
+    if has_wrestool && !own_reader {
         io.run(
             vec![
                 "wrestool".into(),
@@ -3399,7 +4004,7 @@ fn msstyles_inner(
 
     // short-circuit: which("7z") — only when the directory is empty
     let mut used_7z = false;
-    if io.listdir(&bitmaps_dir).is_empty() && io.which("7z") {
+    if !own_reader && io.listdir(&bitmaps_dir).is_empty() && io.which("7z") {
         io.run(
             vec![
                 "7z".into(),
@@ -3455,12 +4060,22 @@ fn msstyles_inner(
         // A deliberate divergence from the Python original: there the FIRST matching
         // key in dict order was taken (collisions startmenu→menu,
         // startpanel→pane, taskitemactive→taskitem); here — the longest one.
-        let mut best: Option<(&str, &str)> = None;
-        for (part_key, part_type) in PART_MAP {
-            if clean.contains(part_key) && best.is_none_or(|(bk, _)| part_key.len() > bk.len()) {
-                best = Some((part_key, part_type));
+        let longest_match = |hay: &str| {
+            let mut best: Option<(&str, &str)> = None;
+            for (part_key, part_type) in PART_MAP {
+                if hay.contains(part_key) && best.is_none_or(|(bk, _)| part_key.len() > bk.len()) {
+                    best = Some((part_key, part_type));
+                }
             }
-        }
+            best
+        };
+        // Resource names of real styles separate words and end in the type:
+        // `BLUE_WINDOW_CLOSE_BUTTON_BACKGROUND_BMP`. The cut above leaves only
+        // `bmp` of such a name, and `close_button` never contains the key
+        // `closebutton` — every picture of Wine's own style fell into
+        // "textures". When the short form finds nothing, the whole name without
+        // separators and without the type suffix is looked at.
+        let best = longest_match(&clean).or_else(|| longest_match(&squeeze_part_name(&name)));
         match best {
             Some((_, part_type)) if part_type.starts_with("window-") => {
                 window_parts.push((full.clone(), part_type.to_string()));
@@ -3637,6 +4252,38 @@ fn strip_num_suffix(name: &str) -> String {
         return name[..i - 1].to_string();
     }
     name.to_string()
+}
+
+/// A resource name for part lookup: lower case, without the trailing type
+/// word (`_bmp`, `_png`, `_image`), a trailing number, the word `px` sizes and
+/// the separators — `BLUE_WINDOW_MAX_BUTTON_GLYPH_13PX_BMP` → `bluewindowmaxbuttonglyph`.
+fn squeeze_part_name(name: &str) -> String {
+    let mut parts: Vec<&str> = name
+        .split(['_', '-', ' ', '.'])
+        .filter(|p| !p.is_empty())
+        .collect();
+    while let Some(last) = parts.last() {
+        let l = last.to_ascii_lowercase();
+        let is_size = l.ends_with("px") && l[..l.len() - 2].chars().all(|c| c.is_ascii_digit());
+        if matches!(l.as_str(), "bmp" | "png" | "image" | "img")
+            || l.chars().all(|c| c.is_ascii_digit())
+            || is_size
+        {
+            parts.pop();
+        } else {
+            break;
+        }
+    }
+    parts
+        .iter()
+        .filter(|p| {
+            let l = p.to_ascii_lowercase();
+            !(l.ends_with("px")
+                && l.len() > 2
+                && l[..l.len() - 2].chars().all(|c| c.is_ascii_digit()))
+        })
+        .map(|p| p.to_lowercase())
+        .collect()
 }
 
 /// `re.sub(r'^.*[_\-]', '', clean)` — greedy up to the LAST separator.
@@ -4751,6 +5398,135 @@ mod slug_tests {
         );
         assert!(
             crate::importers::themepack_wallpaper_names("[Theme]\r\nDisplayName=X\r\n").is_empty()
+        );
+    }
+}
+
+#[cfg(test)]
+mod real_file_fix_tests {
+    //! Fixes found by importing real Windows themes (12.12.2026).
+    use super::*;
+
+    #[test]
+    fn theme_text_is_read_as_windows_reads_it() {
+        // `%SystemRoot%` is not interpolation syntax for Windows, a line
+        // before the first section (or a BOM) does not end the parse.
+        let text = "\u{feff}; comment\nstray line\n[Theme]\nDisplayName=@%SystemRoot%\\System32\\themeui.dll,-2013\n[Control Panel\\Desktop]\nWallpaper=%ThemeDir%DesktopBackground\\a.jpg\n";
+        let (ini, errors) = Ini::read_string(text);
+        assert!(errors.is_some(), "the stray line is reported");
+        assert_eq!(
+            ini.get_fb("Theme", "DisplayName", "").unwrap(),
+            "@%SystemRoot%\\System32\\themeui.dll,-2013"
+        );
+        assert_eq!(theme_current_wallpaper(text).as_deref(), Some("a.jpg"));
+    }
+
+    #[test]
+    fn theme_colours_become_hex() {
+        assert_eq!(windows_color_hex("58 110 165").as_deref(), Some("#3a6ea5"));
+        assert_eq!(
+            windows_color_hex(" 0 120  215 ").as_deref(),
+            Some("#0078d7")
+        );
+        assert_eq!(windows_color_hex("300 1 2"), None);
+        assert_eq!(windows_color_hex("1 2"), None);
+        assert_eq!(windows_color_hex(""), None);
+    }
+
+    #[test]
+    fn theme_wallpaper_comes_first_then_natural_order() {
+        let theme = "[Control Panel\\Desktop]\nWallpaper=%ThemeDir%DesktopBackground\\1castle_netherlands.jpg\n";
+        let mut w: Vec<String> = [
+            "10castle_ireland.jpg",
+            "2castle_spain.jpg",
+            "1castle_netherlands.jpg",
+            "11castle.jpg",
+        ]
+        .iter()
+        .map(|n| format!("/x/DesktopBackground/{n}"))
+        .collect();
+        sort_wallpapers(&mut w, theme);
+        let names: Vec<&str> = w.iter().map(|p| basename(p)).collect();
+        assert_eq!(
+            names,
+            [
+                "1castle_netherlands.jpg",
+                "2castle_spain.jpg",
+                "10castle_ireland.jpg",
+                "11castle.jpg"
+            ]
+        );
+    }
+
+    #[test]
+    fn long_resource_names_find_their_part() {
+        assert_eq!(
+            squeeze_part_name("BLUE_WINDOW_MAX_BUTTON_GLYPH_13PX_BMP"),
+            "bluewindowmaxbuttonglyph"
+        );
+        assert_eq!(squeeze_part_name("Close-Button 2.png"), "closebutton");
+        assert_eq!(squeeze_part_name("bmp"), "");
+    }
+
+    #[test]
+    fn icon_sizes_are_exact_or_scaled_down_never_up() {
+        let img = |w: u32| wincursor::CurImage {
+            width: w,
+            height: w,
+            hot_x: 0,
+            hot_y: 0,
+            rgba: vec![255; (w * w * 4) as usize],
+        };
+        let sizes: Vec<u32> = icon_pngs_by_size(&[img(16), img(256)])
+            .into_iter()
+            .map(|(s, _)| s)
+            .collect();
+        // 16 and 256 as they are; 32 and 48 from the 256 picture; 64/128 not
+        // invented.
+        assert_eq!(sizes, [16, 32, 48, 256]);
+        let only_small: Vec<u32> = icon_pngs_by_size(&[img(16)])
+            .into_iter()
+            .map(|(s, _)| s)
+            .collect();
+        assert_eq!(only_small, [16], "a 16 px icon is not stretched to 48");
+        assert!(icon_pngs_by_size(&[]).is_empty());
+        assert!(icon_preview_png(&[img(256)]).is_some());
+    }
+
+    #[test]
+    fn damaged_theme_files_are_named_as_damaged() {
+        for p in [
+            "/a/x.themepack",
+            "/a/x.deskthemepack",
+            "/a/x.msstyles",
+            "/a/x.ico",
+            "/a/x.ani",
+        ] {
+            assert!(is_damaged_windows_theme(p), "{p}");
+        }
+        for p in ["/a/x.zip", "/a/x.rxn", "/a/x.7z", "/a/x.txt"] {
+            assert!(!is_damaged_windows_theme(p), "{p}");
+        }
+    }
+
+    #[test]
+    fn retranslate_is_due_only_for_older_converters() {
+        let m = |kind: &str, v: u32| json!({"windows_import": {"kind": kind, "converter": v}});
+        assert!(windows_import_retranslate_due(&m("themepack", 1)));
+        assert!(!windows_import_retranslate_due(&m(
+            "themepack",
+            windows_import_converter("themepack")
+        )));
+        assert!(!windows_import_retranslate_due(&m("unknown", 0)));
+        assert!(
+            !windows_import_retranslate_due(&json!({"id": "old"})),
+            "old packages read as before"
+        );
+        assert_eq!(windows_import_kind("/a/b.DeskThemePack"), Some("themepack"));
+        assert_eq!(
+            windows_import_kind("/a/b.cur"),
+            None,
+            "cursors keep their own block"
         );
     }
 }

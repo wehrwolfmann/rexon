@@ -27,7 +27,27 @@
 //! * **the terminal** is a pseudo terminal opened here (`--tty`), never a
 //!   virtual console: VT switching ioctls on a pty simply fail;
 //! * **`DISPLAY`** points at the own Xvfb, which makes the daemon skip udev
-//!   (`plymouth.ignore-udev` is passed as well) and pick the X11 renderer.
+//!   (`plymouth.ignore-udev` is passed as well) and pick the X11 renderer;
+//! * **pid namespace** — the daemon lives in its own pid namespace whose
+//!   first process is killed with `unshare` (`--kill-child`): should Rexon
+//!   stop in the middle of a frame (the window closed, a robot stand torn
+//!   down), nothing of the run outlives it. Before, the shell was killed and
+//!   the daemon stayed, adopted by the session manager.
+//!
+//! ## The end of the boot
+//!
+//! Many themes draw the boot progress: Bizcom Glow a pie, Tribar a bar,
+//! two-step themes with an end animation (cachyos-bootanimation) show their
+//! logo only at the end of the boot. On the bench there is no boot, and a
+//! frame of the first seconds was a grey screen with a dot or a black one
+//! with a small throbber. Status messages do not help: the daemon estimates
+//! the progress from them and the times of the previous boot, slowly. But
+//! when told to quit, the daemon first takes the splash to its end
+//! (`ply_boot_splash_become_idle`: progress 100 %, the end animation played
+//! to its last frame) and only then closes it. So in the middle of the frames
+//! the bench tells it to quit ([`PlanStep::Finish`]) and keeps taking frames:
+//! the start of a boot and its end are both among them, and the frame with
+//! the most detail wins as before.
 //!
 //! The theme for one run is chosen with the fake kernel command line
 //! (`--kernel-command-line="… plymouth.splash=<name>"`) — the system setting
@@ -78,14 +98,61 @@ pub const SETTLE_MS: u64 = 2500;
 /// logo half faded or the throbber between its frames. Frames are taken every
 /// [`FRAME_STEP_MS`] from [`FIRST_FRAME_MS`] to [`LAST_FRAME_MS`] after the
 /// splash is shown, and the one with the most visible detail is kept
-/// ([`FrameScore`]). The window covers a full pulse of the fade-in themes
-/// (about two seconds) and keeps the time per theme close to the former
-/// single frame at 2.5 s.
+/// ([`FrameScore`]). The frames up to [`FINISH_AT_MS`] cover a full pulse
+/// of the fade-in themes; then the boot ends ([`frame_plan`]) and its end
+/// (an end animation, a full progress pie) gets two seconds.
 pub const FIRST_FRAME_MS: u64 = 1200;
 /// See [`FIRST_FRAME_MS`].
-pub const LAST_FRAME_MS: u64 = 3600;
+pub const LAST_FRAME_MS: u64 = 5600;
 /// See [`FIRST_FRAME_MS`].
 pub const FRAME_STEP_MS: u64 = 400;
+/// When the bench ends the boot ([`PlanStep::Finish`]): the frames before
+/// show the start of a boot, the ones after its end.
+pub const FINISH_AT_MS: u64 = 3600;
+
+/// One step of a run after the splash is shown, at `at` ms.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlanStep {
+    /// End the boot: the daemon is told to quit and first takes the splash
+    /// to 100 % — two-step themes play their end animation, progress pies
+    /// and bars fill — and frames go on being taken meanwhile.
+    Finish { at: u64 },
+    /// Take a frame.
+    Frame { at: u64 },
+}
+
+/// The steps of a graphical run: frames every [`FRAME_STEP_MS`] from
+/// [`FIRST_FRAME_MS`] to [`LAST_FRAME_MS`], the end of the boot right after
+/// the frame at [`FINISH_AT_MS`].
+pub fn frame_plan() -> Vec<PlanStep> {
+    let mut out = Vec::new();
+    let mut at = FIRST_FRAME_MS;
+    while at <= LAST_FRAME_MS {
+        out.push(PlanStep::Frame { at });
+        if at == FINISH_AT_MS {
+            out.push(PlanStep::Finish { at });
+        }
+        at += FRAME_STEP_MS;
+    }
+    out
+}
+
+/// The steps of a text theme run: the screen at [`SETTLE_MS`], then the end
+/// of the boot and the screen twice more (the fullest screen wins,
+/// [`TextScreen::filled`]).
+pub fn text_plan() -> Vec<PlanStep> {
+    vec![
+        PlanStep::Frame { at: SETTLE_MS },
+        PlanStep::Finish { at: SETTLE_MS },
+        PlanStep::Frame {
+            at: SETTLE_MS + 500,
+        },
+        PlanStep::Frame {
+            at: SETTLE_MS + 1000,
+        },
+    ]
+}
+
 /// After the last frame (or [`SETTLE_MS`] for a text theme) a screen with
 /// nothing on it is waited for this much longer.
 const CONTENT_GRACE_MS: u64 = 2000;
@@ -99,7 +166,7 @@ pub const PICTURE_SIZE: (i64, i64) = (640, 360);
 pub const BIG_SCALE: f64 = 3.0;
 
 /// The rendering rules stamp: part of the tile cache key.
-pub const SHOT_STYLE: &str = "plymouth-shot-v2";
+pub const SHOT_STYLE: &str = "plymouth-shot-v3";
 
 /// Theme modules that draw on the terminal rather than on the renderer.
 pub const TEXT_MODULES: &[&str] = &["text", "tribar", "details"];
@@ -182,8 +249,11 @@ pub fn kernel_command_line(name: &str) -> String {
 /// directory, `$5` "1" — link the theme, `$6` the pseudo terminal, `$7` the
 /// kernel command line, `$8` "1" — ask for a password.
 ///
-/// It prints `ready <daemon pid>` once the splash is shown and keeps the
-/// daemon until its input closes. Exit codes above 9 name the failed step.
+/// It prints `ready <daemon pid>` once the splash is shown (the pid is of the
+/// run's own pid namespace) and keeps the daemon until its input closes or
+/// gives an empty line; a line `finish` tells the daemon to quit in the
+/// background (it takes the splash to its end first, see "The end of the
+/// boot"). Exit codes above 9 name the failed step.
 pub const SANDBOX_SCRIPT: &str = r#"set -u
 if [ -d /run/plymouth ]; then
   mount -t tmpfs -o mode=0755 rexon-plymouth /run/plymouth || exit 10
@@ -211,7 +281,12 @@ if [ "$8" = 1 ]; then
   "$2" ask-for-password </dev/null >/dev/null 2>&1 &
 fi
 echo "ready $daemon"
-read -r _ || true
+while read -r cmd; do
+  case "$cmd" in
+    finish) "$2" quit 2>/dev/null & ;;
+    *) break ;;
+  esac
+done
 "$2" quit 2>/dev/null
 wait "$daemon"
 "#;
@@ -273,6 +348,9 @@ impl ShotSetup {
             "--map-root-user".into(),
             "--net".into(),
             "--mount".into(),
+            "--pid".into(),
+            "--fork".into(),
+            "--kill-child".into(),
             "--".into(),
             "/bin/sh".into(),
             "-c".into(),
@@ -312,7 +390,16 @@ fn userns_usable(unshare: &str) -> bool {
     static PROBE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *PROBE.get_or_init(|| {
         std::process::Command::new(unshare)
-            .args(["--map-root-user", "--net", "--mount", "--", "true"])
+            .args([
+                "--map-root-user",
+                "--net",
+                "--mount",
+                "--pid",
+                "--fork",
+                "--kill-child",
+                "--",
+                "true",
+            ])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
@@ -386,6 +473,15 @@ impl TextScreen {
         self.cells
             .iter()
             .any(|c| (c.ch != ' ' && !c.ch.is_control()) || c.bg.is_some_and(|b| b != 0))
+    }
+
+    /// How much is on the screen: the cells with a character or a coloured
+    /// background (of two screens of a text theme the fuller one is kept).
+    pub fn filled(&self) -> usize {
+        self.cells
+            .iter()
+            .filter(|c| (c.ch != ' ' && !c.ch.is_control()) || c.bg.is_some_and(|b| b != 0))
+            .count()
     }
 
     /// Feed bytes written to the terminal.
@@ -814,48 +910,86 @@ impl Bench {
         let result = (|| {
             run.wait_ready()?;
             let ready = Instant::now();
+            let wait_until = |at: u64| {
+                std::thread::sleep(Duration::from_millis(at).saturating_sub(ready.elapsed()));
+            };
             if text {
-                loop {
-                    let elapsed = ready.elapsed();
-                    if elapsed >= Duration::from_millis(SETTLE_MS) {
-                        let screen = reader.snapshot();
-                        if screen.has_content() {
-                            return Ok(Shot::Text(screen));
+                // The fullest of the screens of the plan; the earliest of equal ones.
+                let mut best: Option<TextScreen> = None;
+                for step in text_plan() {
+                    match step {
+                        PlanStep::Finish { at } => {
+                            wait_until(at);
+                            run.finish();
+                        }
+                        PlanStep::Frame { at } => {
+                            wait_until(at);
+                            if run.exited() {
+                                break;
+                            }
+                            let screen = reader.snapshot();
+                            if screen.filled() > best.as_ref().map_or(0, TextScreen::filled) {
+                                best = Some(screen);
+                            }
                         }
                     }
-                    if elapsed >= Duration::from_millis(SETTLE_MS + CONTENT_GRACE_MS) {
-                        return Err(format!("theme {name} showed nothing"));
-                    }
+                }
+                // A theme slow to show anything gets the grace time.
+                let last = SETTLE_MS + 1000 + CONTENT_GRACE_MS;
+                while best.is_none() && ready.elapsed() < Duration::from_millis(last) {
                     if run.exited() {
                         return Err(format!("theme {name}: the splash closed early"));
                     }
                     std::thread::sleep(Duration::from_millis(150));
+                    let screen = reader.snapshot();
+                    if screen.has_content() {
+                        best = Some(screen);
+                    }
                 }
+                return match best {
+                    Some(screen) => Ok(Shot::Text(screen)),
+                    None if run.exited() => Err(format!("theme {name}: the splash closed early")),
+                    None => Err(format!("theme {name} showed nothing")),
+                };
             }
             // The best frame so far: its score and pixels.
-            let mut best: Option<(FrameScore, u32, u32, Vec<u8>)> = None;
-            let mut next = Duration::from_millis(FIRST_FRAME_MS);
-            loop {
-                let wait = next.saturating_sub(ready.elapsed());
-                std::thread::sleep(wait);
+            type Best = Option<(FrameScore, u32, u32, Vec<u8>)>;
+            let mut best: Best = None;
+            let take = |run: &mut Run, best: &mut Best| -> Result<bool, String> {
                 if run.exited() {
-                    break;
+                    return Ok(false);
                 }
                 let (w, h, rgba) = self.stand.grab_screen()?;
                 if frame_has_content(&rgba) {
                     let score = frame_score(w, h, &rgba);
                     // Strictly better only: of equal frames the earliest stays.
                     if best.as_ref().is_none_or(|(b, ..)| score > *b) {
-                        best = Some((score, w, h, rgba));
+                        *best = Some((score, w, h, rgba));
                     }
                 }
-                next += Duration::from_millis(FRAME_STEP_MS);
-                let last = Duration::from_millis(LAST_FRAME_MS);
-                // A theme that is slow to show anything gets the grace time,
-                // frame by frame, and the first frame with content ends it.
-                if next > last
-                    && (best.is_some() || next > last + Duration::from_millis(CONTENT_GRACE_MS))
-                {
+                Ok(true)
+            };
+            for step in frame_plan() {
+                match step {
+                    PlanStep::Finish { at } => {
+                        wait_until(at);
+                        run.finish();
+                    }
+                    PlanStep::Frame { at } => {
+                        wait_until(at);
+                        if !take(&mut run, &mut best)? {
+                            break;
+                        }
+                    }
+                }
+            }
+            // A theme that is slow to show anything gets the grace time, frame by
+            // frame, and the first frame with content ends it.
+            let mut at = LAST_FRAME_MS;
+            while best.is_none() && at < LAST_FRAME_MS + CONTENT_GRACE_MS {
+                at += FRAME_STEP_MS;
+                wait_until(at);
+                if !take(&mut run, &mut best)? {
                     break;
                 }
             }
@@ -989,13 +1123,13 @@ impl PtyReader {
     }
 }
 
-/// One namespace run: its process group, its input (closing it lets the
-/// daemon quit) and the daemon's pid it reported.
+/// One namespace run: its process group (`unshare` and the first process of
+/// the run's pid namespace — killing them ends the whole namespace) and its
+/// input (an empty line lets the daemon quit, `finish` ends the boot).
 struct Run {
     child: std::process::Child,
     stdin: Option<std::process::ChildStdin>,
     lines: std::sync::mpsc::Receiver<String>,
-    daemon: Option<i32>,
 }
 
 impl Run {
@@ -1044,7 +1178,6 @@ impl Run {
             child,
             stdin,
             lines,
-            daemon: None,
         })
     }
 
@@ -1057,8 +1190,7 @@ impl Run {
                 .recv_timeout(left.min(Duration::from_millis(200)))
             {
                 Ok(line) => {
-                    if let Some(pid) = line.strip_prefix("ready ") {
-                        self.daemon = pid.trim().parse().ok();
+                    if line.starts_with("ready ") {
                         return Ok(());
                     }
                 }
@@ -1078,8 +1210,17 @@ impl Run {
         matches!(self.child.try_wait(), Ok(Some(_)))
     }
 
-    /// Let the daemon quit, then stop the whole group and, should the daemon
-    /// have left the group, the daemon by its own pid.
+    /// End the boot: the daemon takes the splash to its end and quits; the
+    /// run itself stays until [`Self::stop`].
+    fn finish(&mut self) {
+        if let Some(stdin) = self.stdin.as_mut() {
+            let _ = writeln!(stdin, "finish");
+        }
+    }
+
+    /// Let the daemon quit, then stop the whole group: `unshare` and the first
+    /// process of the pid namespace — with it the kernel ends every process of
+    /// the namespace, the daemon included.
     fn stop(mut self) {
         if let Some(mut stdin) = self.stdin.take() {
             let _ = stdin.write_all(b"\n");
@@ -1089,19 +1230,6 @@ impl Run {
             std::thread::sleep(Duration::from_millis(50));
         }
         crate::conky_preview::kill_group(&mut self.child);
-        if let Some(pid) = self.daemon {
-            // Only the daemon this run started: its pid came from the script,
-            // and it must still be a plymouthd.
-            let ours = std::fs::read(format!("/proc/{pid}/cmdline"))
-                .map(|c| String::from_utf8_lossy(&c).contains("plymouthd"))
-                .unwrap_or(false);
-            if ours {
-                // SAFETY: a signal to the daemon this run started.
-                unsafe {
-                    libc::kill(pid, libc::SIGKILL);
-                }
-            }
-        }
     }
 }
 
@@ -1187,13 +1315,22 @@ mod tests {
         };
         let argv = setup.sandbox_command("solar", "/x/solar", false, "/dev/pts/9", false);
         assert_eq!(argv[0], "/usr/bin/unshare");
-        for flag in ["--map-root-user", "--net", "--mount"] {
+        // Its own pid namespace too, ended with `unshare`: no daemon outlives
+        // the run.
+        for flag in [
+            "--map-root-user",
+            "--net",
+            "--mount",
+            "--pid",
+            "--fork",
+            "--kill-child",
+        ] {
             assert!(argv.contains(&flag.to_string()), "{flag}");
         }
         // Arguments travel as positional parameters, never inside the script.
-        assert_eq!(argv[7], SANDBOX_SCRIPT);
+        assert_eq!(argv[10], SANDBOX_SCRIPT);
         assert_eq!(
-            &argv[9..],
+            &argv[12..],
             [
                 "/usr/bin/plymouthd",
                 "/usr/bin/plymouth",
@@ -1378,12 +1515,53 @@ mod tests {
     }
 
     #[test]
-    fn the_frame_window_stays_close_to_the_former_single_frame() {
-        // The former single frame was taken at 2.5 s; the window starts
-        // earlier and ends about a second later, at most eight frames.
-        assert!(FIRST_FRAME_MS < SETTLE_MS && LAST_FRAME_MS <= SETTLE_MS + 1200);
-        let frames = (LAST_FRAME_MS - FIRST_FRAME_MS) / FRAME_STEP_MS + 1;
-        assert!((5..=8).contains(&frames), "{frames}");
+    fn the_frame_plan_moves_the_boot_from_its_start_to_its_end() {
+        let plan = frame_plan();
+        let frames: Vec<u64> = plan
+            .iter()
+            .filter_map(|s| match s {
+                PlanStep::Frame { at } => Some(*at),
+                _ => None,
+            })
+            .collect();
+        // At most twelve frames, all within six seconds.
+        assert_eq!(frames.first(), Some(&FIRST_FRAME_MS));
+        assert_eq!(frames.last(), Some(&LAST_FRAME_MS));
+        assert!(frames.len() <= 12 && LAST_FRAME_MS <= 6000, "{frames:?}");
+        // The start of a boot and its end: frames before and after the one
+        // finish, in time order.
+        let finish: Vec<u64> = plan
+            .iter()
+            .filter_map(|s| match s {
+                PlanStep::Finish { at } => Some(*at),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(finish, [FINISH_AT_MS]);
+        assert!(frames.iter().filter(|f| **f <= FINISH_AT_MS).count() >= 5);
+        assert!(frames.iter().filter(|f| **f > FINISH_AT_MS).count() >= 4);
+        for pair in plan.windows(2) {
+            let at = |s: &PlanStep| match s {
+                PlanStep::Frame { at } | PlanStep::Finish { at } => *at,
+            };
+            assert!(at(&pair[0]) <= at(&pair[1]), "{pair:?}");
+        }
+        let text = text_plan();
+        assert_eq!(text.first(), Some(&PlanStep::Frame { at: SETTLE_MS }));
+        assert!(text.contains(&PlanStep::Finish { at: SETTLE_MS }));
+        assert!(matches!(text.last(), Some(PlanStep::Frame { at }) if *at > SETTLE_MS));
+        // The script ends the boot in the background and keeps the run.
+        assert!(SANDBOX_SCRIPT.contains("finish) \"$2\" quit 2>/dev/null & ;;"));
+    }
+
+    #[test]
+    fn the_fuller_text_screen_counts_more() {
+        let mut a = TextScreen::new(80, 25);
+        a.feed(b"\x1b[25;2f\x1b[47m \x1b[40m");
+        let mut b = a.clone();
+        b.feed(b"\x1b[25;3f\x1b[44m   \x1b[40m");
+        assert_eq!(a.filled(), 1);
+        assert_eq!(b.filled(), 4);
     }
 
     #[test]

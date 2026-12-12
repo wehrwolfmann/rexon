@@ -22,6 +22,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import org.rexon.gui 1.0
 
 ColumnLayout {
     id: section
@@ -857,6 +858,8 @@ ColumnLayout {
 
                     RexonSlider {
                         id: sizeSlider
+                        // The label is the text before the slider, not its own.
+                        Accessible.name: (section.texts.sample_size || "%1").replace("%1", section.sampleSize)
                         Layout.fillWidth: true
                         pal: section.pal
                         from: section.lib.sample ? section.lib.sample.min : 12
@@ -954,8 +957,10 @@ ColumnLayout {
                             source: "file://" + encodeURI(styleRow.modelData.file).replace(/#/g, "%23")
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
+                        // «Disable» / «❌» right after the style's name, in one
+                        // column for all styles (`RexonListRow.qml`).
+                        RexonListRow {
+                            alignIn: styleRow.parent
                             spacing: 6
 
                             RexonText {
@@ -965,7 +970,7 @@ ColumnLayout {
                                 elide: Text.ElideRight
                                 color: section.colTextSecondary
                                 ToolTip.visible: styleHover.hovered
-                                ToolTip.text: styleRow.modelData.file
+                                ToolTip.text: HomePaths.shown(styleRow.modelData.file)
                                 HoverHandler { id: styleHover }
                             }
 
@@ -1236,19 +1241,21 @@ ColumnLayout {
                     Repeater {
                         model: dupGroup.modelData.copies
 
-                        delegate: RowLayout {
+                        // Where the copy lives and «Delete» right after its path
+                        // (`RexonListRow.qml`).
+                        delegate: RexonListRow {
                             id: copyRow
                             required property var modelData
-                            Layout.fillWidth: true
+                            alignIn: dupGroup.parent
                             spacing: 8
 
                             RexonText {
                                 Layout.fillWidth: true
-                                text: copyRow.modelData.file
+                                text: HomePaths.shown(copyRow.modelData.file)
                                 elide: Text.ElideMiddle
                                 color: section.colText
                                 ToolTip.visible: copyHover.hovered
-                                ToolTip.text: copyRow.modelData.file
+                                ToolTip.text: HomePaths.shown(copyRow.modelData.file)
                                 HoverHandler { id: copyHover }
                             }
 

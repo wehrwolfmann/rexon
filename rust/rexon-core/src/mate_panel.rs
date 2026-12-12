@@ -30,7 +30,12 @@
 //!   is greeted by the panel with a "There was a problem loading the applet…"
 //!   dialog — the person got a panel without a menu and an error dialog.
 //!
-//! So before applying, the layout is PREPARED ([`prepare`]):
+//! So the missing parts that can be installed are installed first, without a
+//! question — from the repositories behind the password window, from AUR
+//! through the shared build queue, the same way as "Panel applets" and
+//! "Application menu" do it ([`layout_plan`], [`apply_with_parts`]); under
+//! the layout it is said in neutral words what will be installed. Then the
+//! layout is PREPARED ([`prepare`]) for what is really on the system:
 //! `relative-to-edge=end` → `panel-right-stick=true`, unknown keys and groups
 //! are removed, a missing menu → MATE's built-in menu button, missing
 //! indicators → the clock, other missing applets and launchers of programs that
@@ -527,9 +532,13 @@ impl PartsOffer {
     }
 }
 
-/// What of the missing `missing` can be installed in family `family`. An empty
-/// family — Rexon does not install packages here (SteamOS, an immutable system,
-/// an unknown package manager).
+/// What of the missing `missing` Rexon installs by itself in family `family`
+/// before applying (the owner's rule: missing programs are installed right
+/// away, without a "Yes/No"; the protection is the password window). An empty
+/// family — Rexon does not install packages here (SteamOS, an immutable
+/// system, an unknown package manager). An AUR package without a maintainer
+/// is not built, as in "Panel applets" (`mate_applets`): nobody keeps it up to
+/// date and it may not build — the layout uses its stand-in instead.
 pub fn parts_offer(missing: &[String], family: &str) -> PartsOffer {
     let mut offer = PartsOffer::default();
     for iid in missing {
@@ -541,16 +550,19 @@ pub fn parts_offer(missing: &[String], family: &str) -> PartsOffer {
                 }
                 true
             }
-            PartSource::Aur { package, orphan } => {
+            PartSource::Aur {
+                package,
+                orphan: false,
+            } => {
                 if !offer.aur.iter().any(|(x, _)| x == package) {
-                    offer.aur.push((package.to_string(), orphan));
+                    offer.aur.push((package.to_string(), false));
                 }
                 if !offer.aur_labels.contains(&label) {
                     offer.aur_labels.push(label.clone());
                 }
                 true
             }
-            PartSource::Missing => false,
+            PartSource::Aur { orphan: true, .. } | PartSource::Missing => false,
         };
         if added && !offer.labels.contains(&label) {
             offer.labels.push(label);
@@ -559,72 +571,56 @@ pub fn parts_offer(missing: &[String], family: &str) -> PartsOffer {
     offer
 }
 
-impl PartsOffer {
-    /// What Rexon installs BY ITSELF, without a question (the owner's decision of
-    /// 24.10; the protection is the polkit password dialog): packages from the
-    /// official repositories. Building from AUR without a question is not allowed —
-    /// that stays with [`parts_question`].
-    pub fn repo_only(&self) -> PartsOffer {
-        let labels = self
-            .labels
+/// The lines under a layout about what applying it installs — the same words
+/// as on the applet cards (`mate_applets`): from the repositories, built from
+/// AUR. Empty — nothing to install.
+pub fn install_lines(offer: &PartsOffer) -> Vec<String> {
+    let aur: Vec<String> = offer.aur.iter().map(|(n, _)| n.clone()).collect();
+    crate::aur_install::install_lines(&offer.repo, &aur)
+}
+
+/// What applying a layout does on this system.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LayoutPlan {
+    /// The missing parts installed BEFORE applying ([`apply_with_parts`]).
+    pub offer: PartsOffer,
+    /// The neutral lines about that ([`install_lines`]).
+    pub install: Vec<String>,
+    /// What still differs from the layout's design once they are installed:
+    /// the stand-ins of parts that cannot be installed here ([`prepare`]).
+    pub notes: Vec<String>,
+}
+
+/// The plan of applying layout `text`: `installed` — applets on the system
+/// ([`installed_applets`]), `family` — as in [`parts_offer`], `file_exists` —
+/// as in [`prepare`]. The notes are those of the layout with the offered
+/// parts in place; if installing fails, [`apply_with_parts`] applies the
+/// layout with the stand-ins of what is really there and says so.
+pub fn layout_plan(
+    text: &str,
+    installed: &BTreeSet<String>,
+    family: &str,
+    file_exists: &dyn Fn(&str) -> bool,
+) -> LayoutPlan {
+    let missing = missing_parts(text, installed);
+    let offer = parts_offer(&missing, family);
+    let mut after = installed.clone();
+    after.extend(
+        missing
             .iter()
-            .filter(|l| !self.aur_labels.contains(l))
-            .cloned()
-            .collect();
-        PartsOffer {
-            repo: self.repo.clone(),
-            aur: Vec::new(),
-            labels,
-            aur_labels: Vec::new(),
-        }
+            .filter(|iid| !parts_offer(std::slice::from_ref(*iid), family).is_empty())
+            .cloned(),
+    );
+    LayoutPlan {
+        install: install_lines(&offer),
+        notes: prepare(text, &after, file_exists).notes,
+        offer,
     }
 }
 
-/// The question before applying layout `id` that lacks parts: (title, text).
-/// It is asked only about building from AUR: repository packages are installed
-/// without it. `None` — there is nothing to ask about.
-pub fn parts_question(id: &str, offer: &PartsOffer) -> Option<(String, String)> {
-    if offer.aur.is_empty() {
-        return None;
-    }
-    let mut parts = vec![trf(
-        "The “%1” layout needs %2. Install them together with the layout?",
-        &[&title_of(id), &offer.labels.join(", ")],
-    )];
-    if !offer.repo.is_empty() {
-        parts.push(trf(
-            "Packages: %1 (an administrator password may be requested).",
-            &[&offer.repo.join(", ")],
-        ));
-    }
-    if !offer.aur.is_empty() {
-        let names: Vec<&str> = offer.aur.iter().map(|(n, _)| n.as_str()).collect();
-        parts.push(trf(
-            "Built from AUR: %1 — this takes a few minutes.",
-            &[&names.join(", ")],
-        ));
-        let orphans: Vec<&str> = offer
-            .aur
-            .iter()
-            .filter(|(_, o)| *o)
-            .map(|(n, _)| n.as_str())
-            .collect();
-        if !orphans.is_empty() {
-            parts.push(trf(
-                "%1 has no maintainer in AUR: nobody keeps the package up to date, and it may fail to build.",
-                &[&orphans.join(", ")],
-            ));
-        }
-    }
-    parts.push(tr(
-        "“No” — the parts from AUR are replaced, as described under the layout.",
-    ));
-    Some((tr("Install the missing parts?"), parts.join("\n\n")))
-}
-
-/// An offer for the live system: the family and the prohibitions — as for the
-/// Conky package (`de_apply::live_conky_package`).
-pub fn live_parts_offer(io: &dyn LookIo, ctx: &PanelCtx, id: &str) -> PartsOffer {
+/// What applying layout `id` installs first in family `family` (empty — the
+/// layout is not found, or there is nothing to install).
+pub fn offer_for(io: &dyn LookIo, ctx: &PanelCtx, id: &str, family: &str) -> PartsOffer {
     let Some((_, path)) = list_layouts(io, ctx)
         .into_iter()
         .find(|(name, _)| name == id)
@@ -634,14 +630,14 @@ pub fn live_parts_offer(io: &dyn LookIo, ctx: &PanelCtx, id: &str) -> PartsOffer
     let Some(text) = io.read(&path) else {
         return PartsOffer::default();
     };
-    let detector = crate::system::DistroDetector::detect_live();
-    let family = if detector.is_steamos() || detector.is_immutable() {
-        String::new()
-    } else {
-        detector.family_live().as_str().to_string()
-    };
     let installed = installed_applets(io, &ctx.applet_dirs);
-    parts_offer(&missing_parts(&text, &installed), &family)
+    layout_plan(&text, &installed, family, &|p: &str| io.read(p).is_some()).offer
+}
+
+/// [`offer_for`] on the live system: the family and the prohibitions — as for
+/// the applets (`app_menu::live_family`).
+pub fn live_parts_offer(io: &dyn LookIo, ctx: &PanelCtx, id: &str) -> PartsOffer {
+    offer_for(io, ctx, id, &crate::app_menu::live_family())
 }
 
 /// Install part packages from the official repositories (password dialog) — the
@@ -1226,7 +1222,10 @@ pub struct LayoutEntry {
     pub id: String,
     pub title: String,
     pub description: String,
-    /// What will differ from the layout's design (replaced, skipped).
+    /// What applying installs first, in neutral words ([`install_lines`]).
+    pub install: Vec<String>,
+    /// What will differ from the layout's design (replaced, skipped) even
+    /// after that.
     pub notes: Vec<String>,
     /// On the panel now (by its composition, [`current_layout`]).
     pub current: bool,
@@ -1429,8 +1428,9 @@ pub fn current_layout(
         .map(|id| id.to_string())
 }
 
-/// Section snapshot.
-pub fn read_state(io: &dyn LookIo, ctx: &PanelCtx) -> PanelState {
+/// Section snapshot; `family` — the distribution family
+/// (`system::PkgFamily::as_str`, empty — Rexon installs no packages here).
+pub fn read_state(io: &dyn LookIo, ctx: &PanelCtx, family: &str) -> PanelState {
     let mut st = PanelState {
         available: false,
         layouts: Vec::new(),
@@ -1476,7 +1476,9 @@ pub fn read_state(io: &dyn LookIo, ctx: &PanelCtx) -> PanelState {
             Some((_, _, desc)) => tr(desc),
             None => auto_description(&text),
         };
-        let mut notes = prepare(&text, &installed, &exists).notes;
+        let LayoutPlan {
+            install, mut notes, ..
+        } = layout_plan(&text, &installed, family, &exists);
         let dock = path
             .strip_suffix(".layout")
             .map(|p| format!("{p}.dock"))
@@ -1493,6 +1495,7 @@ pub fn read_state(io: &dyn LookIo, ctx: &PanelCtx) -> PanelState {
             title: title_of(&id),
             current: id == current,
             description,
+            install,
             notes,
             path,
             id,
@@ -2698,7 +2701,7 @@ Name=Show Desktop
         // On the panel: the classic layout, as mate-panel loaded it ("zeta" has
         // the same panels, `default-layout` decides between the two).
         m.panel_dump = Some(as_dump(DEFAULT));
-        let st = read_state(&m, &ctx);
+        let st = read_state(&m, &ctx, "");
         assert!(st.available);
         let ids: Vec<&str> = st.layouts.iter().map(|l| l.id.as_str()).collect();
         assert_eq!(ids, ["redmond", "default", "zeta"]);
@@ -2723,7 +2726,7 @@ Name=Show Desktop
             "[Toplevel top]\norientation=top\n\n[Object clock]\nobject-type=applet\n\
                                      applet-iid=ClockAppletFactory::ClockApplet\ntoplevel-id=top\n",
         ));
-        let st = read_state(&m, &ctx);
+        let st = read_state(&m, &ctx, "");
         assert!(st.layouts.iter().all(|l| !l.current), "{:?}", st.layouts);
         assert_eq!(st.current_title, "");
         // "Like Windows" as Rexon applied it here (the menu button and the clock
@@ -2731,7 +2734,7 @@ Name=Show Desktop
         let installed = installed_applets(&m, &ctx.applet_dirs);
         let prepared = prepare(REDMOND, &installed, &|p: &str| m.read(p).is_some()).text;
         m.panel_dump = Some(as_dump(&prepared));
-        let st = read_state(&m, &ctx);
+        let st = read_state(&m, &ctx, "");
         let marked: Vec<&str> = st
             .layouts
             .iter()
@@ -2742,7 +2745,7 @@ Name=Show Desktop
         assert_eq!(st.current_title, tr("Like Windows"));
         // Without dconf there is no telling — no mark rather than a wrong one.
         m.dconf_fails = true;
-        assert!(read_state(&m, &ctx).layouts.iter().all(|l| !l.current));
+        assert!(read_state(&m, &ctx, "").layouts.iter().all(|l| !l.current));
     }
 
     #[test]
@@ -2784,7 +2787,7 @@ Name=Show Desktop
     fn section_is_hidden_outside_mate() {
         let (m, mut ctx) = machine();
         ctx.de = "xfce".into();
-        assert!(!read_state(&m, &ctx).available);
+        assert!(!read_state(&m, &ctx, "").available);
     }
 
     #[test]
@@ -2807,7 +2810,7 @@ Name=Show Desktop
         let dump = runs.iter().position(|r| r[0] == "dconf").unwrap();
         assert!(dump < runs.len() - 1);
         drop(runs);
-        assert!(read_state(&m, &ctx).can_restore);
+        assert!(read_state(&m, &ctx, "").can_restore);
     }
 
     #[test]
@@ -2962,40 +2965,26 @@ Name=Show Desktop
             !arch.aur.iter().any(|(p, _)| p.contains("brisk")),
             "{arch:?}"
         );
-        assert!(arch
-            .aur
-            .contains(&("mate-indicator-applet".to_string(), true)));
+        // An AUR package without a maintainer is not built, as in "Panel
+        // applets": the layout keeps its stand-in (the clock).
+        assert!(
+            !arch.aur.iter().any(|(p, _)| p == "mate-indicator-applet"),
+            "{arch:?}"
+        );
+        assert!(arch.aur.iter().all(|(_, orphan)| !orphan), "{arch:?}");
         assert!(arch.repo.contains(&"mate-applets".to_string()), "{arch:?}");
-        let (title, text) = parts_question("redmond", &arch).expect("есть что собирать из AUR");
-        assert!(!title.is_empty());
-        assert!(text.contains("AUR"), "{text}");
-        assert!(
-            text.contains("mate-indicator-applet"),
-            "сирота названа: {text}"
-        );
-        // Only what comes from the repositories is installed by itself, without a question.
-        let auto = arch.repo_only();
-        assert!(auto.aur.is_empty() && auto.repo == arch.repo, "{auto:?}");
-        assert!(
-            !auto.labels.is_empty() && auto.labels.iter().all(|l| !arch.aur_labels.contains(l)),
-            "{auto:?}"
-        );
 
         let debian = parts_offer(&missing, "debian");
         assert!(
             debian.aur.is_empty() && debian.repo.contains(&"mate-menu".to_string()),
             "{debian:?}"
         );
-        // Everything is in the repositories — there is no question, the parts install
-        // themselves.
-        assert!(parts_question("redmond", &debian).is_none());
-        // Fedora: there are no indicators and no Mint menu — the question is only
-        // about what exists.
+        // Fedora has no Mint menu: nothing to install.
         let fedora = parts_offer(
             &["MintMenuAppletFactory::MintMenuApplet".to_string()],
             "fedora",
         );
-        assert!(fedora.is_empty() && parts_question("redmond", &fedora).is_none());
+        assert!(fedora.is_empty());
         // An immutable system / an unknown package manager — do not offer.
         assert!(parts_offer(&missing, "").is_empty());
     }
@@ -3069,8 +3058,16 @@ Name=Show Desktop
             MATE_MENU_IID.to_string(),
             "IndicatorAppletCompleteFactory::IndicatorAppletComplete".to_string(),
         ];
-        let offer = parts_offer(&missing, "arch");
-        assert_eq!(offer.aur.len(), 2, "{offer:?}");
+        // Two parts built from AUR (an orphan is no longer offered by
+        // `parts_offer`, the offer is written out by hand).
+        let offer = PartsOffer {
+            aur: vec![
+                ("mate-menu".into(), false),
+                ("mate-indicator-applet".into(), false),
+            ],
+            labels: missing.iter().map(|i| applet_label(i)).collect(),
+            ..PartsOffer::default()
+        };
         let mut asked = Vec::new();
         let out = apply_with_parts(&m, &ctx, "redmond", &offer, &mut |o: &PartsOffer| {
             asked.extend(o.aur.iter().map(|(n, _)| n.clone()));
@@ -3194,7 +3191,190 @@ Name=Show Desktop
             m.read(&path).as_deref(),
             Some("[general]\ntoplevel-id-list=['top']\n")
         );
-        assert!(read_state(&m, &ctx).can_restore);
+        assert!(read_state(&m, &ctx, "").can_restore);
+    }
+
+    // ── Missing parts are installed, not warned about (06.12.2026) ────────
+
+    /// "Like openSUSE" as mate-panel ships it: the MATE Menu applet first.
+    const OPENSUSE: &str = "[Toplevel bottom]
+expand=true
+orientation=bottom
+size=24
+
+[Object menu]
+object-type=applet
+applet-iid=MateMenuAppletFactory::MateMenuApplet
+toplevel-id=bottom
+position=0
+
+[Object clock]
+object-type=applet
+applet-iid=ClockAppletFactory::ClockApplet
+toplevel-id=bottom
+position=0
+panel-right-stick=true
+";
+
+    /// "Modern": the Brisk menu and the global menu of the program.
+    const CONTEMPORARY: &str = "[Toplevel top]
+expand=true
+orientation=top
+size=28
+
+[Object briskmenu]
+object-type=applet
+applet-iid=BriskMenuFactory::BriskMenu
+toplevel-id=top
+position=0
+
+[Object appmenu]
+applet-iid=AppmenuAppletFactory::AppmenuApplet
+object-type=applet
+toplevel-id=top
+position=10
+";
+
+    fn no_files(_: &str) -> bool {
+        false
+    }
+
+    /// Owner's report 06.12.2026: "Like openSUSE" said in orange that the MATE
+    /// Menu is not installed and a plain menu button will be used, while
+    /// "Application menu" builds the same mate-menu by itself. Now the plan of
+    /// applying installs it first, and the line under the layout says so in
+    /// the words of the applet cards — no warning.
+    #[test]
+    fn layout_plan_installs_the_missing_menu_instead_of_warning() {
+        let plan = layout_plan(OPENSUSE, &plain_mate(), "arch", &no_files);
+        assert_eq!(plan.offer.aur, [("mate-menu".to_string(), false)]);
+        assert!(plan.offer.repo.is_empty(), "{plan:?}");
+        assert_eq!(
+            plan.install,
+            [trf(
+                "Will be built from AUR: %1 — this takes a few minutes.",
+                &[&"mate-menu"]
+            )]
+        );
+        assert!(plan.notes.is_empty(), "no stand-in is announced: {plan:?}");
+        // From the repositories elsewhere — the other line of the cards.
+        let plan = layout_plan(OPENSUSE, &plain_mate(), "debian", &no_files);
+        assert_eq!(plan.offer.repo, ["mate-menu"]);
+        assert_eq!(
+            plan.install,
+            [trf(
+                "Will be installed from your distribution's repositories: %1.",
+                &[&"mate-menu"]
+            )]
+        );
+        // Rexon installs nothing here (SteamOS, an immutable system): the old,
+        // honest stand-in note stays.
+        let plan = layout_plan(OPENSUSE, &plain_mate(), "", &no_files);
+        assert!(plan.offer.is_empty() && plan.install.is_empty(), "{plan:?}");
+        assert_eq!(
+            plan.notes,
+            [trf(
+                "%1 is not installed — the standard MATE menu button will be used instead.",
+                &[&capitalize(&applet_label(MATE_MENU_IID))]
+            )]
+        );
+    }
+
+    /// "Modern": the global menu is built from AUR instead of being left out,
+    /// and the Brisk menu (abandoned, never installed) becomes the MATE Menu
+    /// that is installed with it.
+    #[test]
+    fn layout_plan_of_modern_builds_the_global_menu() {
+        let plan = layout_plan(CONTEMPORARY, &plain_mate(), "arch", &no_files);
+        let aur: Vec<&str> = plan.offer.aur.iter().map(|(p, _)| p.as_str()).collect();
+        assert_eq!(aur, ["mate-menu", "vala-panel-appmenu-mate"]);
+        assert!(!aur.iter().any(|p| p.contains("brisk")));
+        assert_eq!(
+            plan.install,
+            [trf(
+                "Will be built from AUR: %1 — this takes a few minutes.",
+                &[&"mate-menu, vala-panel-appmenu-mate"]
+            )]
+        );
+        assert_eq!(
+            plan.notes,
+            [tr(
+                "The Brisk menu is no longer supported — the MATE Menu will be used instead."
+            )]
+        );
+        // Fedora has neither: what cannot be installed is still told honestly.
+        let plan = layout_plan(CONTEMPORARY, &plain_mate(), "fedora", &no_files);
+        assert_eq!(plan.offer.repo, ["mate-menu"]);
+        assert!(
+            plan.notes.contains(&trf(
+                "Not installed and will be left out: %1.",
+                &[&applet_label("AppmenuAppletFactory::AppmenuApplet")]
+            )),
+            "{plan:?}"
+        );
+    }
+
+    /// The section snapshot carries the neutral install line, and the stand-in
+    /// note is gone from the layout that gets its part installed.
+    #[test]
+    fn state_shows_what_applying_installs() {
+        let (m, ctx) = machine();
+        m.write(&format!("{SYSTEM_LAYOUTS_DIR}/opensuse.layout"), OPENSUSE);
+        let st = read_state(&m, &ctx, "arch");
+        let suse = st.layouts.iter().find(|l| l.id == "opensuse").unwrap();
+        assert_eq!(
+            suse.install,
+            [trf(
+                "Will be built from AUR: %1 — this takes a few minutes.",
+                &[&"mate-menu"]
+            )]
+        );
+        assert!(suse.notes.is_empty(), "{suse:?}");
+        // And applying asks for exactly that package.
+        assert_eq!(
+            offer_for(&m, &ctx, "opensuse", "arch").aur,
+            [("mate-menu".to_string(), false)]
+        );
+        assert!(offer_for(&m, &ctx, "opensuse", "").is_empty());
+    }
+
+    /// The build failed (no network, the password window closed for the
+    /// repositories is "changed my mind" and covered above): the layout is
+    /// applied with the old stand-in — the plain menu button — and the result
+    /// says what did not install and what is used instead.
+    #[test]
+    fn failed_install_keeps_the_old_stand_in() {
+        let (m, ctx) = machine();
+        m.write(&format!("{SYSTEM_LAYOUTS_DIR}/opensuse.layout"), OPENSUSE);
+        let offer = offer_for(&m, &ctx, "opensuse", "arch");
+        let mut asked = Vec::new();
+        let out = apply_with_parts(&m, &ctx, "opensuse", &offer, &mut |o: &PartsOffer| {
+            asked.extend(o.aur.iter().map(|(p, _)| p.clone()));
+            vec![failed("mate-menu", "no network")]
+        });
+        assert_eq!(asked, ["mate-menu"]);
+        assert!(out.text.starts_with('⚠') && out.retry, "{out:?}");
+        assert!(
+            out.text.contains(&trf(
+                "%1 wasn't installed: %2.",
+                &[&"mate-menu", &"no network"]
+            )),
+            "{out:?}"
+        );
+        assert!(
+            out.text.contains(&trf(
+                "%1 is not installed — the standard MATE menu button will be used instead.",
+                &[&capitalize(&applet_label(MATE_MENU_IID))]
+            )),
+            "{out:?}"
+        );
+        let copy = m
+            .read(&format!("{}/rexon-opensuse.layout", ctx.copies_dir()))
+            .unwrap();
+        let groups = parse_keyfile(&copy);
+        let menu = object(&groups, "menu").unwrap();
+        assert_eq!(menu.get("object-type"), Some("menu"));
+        assert_eq!(menu.get("applet-iid"), None);
     }
 
     // ── Brisk menu on the live panel ──────────────────────────────────────

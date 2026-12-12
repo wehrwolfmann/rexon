@@ -1,0 +1,7 @@
+Windows theme test files: robot-mini.themepack, Robot Folder.ico,
+truncated.ico and the "Моя тема" folder.
+
+Every picture, icon, cursor and .theme text here was drawn or written from
+scratch for Rexon's tests; nothing comes from Microsoft or any third-party
+theme. The files are dedicated to the public domain under CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/

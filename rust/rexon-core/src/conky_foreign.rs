@@ -724,26 +724,6 @@ pub fn launch_path(io: &dyn LookIo, ctx: &Ctx, id: &str) -> Option<String> {
     Some(format!("{}:{rest}", dirs.join(":")))
 }
 
-/// An autostart entry that starts the widget with `dirs` (the guard, the
-/// stand-ins) first in `PATH`: `Exec=env PATH=<dirs>:<the usual folders> …`. At login the
-/// session `PATH` is not known, so the usual folders are written out.
-pub fn autostart_with_path(desktop: &str, ctx: &Ctx, dirs: &str) -> String {
-    let path = format!(
-        "{dirs}:{}/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/bin",
-        ctx.home.trim_end_matches('/')
-    );
-    let arg = crate::installer::desktop_exec_arg(&format!("PATH={path}"));
-    desktop
-        .lines()
-        .map(|l| match l.strip_prefix("Exec=") {
-            Some(rest) if !rest.starts_with("env PATH=") => format!("Exec=env {arg} {rest}"),
-            _ => l.to_string(),
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-        + if desktop.ends_with('\n') { "\n" } else { "" }
-}
-
 // ════════════════════════════════════════════════════════════════════════════
 //  Texts
 // ════════════════════════════════════════════════════════════════════════════
@@ -1166,24 +1146,6 @@ mod tests {
             (true, "real-pkexec pkill -f conky -c /w/a.conf".to_string())
         );
         let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn autostart_entry_gets_path() {
-        let ctx = Ctx {
-            home: "/h".into(),
-            xdg_config_home: None,
-            wayland: false,
-            de: "mate".into(),
-        };
-        let e = "[Desktop Entry]\nExec=sh -c \"x\" a\nName=W\n";
-        let out = autostart_with_path(e, &ctx, "/h/.local/share/rexon/conky-shims");
-        assert!(out.contains("Exec=env PATH=/h/.local/share/rexon/conky-shims:/h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/bin sh -c \"x\" a\n"), "{out}");
-        assert_eq!(
-            autostart_with_path(&out, &ctx, "/h/.local/share/rexon/conky-shims"),
-            out,
-            "not twice"
-        );
     }
 
     #[test]

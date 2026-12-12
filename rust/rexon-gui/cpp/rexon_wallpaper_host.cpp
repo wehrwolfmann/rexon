@@ -8,6 +8,7 @@
 
 #include <QHash>
 #include <QImage>
+#include <QMouseEvent>
 #include <QObject>
 #include <QPointer>
 #include <QQuickItem>
@@ -22,6 +23,7 @@
 #include <QVariant>
 #include <QVideoFrame>
 #include <QVideoSink>
+#include <QWheelEvent>
 #include <QWindow>
 
 #include <QGuiApplication>
@@ -328,8 +330,17 @@ void render_scene(Stream &stream)
                        result.pixelSize.width(), result.pixelSize.height(),
                        QImage::Format_RGBA8888);
     // OpenGL puts the first row at the bottom — the frame file expects it at
-    // the top.
-    write_frame(stream, rhi->isYUpInFramebuffer() ? image.flipped(Qt::Vertical) : image);
+    // the top. QImage::flipped() appeared in Qt 6.9 (mirrored() is deprecated
+    // there); Qt 6.8 (Debian 13) has only mirrored(), with the same result.
+    if (!rhi->isYUpInFramebuffer()) {
+        write_frame(stream, image);
+        return;
+    }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    write_frame(stream, image.flipped(Qt::Vertical));
+#else
+    write_frame(stream, image.mirrored(false, true));
+#endif
 }
 
 /// Unlink the previous file and open a fresh inode (see the explanation in
@@ -619,4 +630,96 @@ std::size_t rexon_wp_xcb_connection()
     }
 #endif
     return 0;
+}
+
+namespace
+{
+
+/// The shown top-level window of the host that holds the root point
+/// `physical` (X11 pixels); the host's only windows are its wallpapers.
+QWindow *wallpaper_window_at(const QPoint &physical)
+{
+    const auto windows = QGuiApplication::topLevelWindows();
+    for (QWindow *window : windows) {
+        if (!window->isVisible())
+            continue;
+        const qreal ratio = window->devicePixelRatio();
+        const QPointF logical(physical.x() / ratio, physical.y() / ratio);
+        if (QRectF(window->geometry()).contains(logical))
+            return window;
+    }
+    return nullptr;
+}
+
+void deliver_pointer(std::int32_t kind,
+                     QPoint physical,
+                     std::int32_t button,
+                     std::int32_t dx,
+                     std::int32_t dy)
+{
+    // A release goes where its press went, wherever the pointer is now.
+    static QHash<std::int32_t, QPointer<QWindow>> pressed;
+    static Qt::MouseButtons held;
+    QWindow *window = nullptr;
+    if (kind == 2)
+        window = pressed.take(button).data();
+    if (window == nullptr)
+        window = wallpaper_window_at(physical);
+    const auto qt_button = static_cast<Qt::MouseButton>(button);
+    if (kind == 2)
+        held &= ~Qt::MouseButtons(qt_button);
+    if (window == nullptr)
+        return;
+    const qreal ratio = window->devicePixelRatio();
+    const QPointF global(physical.x() / ratio, physical.y() / ratio);
+    const QPointF local = global - QPointF(window->geometry().topLeft());
+    switch (kind) {
+    case 0: {
+        QMouseEvent move(QEvent::MouseMove, local, local, global, Qt::NoButton, held, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &move);
+        break;
+    }
+    case 1: {
+        // The page sees the pointer arrive before the press, as with a real mouse.
+        QMouseEvent move(QEvent::MouseMove, local, local, global, Qt::NoButton, held, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &move);
+        held |= qt_button;
+        pressed.insert(button, window);
+        QMouseEvent press(QEvent::MouseButtonPress, local, local, global, qt_button, held,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &press);
+        break;
+    }
+    case 2: {
+        QMouseEvent release(QEvent::MouseButtonRelease, local, local, global, qt_button, held,
+                            Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &release);
+        break;
+    }
+    case 3: {
+        QWheelEvent wheel(local, global, QPoint(), QPoint(dx, dy), held, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &wheel);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+} // namespace
+
+void rexon_wp_post_pointer(std::int32_t kind,
+                           std::int32_t x,
+                           std::int32_t y,
+                           std::int32_t button,
+                           std::int32_t dx,
+                           std::int32_t dy)
+{
+    QCoreApplication *app = QCoreApplication::instance();
+    if (app == nullptr)
+        return;
+    const QPoint physical(x, y);
+    QMetaObject::invokeMethod(
+        app, [=]() { deliver_pointer(kind, physical, button, dx, dy); }, Qt::QueuedConnection);
 }

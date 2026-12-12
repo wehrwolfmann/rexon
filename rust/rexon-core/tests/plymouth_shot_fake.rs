@@ -144,3 +144,49 @@ fn a_splash_that_does_not_show_is_an_error_not_a_hang() {
     );
     let _ = std::fs::remove_dir_all(&f.root);
 }
+
+#[test]
+fn no_daemon_outlives_a_run_whose_owner_died() {
+    // Rexon stopped in the middle of a frame (the window closed, a robot stand
+    // torn down): only `unshare` gets killed — its parent-death signal. The
+    // daemon must go with it, not stay adopted by the session manager.
+    let Some(f) = fake("orphan", "#!/bin/sh\nexit 0\n") else {
+        return;
+    };
+    let pty = f.root.join("tty");
+    std::fs::write(&pty, "").unwrap();
+    let argv = f.setup.sandbox_command(
+        "fakesplash",
+        &f.theme.to_string_lossy(),
+        true,
+        &pty.to_string_lossy(),
+        false,
+    );
+    let mut child = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("unshare");
+    let mut out = std::io::BufReader::new(child.stdout.take().unwrap());
+    let mut line = String::new();
+    std::io::BufRead::read_line(&mut out, &mut line).unwrap();
+    assert!(line.starts_with("ready "), "{line:?}");
+    assert!(!daemons_left(&f.root).is_empty(), "the fake daemon runs");
+    // SAFETY: a signal to the child this test started.
+    unsafe {
+        libc::kill(child.id() as i32, libc::SIGKILL);
+    }
+    let _ = child.wait();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while !daemons_left(&f.root).is_empty() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(
+        daemons_left(&f.root).is_empty(),
+        "{:?}",
+        daemons_left(&f.root)
+    );
+    let _ = std::fs::remove_dir_all(&f.root);
+}

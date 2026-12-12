@@ -208,6 +208,116 @@ pub fn own_bin(binary: &str) -> Option<String> {
     own_layout().map(|l| format!("{}/{binary}", l.bin_dir))
 }
 
+/// The directory of the `libQt6Core` mapped in `maps` (the text of
+/// `/proc/<pid>/maps`); `None` — no Qt is mapped.
+pub fn qt_core_dir(maps: &str) -> Option<String> {
+    let core = maps
+        .lines()
+        .filter_map(|line| line.split_whitespace().nth(5))
+        .find(|path| {
+            Path::new(path)
+                .file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("libQt6Core.so"))
+        })?;
+    Path::new(core)
+        .parent()
+        .map(|d| d.to_string_lossy().into_owned())
+}
+
+/// Whether the `libQt6Core` mapped in `maps` (the text of `/proc/<pid>/maps`)
+/// is the distribution's: it lies in the library directory of one of the
+/// distribution Qt locations ([`crate::kdecoration::QML_IMPORT_DIRS`] without
+/// `/qt6/qml`). No Qt mapped — `true`, nothing says otherwise.
+pub fn qt_core_is_system(maps: &str) -> bool {
+    let Some(dir) = qt_core_dir(maps) else {
+        return true;
+    };
+    crate::kdecoration::QML_IMPORT_DIRS
+        .iter()
+        .filter_map(|qml| qml.strip_suffix("/qt6/qml"))
+        .any(|lib| dir == lib)
+}
+
+/// The library directory of the Qt this process runs on
+/// ([`qt_core_dir`] of `/proc/self/maps`).
+pub fn own_qt_dir() -> Option<String> {
+    static DIR: OnceLock<Option<String>> = OnceLock::new();
+    DIR.get_or_init(|| qt_core_dir(&std::fs::read_to_string("/proc/self/maps").unwrap_or_default()))
+        .clone()
+}
+
+/// Whether this process runs on the distribution's Qt ([`qt_core_is_system`]).
+/// An AppImage or an unpacked AppDir brings its own Qt: QML modules of the
+/// distribution's Qt locations are neither on its import path nor built for
+/// it, so they must not be chosen.
+pub fn system_qt_loaded() -> bool {
+    static SYSTEM_QT: OnceLock<bool> = OnceLock::new();
+    *SYSTEM_QT.get_or_init(|| {
+        qt_core_is_system(&std::fs::read_to_string("/proc/self/maps").unwrap_or_default())
+    })
+}
+
+// ============================================================================
+// Snap
+// ============================================================================
+//
+// A strictly confined Snap is the third way Rexon runs (after a distribution
+// package and an AppImage), and the most closed one: the snap sees its own
+// files and the base snap (core24) instead of the host's `/usr`, it has no
+// `pkexec` and no package manager of the host, and the only door to the
+// system's packages is the PackageKit service (`crate::packagekit`). What is
+// decided from these facts: the package way (`packagekit::choose_backend`),
+// privileged commands refused with words instead of launched
+// (`utils::run_direct`), the host's os-release read from the host's tree
+// ([`os_release_paths`]).
+
+/// Variable snapd sets for every app of a snap: the mounted snap,
+/// `/snap/<name>/<revision>`.
+pub const SNAP_ENV: &str = "SNAP";
+/// Where snapd exposes the host's root inside a snap's mount namespace. The
+/// default policy of a strict snap lets it read the host's os-release there,
+/// and nothing else under it is promised.
+pub const SNAP_HOSTFS: &str = "/var/lib/snapd/hostfs";
+/// The plug through which a snap talks to PackageKit; snapd does not connect
+/// it by itself.
+pub const SNAP_PACKAGEKIT_PLUG: &str = "packagekit-control";
+
+/// Whether the binary `exe` runs from the snap mounted at `snap` (the value of
+/// [`SNAP_ENV`]). Only OUR snap counts: the variable is inherited, and a
+/// packaged Rexon started from a snap terminal must not take itself for a
+/// confined one.
+pub fn snap_of(snap: Option<&str>, exe: &str) -> bool {
+    snap.and_then(clean_abs)
+        .is_some_and(|dir| is_inside(exe, &dir))
+}
+
+/// Whether this process is Rexon running from a snap ([`snap_of`]).
+pub fn in_snap() -> bool {
+    static SNAP: OnceLock<bool> = OnceLock::new();
+    *SNAP.get_or_init(|| snap_of(std::env::var(SNAP_ENV).ok().as_deref(), &current_exe()))
+}
+
+/// The two os-release files to read, in order (`/etc` first, as everywhere).
+/// Inside a snap `/etc/os-release` is a link into `/usr/lib` — that is the
+/// base snap's file (Ubuntu Core), not the host's: package names and the
+/// family come from the host's copy under [`SNAP_HOSTFS`].
+pub fn os_release_paths(snap: bool) -> [String; 2] {
+    let root = if snap { SNAP_HOSTFS } else { "" };
+    [
+        format!("{root}/etc/os-release"),
+        format!("{root}/usr/lib/os-release"),
+    ]
+}
+
+/// What the window says when a step needs administrator rights inside a snap:
+/// there is no `pkexec` there, and launching one would only fail with a
+/// confusing "command not found".
+pub fn snap_admin_refused_message() -> String {
+    crate::i18n::tr(
+        "This step needs administrator rights, and Rexon installed from the Snap Store can't get them. Do it with your system's own tools, or install Rexon from your distribution's packages.",
+    )
+}
+
 /// [`entry_program`] for this very binary; `None` — the path is unknown.
 pub fn own_entry_program() -> Option<String> {
     let exe = current_exe();
@@ -353,5 +463,74 @@ mod tests {
     #[test]
     fn dev_tree_has_no_own_layout() {
         assert_eq!(own_layout(), None);
+    }
+
+    #[test]
+    fn qt_core_is_system_only_from_a_distribution_lib_dir() {
+        let map = |path: &str| {
+            format!("7f00-7f10 r-xp 00000000 00:1f 42   {path}\n7f20-7f30 r--p 0 00:1f 43   /usr/lib/libc.so.6\n")
+        };
+        for lib in [
+            "/usr/lib/libQt6Core.so.6.12.1",
+            "/usr/lib64/libQt6Core.so.6",
+            "/usr/lib/x86_64-linux-gnu/libQt6Core.so.6.8.2",
+            "/usr/lib/aarch64-linux-gnu/libQt6Core.so.6.8.2",
+        ] {
+            assert!(qt_core_is_system(&map(lib)), "{lib}");
+        }
+        for lib in [
+            "/tmp/.mount_RexonAb12/usr/lib/libQt6Core.so.6.12.0",
+            "/opt/rexon/usr/lib/libQt6Core.so.6",
+            "/usr/lib/qt6/libQt6Core.so.6",
+        ] {
+            assert!(!qt_core_is_system(&map(lib)), "{lib}");
+        }
+        // No Qt in the process: nothing says it is a foreign one.
+        assert!(qt_core_is_system(
+            "7f20-7f30 r--p 0 00:1f 43   /usr/lib/libc.so.6\n"
+        ));
+        assert!(qt_core_is_system(""));
+        assert_eq!(
+            qt_core_dir(&map("/tmp/.mount_RexonAb12/usr/lib/libQt6Core.so.6.12.0")).as_deref(),
+            Some("/tmp/.mount_RexonAb12/usr/lib")
+        );
+        assert_eq!(qt_core_dir(""), None);
+    }
+
+    #[test]
+    fn snap_is_ours_only_when_the_binary_runs_from_it() {
+        let exe = "/snap/rexon/12/usr/lib/rexon/rexon-main-window";
+        assert!(snap_of(Some("/snap/rexon/12"), exe));
+        assert!(snap_of(Some("/snap/rexon/12/"), exe));
+        // Inherited from a snap terminal: a packaged Rexon is not confined.
+        assert!(!snap_of(
+            Some("/snap/alacritty/3"),
+            "/usr/lib/rexon/rexon-main-window"
+        ));
+        assert!(!snap_of(
+            Some("/snap/rexon/1"),
+            "/snap/rexon/12/usr/bin/rexon"
+        ));
+        assert!(!snap_of(None, exe));
+        assert!(!snap_of(Some(""), exe));
+        assert!(!snap_of(Some("snap/rexon/12"), exe));
+    }
+
+    #[test]
+    fn os_release_comes_from_the_host_inside_a_snap() {
+        assert_eq!(
+            os_release_paths(false),
+            [
+                "/etc/os-release".to_string(),
+                "/usr/lib/os-release".to_string()
+            ]
+        );
+        assert_eq!(
+            os_release_paths(true),
+            [
+                "/var/lib/snapd/hostfs/etc/os-release".to_string(),
+                "/var/lib/snapd/hostfs/usr/lib/os-release".to_string()
+            ]
+        );
     }
 }

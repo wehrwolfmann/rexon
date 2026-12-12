@@ -200,8 +200,29 @@ impl DistroDetector {
     /// Live detection: reads /etc/os-release, then /usr/lib/os-release, like
     /// `DistroDetector()` in Python (a read error = the file is missing).
     pub fn detect_live() -> Self {
-        let etc = std::fs::read_to_string("/etc/os-release").ok();
-        let usr_lib = std::fs::read_to_string("/usr/lib/os-release").ok();
+        Self::detect_with(
+            crate::self_locate::in_snap(),
+            &|path| std::fs::read_to_string(path).ok(),
+            &crate::packagekit::host_os_release_live,
+        )
+    }
+
+    /// The one decision behind [`Self::detect_live`] and
+    /// `SystemIo::os_release_detector`. Inside a snap the files under `/etc`
+    /// and `/usr/lib` are the base snap's, so the host's are read under
+    /// `/var/lib/snapd/hostfs`; where the strict policy denies that too
+    /// (Ubuntu 24.04 does), the PackageKit service names the host
+    /// (`service`: os-release text from its `DistroId`).
+    pub fn detect_with(
+        snap: bool,
+        read: &dyn Fn(&str) -> Option<String>,
+        service: &dyn Fn() -> Option<String>,
+    ) -> Self {
+        let [etc, usr_lib] = crate::self_locate::os_release_paths(snap);
+        let (etc, usr_lib) = (read(&etc), read(&usr_lib));
+        if snap && etc.is_none() && usr_lib.is_none() {
+            return Self::from_os_release_files(service().as_deref(), None);
+        }
         Self::from_os_release_files(etc.as_deref(), usr_lib.as_deref())
     }
 
@@ -546,7 +567,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "mint-y-icons",
                         "mint-x-icons",
                         "lightdm",
-                        "lightdm-gtk-greeter",
+                        "lightdm-gtk",
                     ],
                 ),
                 (
@@ -652,11 +673,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                 ),
                 (
                     PkgFamily::Fedora,
-                    &[
-                        "@xfce-desktop-environment",
-                        "lightdm",
-                        "lightdm-gtk-greeter",
-                    ],
+                    &["@xfce-desktop-environment", "lightdm", "lightdm-gtk"],
                 ),
                 (
                     PkgFamily::Suse,
@@ -726,11 +743,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                 ),
                 (
                     PkgFamily::Fedora,
-                    &[
-                        "@mate-desktop-environment",
-                        "lightdm",
-                        "lightdm-gtk-greeter",
-                    ],
+                    &["@mate-desktop-environment", "lightdm", "lightdm-gtk"],
                 ),
                 (
                     PkgFamily::Suse,
@@ -935,7 +948,8 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                 // games, browser, torrents and podcasts: they are not part of the desktop.
                 // Arch: all packages in extra (03.11.2026); the other families were checked
                 // against their package databases (Debian trixie, Fedora rawhide, openSUSE
-                // Factory, Gentoo, Void, Solus, ALT Sisyphus) without installing.
+                // Factory, Gentoo, Void, Solus, ALT Sisyphus) without installing; Debian
+                // and Ubuntu again against the binary package lists on 08.12.2026.
                 (
                     PkgFamily::Arch,
                     &[
@@ -958,11 +972,13 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "lightdm-gtk-greeter",
                     ],
                 ),
+                // Debian/Ubuntu have no `budgie-extras` binary package: it is only
+                // the source of a dozen separate `budgie-*-applet` packages, and
+                // apt does not install a source name, so it failed the whole set.
                 (
                     PkgFamily::Debian,
                     &[
                         "budgie-desktop",
-                        "budgie-extras",
                         "nemo",
                         "nemo-fileroller",
                         "xfce4-terminal",
@@ -1206,8 +1222,36 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "flatpak",
                     ],
                 ),
-                (PkgFamily::Fedora, &["cosmic-desktop"]),
-                (PkgFamily::Suse, &["patterns-cosmic-cosmic"]),
+                (PkgFamily::Fedora, &["@cosmic-desktop-environment"]),
+                (
+                    PkgFamily::Suse,
+                    &[
+                        "cosmic-session",
+                        "cosmic-comp",
+                        "cosmic-panel",
+                        "cosmic-applets",
+                        "cosmic-app-library",
+                        "cosmic-bg",
+                        "cosmic-greeter",
+                        "cosmic-idle",
+                        "cosmic-launcher",
+                        "cosmic-notifications",
+                        "cosmic-osd",
+                        "cosmic-randr",
+                        "cosmic-screenshot",
+                        "cosmic-settings",
+                        "cosmic-settings-daemon",
+                        "cosmic-workspaces",
+                        "xdg-desktop-portal-cosmic",
+                        "cosmic-files",
+                        "cosmic-term",
+                        "cosmic-edit",
+                        "cosmic-store",
+                        "cosmic-player",
+                        "cosmic-wallpapers",
+                        "cosmic-icons",
+                    ],
+                ),
                 (PkgFamily::Gentoo, &["cosmic-base/cosmic-session"]),
                 (
                     PkgFamily::Alpine,
@@ -1248,6 +1292,17 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
     // SDDM removed: the login screen is system-wide, it is guaranteed by
     // install_de → ensure_display_manager (the Python path), not by a per-WM
     // package list.
+    //
+    // `mate-polkit` (in all five bare compositors: Hyprland, niri, sway, River,
+    // Wayfire) is the password window for administrator rights. None of them
+    // starts a polkit agent, and without one every pkexec (Rexon's own
+    // included) fails with "No authentication agent found". mate-polkit is
+    // small (GTK3), maintained and packaged under that name in every family;
+    // polkit-gnome is unmaintained since 2011 and gone from Fedora 41+. The
+    // post-install adds its launch line (`plan::polkit_agent_edit`). `mako`:
+    // Hyprland had no notification daemon at all. Fedora: hyprland and its
+    // portal left the official repositories (gone in 44 and 45, only a COPR
+    // carries them), so there the desktop is honestly "not available".
     (
         "hyprland",
         DeEntry {
@@ -1268,8 +1323,9 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "grim",
                         "slurp",
                         "wl-clipboard",
-                        "polkit-gnome",
+                        "mate-polkit",
                         "otf-font-awesome",
+                        "mako",
                     ],
                 ),
                 (
@@ -1283,19 +1339,8 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "grim",
                         "slurp",
                         "wl-clipboard",
-                    ],
-                ),
-                (
-                    PkgFamily::Fedora,
-                    &[
-                        "hyprland",
-                        "xdg-desktop-portal-hyprland",
-                        "waybar",
-                        "wofi",
-                        "kitty",
-                        "grim",
-                        "slurp",
-                        "wl-clipboard",
+                        "mate-polkit",
+                        "mako-notifier",
                     ],
                 ),
                 // hyprlock and hypridle (screen lock; the post-install step
@@ -1319,6 +1364,8 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "grim",
                         "slurp",
                         "wl-clipboard",
+                        "mate-polkit",
+                        "mako",
                     ],
                 ),
                 (
@@ -1330,6 +1377,8 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "x11-terms/kitty",
                         "gui-apps/grim",
                         "gui-apps/slurp",
+                        "mate-extra/mate-polkit",
+                        "gui-apps/mako",
                     ],
                 ),
                 (
@@ -1342,6 +1391,8 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "grim",
                         "slurp",
                         "wl-clipboard",
+                        "mate-polkit",
+                        "mako",
                     ],
                 ),
                 (
@@ -1354,6 +1405,8 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "grim",
                         "slurp",
                         "wl-clipboard",
+                        "mate-polkit",
+                        "mako",
                     ],
                 ),
                 (
@@ -1366,6 +1419,8 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "grim",
                         "slurp",
                         "wl-clipboard",
+                        "mate-polkit",
+                        "mako",
                     ],
                 ),
             ],
@@ -1488,7 +1543,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "grim",
                         "slurp",
                         "wl-clipboard",
-                        "polkit-gnome",
+                        "mate-polkit",
                         "xdg-desktop-portal-gnome",
                         "xwayland-satellite",
                         "otf-font-awesome",
@@ -1506,12 +1561,13 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "fuzzel",
                         "alacritty",
                         "mako",
-                        "thunar",
+                        "Thunar",
                         "grim",
                         "slurp",
                         "wl-clipboard",
                         "xdg-desktop-portal-gnome",
-                        "fontawesome-fonts",
+                        "fontawesome-fonts-all",
+                        "mate-polkit",
                     ],
                 ),
                 (
@@ -1530,7 +1586,8 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "wl-clipboard",
                         "xdg-desktop-portal-gnome",
                         "fontawesome-fonts",
-                        "symbols-only-nerd-fonts",
+                        "nerdfonts-symbolsonly-fonts",
+                        "mate-polkit",
                     ],
                 ),
                 (
@@ -1550,6 +1607,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "xdg-desktop-portal-gnome",
                         "font-awesome",
                         "font-nerd-fonts-symbols",
+                        "mate-polkit",
                     ],
                 ),
             ],
@@ -1585,7 +1643,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "grim",
                         "slurp",
                         "wl-clipboard",
-                        "polkit-gnome",
+                        "mate-polkit",
                         "xdg-desktop-portal-wlr",
                         "xdg-desktop-portal-gtk",
                         "xorg-xwayland",
@@ -1612,6 +1670,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "wl-clipboard",
                         "xdg-desktop-portal-wlr",
                         "fonts-font-awesome",
+                        "mate-polkit",
                     ],
                 ),
                 (
@@ -1629,7 +1688,8 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "slurp",
                         "wl-clipboard",
                         "xdg-desktop-portal-wlr",
-                        "fontawesome-fonts",
+                        "fontawesome-fonts-all",
+                        "mate-polkit",
                     ],
                 ),
                 (
@@ -1648,7 +1708,8 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "wl-clipboard",
                         "xdg-desktop-portal-wlr",
                         "fontawesome-fonts",
-                        "symbols-only-nerd-fonts",
+                        "nerdfonts-symbolsonly-fonts",
+                        "mate-polkit",
                     ],
                 ),
                 (
@@ -1665,6 +1726,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "gui-apps/slurp",
                         "media-fonts/fontawesome",
                         "media-fonts/symbols-nerd-font",
+                        "mate-extra/mate-polkit",
                     ],
                 ),
                 (
@@ -1683,6 +1745,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "wl-clipboard",
                         "font-awesome",
                         "nerd-fonts-symbols-ttf",
+                        "mate-polkit",
                     ],
                 ),
                 (
@@ -1701,6 +1764,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "wl-clipboard",
                         "font-awesome",
                         "font-nerd-fonts-symbols",
+                        "mate-polkit",
                     ],
                 ),
                 (
@@ -1718,6 +1782,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "slurp",
                         "wl-clipboard",
                         "fonts-font-awesome",
+                        "mate-polkit",
                     ],
                 ),
             ],
@@ -1769,7 +1834,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "grim",
                         "slurp",
                         "wl-clipboard",
-                        "polkit-gnome",
+                        "mate-polkit",
                         "xdg-desktop-portal-wlr",
                         "xdg-desktop-portal-gtk",
                         "otf-font-awesome",
@@ -1791,7 +1856,8 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "slurp",
                         "wl-clipboard",
                         "xdg-desktop-portal-wlr",
-                        "fontawesome-fonts",
+                        "fontawesome-fonts-all",
+                        "mate-polkit",
                     ],
                 ),
                 (
@@ -1811,6 +1877,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "xdg-desktop-portal-wlr",
                         "font-awesome",
                         "nerd-fonts-symbols-ttf",
+                        "mate-polkit",
                     ],
                 ),
                 (
@@ -1830,6 +1897,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "xdg-desktop-portal-wlr",
                         "font-awesome",
                         "font-nerd-fonts-symbols",
+                        "mate-polkit",
                     ],
                 ),
             ],
@@ -1866,7 +1934,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "grim",
                         "slurp",
                         "wl-clipboard",
-                        "polkit-gnome",
+                        "mate-polkit",
                         "xdg-desktop-portal-wlr",
                         "xdg-desktop-portal-gtk",
                         "xorg-xwayland",
@@ -1888,6 +1956,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "xdg-desktop-portal-wlr",
                         "swaylock",
                         "swayidle",
+                        "mate-polkit",
                     ],
                 ),
                 (
@@ -1904,6 +1973,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "xdg-desktop-portal-wlr",
                         "swaylock",
                         "swayidle",
+                        "mate-polkit",
                     ],
                 ),
                 (
@@ -1920,6 +1990,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "xdg-desktop-portal-wlr",
                         "swaylock",
                         "swayidle",
+                        "mate-polkit",
                     ],
                 ),
                 (
@@ -1933,6 +2004,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "gui-apps/slurp",
                         "gui-apps/swaylock",
                         "gui-apps/swayidle",
+                        "mate-extra/mate-polkit",
                     ],
                 ),
                 (
@@ -1949,6 +2021,7 @@ pub const DE_DATABASE: &[(&str, DeEntry)] = &[
                         "xdg-desktop-portal-wlr",
                         "swaylock",
                         "swayidle",
+                        "mate-polkit",
                     ],
                 ),
             ],
@@ -2282,6 +2355,22 @@ pub fn get_check_binary(de_id: &str) -> Option<&'static str> {
 /// list rather than "a package name instead of a file", so an installed
 /// desktop is no longer shown as forever missing (which is how the old
 /// `_CHECK_BINARIES.get(name) or check_package` behaved).
+/// Whether the desktop is installed on this machine: it has a non-empty list
+/// of programs ([`de_installed_binaries`]) and all of them are there. Outside
+/// a snap that is `PATH`; inside one the host's programs are out of sight, and
+/// the PackageKit service answers ([`crate::packagekit::host_desktop_programs_live`]).
+pub fn de_installed_live(de_id: &str) -> bool {
+    let binaries = de_installed_binaries(de_id);
+    if binaries.is_empty() {
+        return false;
+    }
+    if crate::self_locate::in_snap() {
+        let host = crate::packagekit::host_desktop_programs_live();
+        return binaries.iter().all(|b| host.contains(*b));
+    }
+    binaries.iter().all(|b| binary_in_path(b))
+}
+
 pub fn de_installed_binaries(de_id: &str) -> &'static [&'static str] {
     match de_id {
         "cinnamon-mint" => &["cinnamon", "nemo"],
@@ -3496,9 +3585,11 @@ pub fn dm_package_for_unit(family: PkgFamily, unit: &str) -> String {
 /// `lightdm` itself depends on none of them, and removing the desktop that
 /// brought the selected greeter would leave the login screen without a
 /// face: the service does not start. While the active login screen is
-/// LightDM, no greeter is removed.
+/// LightDM, no greeter is removed. Fedora names two of them without the
+/// word: `lightdm-gtk` (the GTK greeter) and `slick-greeter`.
 pub fn is_lightdm_greeter(package: &str) -> bool {
-    package.starts_with("lightdm-") && package.contains("greeter")
+    matches!(package, "lightdm-gtk" | "slick-greeter")
+        || (package.starts_with("lightdm-") && package.contains("greeter"))
 }
 
 /// What removing ANOTHER desktop never touches: the current desktop's
@@ -3612,4 +3703,39 @@ pub fn filter_removable_transitive(
         .cloned()
         .collect();
     (safe, skipped)
+}
+
+#[cfg(test)]
+mod snap_host_tests {
+    use super::*;
+
+    fn files(map: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
+        move |p| {
+            map.iter()
+                .find(|(k, _)| *k == p)
+                .map(|(_, v)| v.to_string())
+        }
+    }
+
+    #[test]
+    fn the_host_is_named_by_hostfs_then_by_the_service() {
+        let base = &[("/etc/os-release", "ID=ubuntu-core\nVERSION_ID=\"24\"\n")];
+        let no_service = || None;
+        let service = || Some("ID=fedora\nVERSION_ID=\"43\"\n".to_string());
+        // Outside a snap: the machine's own file, the service is not asked.
+        let d = DistroDetector::detect_with(false, &files(base), &|| panic!("asked"));
+        assert_eq!(d.distro_id(), "ubuntu-core");
+        // Inside: never the base snap's file.
+        let d = DistroDetector::detect_with(true, &files(base), &service);
+        assert_eq!(d.family(&|_| false), PkgFamily::Fedora);
+        let d = DistroDetector::detect_with(true, &files(base), &no_service);
+        assert_eq!(d.family(&|_| false), PkgFamily::Unknown);
+        // A readable host tree wins over the service.
+        let hostfs = &[(
+            "/var/lib/snapd/hostfs/etc/os-release",
+            "ID=debian\nVERSION_ID=\"13\"\n",
+        )];
+        let d = DistroDetector::detect_with(true, &files(hostfs), &service);
+        assert_eq!(d.family(&|_| false), PkgFamily::Debian);
+    }
 }

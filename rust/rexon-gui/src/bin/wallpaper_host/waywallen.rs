@@ -79,7 +79,11 @@ fn find_display_item() -> Option<String> {
         rexon_core::installer::pick_package_data_dir(&rexon_core::cli::repo_root(), &is_file);
     let home = env("HOME");
     let plasmoids = wkp::plasmoid_display_wrappers(data_dir.as_deref(), &home);
-    let import_dirs = wkp::qml_import_dirs(&env("QML_IMPORT_PATH"), &env("QML2_IMPORT_PATH"));
+    let import_dirs = wkp::qml_import_dirs(
+        &env("QML_IMPORT_PATH"),
+        &env("QML2_IMPORT_PATH"),
+        rexon_core::self_locate::system_qt_loaded(),
+    );
     let wrapper = wkp::system_display_wrapper_path(&env("XDG_RUNTIME_DIR"), &home);
     let choice = wkp::pick_display_item(&import_dirs, wrapper.as_deref(), &plasmoids, &is_file)?;
     if let wkp::DisplayItemSource::SystemModule { wrapper } = &choice {

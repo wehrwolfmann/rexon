@@ -75,10 +75,11 @@ ColumnLayout {
         onRejected: box.picking = ""
     }
 
-    RowLayout {
-        Layout.fillWidth: true
+    // «Undo» right after the title, not at the far edge (`RexonListRow.qml`).
+    RexonListRow {
         Layout.topMargin: 4
         visible: box.view.available === true
+        spacing: 8
         RexonText {
             Layout.fillWidth: true
             text: box.t.title || ""
@@ -139,8 +140,8 @@ ColumnLayout {
                         Layout.preferredHeight: 40
                         radius: 20
                         color: chip.modelData.hex
-                        border.color: chip.activeFocus || chip.hovered ? box.colAccent : box.colHint
-                        border.width: chip.activeFocus ? 3 : (chip.hovered ? 2 : 1)
+                        border.color: chip.visualFocus || chip.hovered ? box.colAccent : box.colHint
+                        border.width: chip.visualFocus ? 3 : (chip.hovered ? 2 : 1)
                     }
                     RexonText {
                         Layout.alignment: Qt.AlignHCenter
@@ -150,6 +151,9 @@ ColumnLayout {
                     }
                 }
                 ToolTip.text: chip.modelData.tip
+                // A colour circle has no text: its tooltip says what it is.
+                Accessible.name: chip.modelData.tip
+                Accessible.description: chip.modelData.count_label
                 ToolTip.visible: chip.hovered
                 ToolTip.delay: 400
                 onClicked: {

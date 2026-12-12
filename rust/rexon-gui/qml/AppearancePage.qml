@@ -222,6 +222,12 @@ Item {
         }
 
         onCommentsWanted: function (itemId, commentsPage) {
+            // A Wallhaven picture: its page read under the person's own sign-in.
+            if (page.detailSource === "wallhaven") {
+                if (root.actions && root.actions.loadWallhavenComments)
+                    root.actions.loadWallhavenComments(itemId, commentsPage);
+                return;
+            }
             // For an AUR package the comments come from the package page on the site.
             if (page.detailSource === "aur") {
                 if (root.actions && root.actions.loadAurComments)
@@ -441,9 +447,9 @@ Item {
                                               : chip.colChipBg)
             // The focus frame matters more than anything else: it is the gamepad
             // control chain, not a decoration.
-            border.color: chip.activeFocus ? chip.colChipAccent
+            border.color: chip.visualFocus ? chip.colChipAccent
                         : (chip.checked ? chip.colChipAccent : chip.colChipBorder)
-            border.width: chip.activeFocus ? 2 : 1
+            border.width: chip.visualFocus ? 2 : 1
         }
 
         contentItem: RexonText {
@@ -753,6 +759,12 @@ Item {
     /// The tile whose "🗑" was pressed last: through it `onRemovalDone` learns
     /// that the open card belongs to that very removed theme.
     property string removingId: ""
+    // The pictures block of an AUR wallpaper set card (`aurPicturesState`):
+    // the source archive offer with its size, the download progress, a
+    // refusal; it belongs to the card whose `itemId` it names.
+    property var aurPictures: ({})
+    // The Wallhaven sign-in window is open (its button waits for the answer).
+    property bool signingIn: false
 
     // A picture smaller than the tile (`page.smallPictureWidth`×`smallPictureHeight`,
     // the core's `local_preview::keeps_native_size`) stands at its own size, centred,
@@ -943,6 +955,17 @@ Item {
             page.aurTrustAnswer(payload);
         }
 
+        function onAurPicturesState(payload) {
+            const r = JSON.parse(payload);
+            // The set's pictures were taken out of its archive: the tile shows
+            // the first one (the card's block is told separately).
+            if (r.tile) {
+                page.setPreview(r.itemId, r.tile);
+                return;
+            }
+            root.aurPictures = r;
+        }
+
         function onAurPkgbuildReady(payload) {
             pkgbuildPopup.answer(payload);
         }
@@ -1081,6 +1104,17 @@ Item {
 
         function onCommentsReady(payload) {
             page.commentsAnswer(payload);
+        }
+
+        // Signed in to / out of Wallhaven: the open picture's comments are asked
+        // again (now with or without the sign-in).
+        function onWallhavenAccountChanged(payload) {
+            root.signingIn = false;
+            const r = JSON.parse(payload);
+            if (r.status)
+                page.setStatus(r.status);
+            if (page.screen === "detail" && page.detailSource === "wallhaven")
+                page.reloadComments();
         }
 
         function onCommentTranslationsReady(payload) {
@@ -1348,12 +1382,18 @@ Item {
             anchors.margins: 2
             clip: true
             model: page.suggestRows
+            // Shown only if the suggestions do not fit the drop-down.
+            ScrollBar.vertical: RexonScrollBar { pal: root.pal }
 
             delegate: ItemDelegate {
                 id: suggestRow
                 required property var modelData
                 width: suggestList.width
                 height: page.suggestRowHeight
+                // The row draws its texts itself (contentItem): the name is what a
+                // screen reader says for it, the author comes after.
+                text: suggestRow.modelData.name
+                Accessible.description: suggestRow.modelData.author
 
                 background: Rectangle {
                     color: suggestRow.modelData.current || suggestRow.hovered
@@ -1430,24 +1470,101 @@ Item {
                 "animatedImage": page.isAnimatedPreview(path)
             });
         }
+        root.withOriginal(page.detailItemId, items);
         zoomPopup.show(items, at);
+    }
+
+    // ── The wallpaper file in the large view ─────────────────────────────
+    //
+    // The store gives only previews of a wallpaper, sometimes 800×450 for a 4K
+    // picture. For a store wallpaper whose card is one picture the view opens
+    // with the preview and swaps it for the wallpaper file itself once that is
+    // downloaded; what to fetch, the limits and the captions are the core's
+    // (`ocs::wallpaper_original`, `ap::viewer_*`), the actions download.
+
+    /// Item whose file the view waits for, and the key of its picture in it.
+    property string originalItemId: ""
+    property string originalKey: ""
+
+    /// Mark the picture of item `itemId` in viewer list `items` (one picture
+    /// only) as waiting for the wallpaper file, or give the file at once.
+    function withOriginal(itemId, items) {
+        root.originalItemId = "";
+        root.originalKey = "";
+        zoomPopup.sources = ({});
+        if (!itemId || items.length !== 1)
+            return;
+        const plan = page.originalPlan(itemId);
+        if (!plan || !plan.wanted || !plan.replaces)
+            return;
+        const it = items[0];
+        if (plan.source) {
+            it.source = plan.source;
+            it.subtitle = plan.caption;
+            it.animatedImage = false;
+            return;
+        }
+        it.pending = true;
+        it.pendingText = plan.loading;
+        root.originalItemId = itemId;
+        root.originalKey = String(it.key);
+        // The preview stays the picture until the file comes.
+        it.source = it.thumb;
+    }
+
+    /// The viewer reports what it shows: the file is asked for when its card
+    /// is the one on screen.
+    Connections {
+        target: zoomPopup
+        function onWanted(key) {
+            if (root.originalItemId === "" || key !== root.originalKey)
+                return;
+            const it = zoomPopup.items.length > 0 ? zoomPopup.items[0] : null;
+            if (root.actions && root.actions.loadWallpaperOriginal)
+                root.actions.loadWallpaperOriginal(root.originalItemId, it ? String(it.thumb) : "");
+        }
+    }
+
+    function putOriginal(itemId, value) {
+        if (itemId !== root.originalItemId || root.originalKey === "")
+            return;
+        const next = Object.assign({}, zoomPopup.sources);
+        next[root.originalKey] = value;
+        zoomPopup.sources = next;
+    }
+
+    Connections {
+        target: root.actions
+        ignoreUnknownSignals: true
+        function onOriginalProgress(itemId, caption) {
+            root.putOriginal(itemId, { "pendingText": caption });
+        }
+        function onOriginalReady(itemId, source, caption) {
+            root.putOriginal(itemId, { "source": source, "done": true, "caption": caption });
+        }
+        function onOriginalFailed(itemId, caption) {
+            root.putOriginal(itemId, { "done": true, "caption": caption });
+        }
     }
 
     /// Picture of a showcase tile — a single one, without paging: the theme's
     /// other screenshots live in its card. `big` is the theme's full-size
     /// picture on disk (empty — the tile picture is the largest there is):
     /// the tile picture shows at once, the large one replaces it when read.
-    function openTileZoom(name, path, big) {
+    function openTileZoom(name, path, big, itemId) {
         if (!path)
             return;
         const full = big ? big : path;
-        zoomPopup.show([{
+        const items = [{
             "key": path,
             "title": name,
             "thumb": path,
             "source": full,
             "animatedImage": page.isAnimatedPreview(full)
-        }], 0);
+        }];
+        // A big picture of a theme on disk is already the largest there is.
+        root.withOriginal(big ? "" : itemId, items);
+        zoomPopup.show(items, 0);
     }
 
     // "Apply "X"?" of a Plasma global theme — the same window as in Plasma:
@@ -1986,7 +2103,7 @@ Item {
                     objectName: "gnomeErrorText"
                     readOnly: true
                     selectByMouse: true
-                    text: gnomeErrorPopup.text
+                    text: HomePaths.shown(gnomeErrorPopup.text)
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
                     // A JavaScript error is code and reads left to right in any interface
@@ -2089,6 +2206,17 @@ Item {
                 // content height is exact right after the list is swapped.
                 cacheBuffer: 2000
                 Component.onCompleted: sidebar.model = sidebar.rows
+                // The section list is taller than a low screen (1366×768): without a bar
+                // the sections below "Wallpapers HD" were out of reach for someone with
+                // only a touchpad and no wheel (owner, Linux Mint, 11.12.2026). The same
+                // skin bar as the grid's on the right; the rows give way to it.
+                ScrollBar.vertical: RexonScrollBar {
+                    id: sidebarBar
+                    pal: root.pal
+                }
+                // Room for the bar via an anchor margin, not "width minus bar": right to
+                // left the bar moves to the left edge and the margin follows it.
+                readonly property real barRoom: sidebarBar.visible ? sidebarBar.width : 0
                 // Sections that do not exist in the selected desktop are removed from the
                 // panel: a look that does not work on your desktop is of no use to the
                 // customer under any circumstances.
@@ -2110,7 +2238,9 @@ Item {
                     Column {
                         id: sidebarHeader
                         visible: (sidebarBox.modelData.groupTitle || "") !== ""
-                        width: parent.width
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.rightMargin: sidebar.barRoom
                         topPadding: sidebarBox.index > 0 ? 12 : 4
                         bottomPadding: 4
                         leftPadding: 10
@@ -2141,7 +2271,9 @@ Item {
                     readonly property var modelData: sidebarBox.modelData
                     focus: true
                     y: sidebarHeader.visible ? sidebarHeader.height : 0
-                    width: sidebar.width
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.rightMargin: sidebar.barRoom
                     // A long label ("Window Decorations (Aurorae)", "Login screen (Plasma
                     // Login Manager)") wraps onto a second line, and the section row grows to
                     // fit it: cutting a name in the middle of a word would hide what section
@@ -3030,241 +3162,6 @@ Item {
                 }
             }
 
-            // ── "On the desktop now" ribbon ───────────────────────────────
-            //
-            // Running Conky widgets as thumbnails, like gadgets on a Windows desktop:
-            // a click opens the widget card (settings, parts, log), the cross removes
-            // it from the desktop (the widget stays installed). The list and labels
-            // come from the core (`conky_procs::ribbon`).
-            ColumnLayout {
-                id: conkyRibbon
-                objectName: "conkyRibbon"
-                property var items: []
-                function reload() {
-                    try {
-                        conkyRibbon.items = root.actions && root.actions.conkyRibbon
-                                            ? JSON.parse(root.actions.conkyRibbon()) : [];
-                    } catch (e) {
-                        conkyRibbon.items = [];
-                    }
-                }
-                Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                Layout.bottomMargin: 8
-                visible: conkyToolsRow.visible && conkyRibbon.items.length > 0
-                spacing: 4
-                onVisibleChanged: if (conkyToolsRow.visible) conkyRibbon.reload()
-                Component.onCompleted: conkyRibbon.reload()
-
-                RexonText {
-                    text: conkyToolsRow.texts.ribbon_title || ""
-                    color: root.colText
-                    font.bold: true
-                }
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    Repeater {
-                        model: conkyRibbon.items
-                        delegate: Rectangle {
-                            id: gadget
-                            required property var modelData
-                            objectName: "conkyGadget"
-                            width: 132
-                            height: 104
-                            radius: 4
-                            color: gadgetHover.hovered ? root.colCardHover : root.colCard
-                            HoverHandler { id: gadgetHover }
-                            ToolTip.text: conkyToolsRow.texts.ribbon_open_tooltip || ""
-                            ToolTip.visible: gadgetHover.hovered
-                            ToolTip.delay: 600
-                            TapHandler { onTapped: page.openDetail(gadget.modelData.item_id) }
-                            Image {
-                                id: gadgetPicture
-                                anchors.fill: parent
-                                anchors.margins: 6
-                                anchors.bottomMargin: 24
-                                fillMode: Image.PreserveAspectFit
-                                asynchronous: true
-                                sourceSize.width: 240
-                                source: gadget.modelData.picture !== ""
-                                        ? "file://" + encodeURI(gadget.modelData.picture) : ""
-                            }
-                            RexonText {
-                                anchors.centerIn: gadgetPicture
-                                visible: gadgetPicture.status !== Image.Ready
-                                text: "📊"
-                                font.pixelSize: 32
-                            }
-                            RexonText {
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                anchors.margins: 6
-                                text: gadget.modelData.title
-                                color: root.colText
-                                elide: Text.ElideRight
-                                horizontalAlignment: Text.AlignHCenter
-                            }
-                            RexonButton {
-                                objectName: "conkyGadgetStop"
-                                anchors.top: parent.top
-                                anchors.right: parent.right
-                                anchors.margins: 2
-                                implicitWidth: 26
-                                implicitHeight: 26
-                                pal: root.pal
-                                enabled: !page.actionBusy
-                                text: "✕"
-                                ToolTip.text: conkyToolsRow.texts.ribbon_stop_tooltip || ""
-                                ToolTip.visible: hovered
-                                ToolTip.delay: 400
-                                onClicked: {
-                                    if (root.actions && root.actions.stopConkyRibbonItem
-                                            && root.actions.stopConkyRibbonItem(gadget.modelData.item_id))
-                                        grid.refreshKeepingScroll();
-                                }
-                            }
-                        }
-                    }
-                }
-                Connections {
-                    target: root.actions
-                    ignoreUnknownSignals: true
-                    function onActionDone(text, ok) {
-                        if (conkyToolsRow.visible)
-                            conkyRibbon.reload();
-                    }
-                }
-            }
-
-            // ── Conky widget previews: no Xvfb ────────────────────────────
-            //
-            // One line per section, not per tile: previews are not drawn because there
-            // is no invisible X server. The button installs the package through the
-            // shared missing-programs path (the password window), ✕ means do not show
-            // again. Decision, text and package come from the core
-            // (`conky_preview::xvfb_hint`).
-            Rectangle {
-                id: conkyXvfbBar
-                objectName: "conkyXvfbBar"
-
-                property int rev: 0
-                property bool busy: false
-                readonly property var info: {
-                    conkyToolsRow.active; conkyXvfbBar.rev;
-                    try {
-                        return conkyToolsRow.active && root.actions && root.actions.conkyXvfbHint
-                               ? JSON.parse(root.actions.conkyXvfbHint()) : ({});
-                    } catch (e) {
-                        return ({});
-                    }
-                }
-
-                Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                Layout.bottomMargin: 8
-                visible: conkyToolsRow.visible && conkyXvfbBar.info.visible === true
-                implicitHeight: conkyXvfbRow.implicitHeight + 16
-                radius: 6
-                color: root.colCard
-                border.color: root.colBorder
-                border.width: 1
-
-                RowLayout {
-                    id: conkyXvfbRow
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.margins: 8
-                    spacing: 8
-
-                    RexonText {
-                        Layout.fillWidth: true
-                        text: "ℹ️ " + (conkyXvfbBar.info.text || "")
-                        color: root.colTextSecondary
-                        font.pointSize: 9
-                        wrapMode: Text.WordWrap
-                    }
-
-                    RexonButton {
-                        objectName: "conkyXvfbInstallButton"
-                        pal: root.pal
-                        visible: (conkyXvfbBar.info.button || "") !== ""
-                        enabled: !conkyXvfbBar.busy
-                        text: conkyXvfbBar.info.button || ""
-                        onClicked: {
-                            conkyXvfbBar.busy = true;
-                            root.actions.installConkyXvfb();
-                        }
-                    }
-
-                    RexonButton {
-                        objectName: "conkyXvfbCloseButton"
-                        pal: root.pal
-                        text: "✕"
-                        focusPolicy: Qt.NoFocus
-                        ToolTip.text: conkyXvfbBar.info.close_tooltip || ""
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 600
-                        onClicked: {
-                            root.actions.closeConkyXvfbHint();
-                            conkyXvfbBar.rev++;
-                        }
-                    }
-                }
-
-                Connections {
-                    target: root.actions
-                    ignoreUnknownSignals: true
-                    function onActionDone(text, ok) {
-                        if (conkyXvfbBar.busy) {
-                            conkyXvfbBar.busy = false;
-                            conkyXvfbBar.rev++;
-                        }
-                    }
-                }
-            }
-
-            // ── Screen mini map ───────────────────────────────────────────
-            //
-            // Running Conky widgets on a diagram of the screen: drag to move them on
-            // the desktop (`conky_layout`, written as the widget's overlay).
-            ConkyScreenMap {
-                id: conkyScreenMap
-                objectName: "conkyScreenMap"
-                Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                Layout.bottomMargin: 8
-                visible: conkyRibbon.visible
-                pal: root.pal
-                actions: root.actions
-                busy: page.actionBusy
-            }
-
-            // ── Conky widget sets ─────────────────────────────────────────
-            //
-            // Several widgets and a wallpaper with one button; "Save running ones as a
-            // set". Sets from the .cmtheme files of theme packages are visible at
-            // once. Decisions and labels come from the core (`conky_sets`).
-            ConkySets {
-                id: conkySets
-                objectName: "conkySets"
-                Layout.fillWidth: true
-                Layout.leftMargin: 16
-                Layout.rightMargin: 16
-                Layout.bottomMargin: 8
-                visible: conkyToolsRow.visible
-                pal: root.pal
-                actions: root.actions
-                busy: page.actionBusy
-                onVisibleChanged: if (visible) conkySets.reload()
-                onChanged: grid.refreshKeepingScroll()
-            }
-
             // ── System sounds are off ─────────────────────────────────────
             //
             // In the "Sounds" section, with event sounds turned off any theme is
@@ -3916,6 +3813,30 @@ Item {
                     visible: page.screen === "detail"
                     clip: true
                     contentWidth: availableWidth
+                    // Two children (the column and the picture slot on the right):
+                    // the height is ours to give.
+                    contentHeight: Math.max(detailColumn.height,
+                                            detailPreviewWideSlot.visible
+                                            ? detailPreviewWideSlot.y + detailPreviewWideSlot.height + 16
+                                            : 0)
+
+                    // The text column of a wide window: as wide as a wrapped text
+                    // line may run (`RexonText` caps it at 800 px, ~100 characters:
+                    // the description already stopped there, with the right part
+                    // of a 1920 window empty), the picture beside it. `wide` — when
+                    // the text keeps at least ~70 characters next to the picture
+                    // (1920: yes; 1280: no, the picture stays above the text).
+                    readonly property int previewSlotWidth: page.detailPreviewWidth + 32
+                    readonly property int textCapWidth: 800 + 32
+                    readonly property bool wide: availableWidth - previewSlotWidth
+                                                 >= Math.round(detailMetrics.averageCharacterWidth * 70) + 32
+                    readonly property int columnWidth: wide
+                        ? Math.min(textCapWidth, availableWidth - previewSlotWidth)
+                        : availableWidth
+
+                    FontMetrics {
+                        id: detailMetrics
+                    }
 
                     // Another item opens at its top: the page kept the scroll of the
                     // previous one, and the new item's title, picture and "← Back"
@@ -3923,8 +3844,22 @@ Item {
                     readonly property string shownItem: page.detailItemId
                     onShownItemChanged: ScrollBar.vertical.position = 0
 
+                    // The picture of a wide window: next to the text column (on its
+                    // right; on its left for right-to-left), level with the title.
+                    Item {
+                        id: detailPreviewWideSlot
+                        visible: detailView.wide
+                        // Anchors turn over with the interface direction by themselves.
+                        anchors.left: detailColumn.right
+                        y: detailBack.y + detailBack.height + 16
+                        width: detailView.previewSlotWidth
+                        height: page.detailPreviewHeight
+                    }
+
                     ColumnLayout {
-                        width: detailView.availableWidth
+                        id: detailColumn
+                        anchors.left: parent.left
+                        width: detailView.columnWidth
                         // A layout inside an ORDINARY element gets its height from nobody and
                         // collapses into a strip — we set the height ourselves (trap 7 of the
                         // porting scheme).
@@ -3932,6 +3867,7 @@ Item {
                         spacing: 10
 
                         RexonButton {
+                            id: detailBack
                             Layout.margins: 16
                             pal: root.pal
                             tone: root.toneNav
@@ -3950,144 +3886,166 @@ Item {
                         // minimum, and the picture was the only one — it stayed a thin
                         // strip (the owner's check of 28.11.2026). The width may still
                         // give way to a narrow window.
-                        Rectangle {
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.preferredWidth: page.detailPreviewWidth
-                            Layout.maximumWidth: parent.width - 32
+                        //
+                        // On a wide window the picture stands to the right of the
+                        // text (`detailView.wide`, the slot above the column): on
+                        // 1920 the description no longer runs along the left half
+                        // with an empty right half under a centred picture (the
+                        // owner's check of 06.12.2026, "Fonts"). On a narrow window
+                        // it stays above the text, as before.
+                        Item {
+                            id: detailPreviewNarrowSlot
+                            Layout.fillWidth: true
                             Layout.preferredHeight: page.detailPreviewHeight
                             Layout.minimumHeight: page.detailPreviewHeight
                             Layout.maximumHeight: page.detailPreviewHeight
-                            color: root.colSecondary
-                            radius: 4
+                            visible: !detailView.wide
 
-                            // GIF and animated WebP (the first picture of cursors is often like that)
-                            // play; everything else is an ordinary picture. The core decides by the
-                            // first bytes of the file: a cached name may have no extension.
-                            readonly property bool previewAnimated:
-                                page.isAnimatedPreview(page.detailPreview)
-
-                            Image {
-                                id: detailImage
-                                anchors.fill: parent
-                                source: parent.previewAnimated ? "" : page.detailPreview
-                                // A small picture keeps its size, unless it only stands in
-                                // for the card's own frame still on its way (the core's
-                                // `frame_is_stand_in`): that one fills the frame.
-                                fillMode: root.keepsNativeSize(detailImage)
-                                          && !page.detailPreviewStandIn
-                                          ? Image.Pad : Image.PreserveAspectFit
-                                asynchronous: true
-                                visible: source !== ""
-                            }
-
-                            // The picture as drawn (`paintedWidth` × `paintedHeight`, centred
-                            // like the picture itself): an image named by the card for a
-                            // screen reader and for the accessibility robot, which measures
-                            // the picture's real size on screen (`min_width` of an assert).
-                            Item {
-                                anchors.centerIn: parent
-                                width: detailImage.paintedWidth
-                                height: detailImage.paintedHeight
-                                visible: detailImage.visible
-                                         && detailImage.status === Image.Ready
-                                Accessible.role: Accessible.Graphic
-                                Accessible.name: page.detailName
-                            }
-
-                            AnimatedImage {
-                                anchors.fill: parent
-                                source: parent.previewAnimated ? page.detailPreview : ""
-                                fillMode: Image.PreserveAspectFit
-                                visible: source !== ""
-                                // Frames are not cycled while the card is not visible or a full-screen
-                                // view is open on top.
-                                // Warning: do not read our own `visible` here: on page creation it gave a
-                                // "playing" binding loop (log r1434). The picture is visible exactly when
-                                // it has a source — that is what we ask.
-                                playing: parent.previewAnimated && detailView.visible
-                                    && !zoomPopup.opened
-                            }
-
-                            RexonText {
-                                anchors.centerIn: parent
-                                width: parent.width - 32
-                                visible: page.detailPreview === ""
-                                text: page.detailPreviewText
-                                color: root.colTextSecondary
-                                horizontalAlignment: Text.AlignHCenter
-                                wrapMode: Text.WordWrap
-                            }
-
-                            // The picture opens the large view: a magnifier under the cursor, a
-                            // click, Enter — the shared entry point (`RexonZoomArea.qml`), as in the
-                            // other tabs.
-                            RexonZoomArea {
-                                anchors.fill: parent
-                                pal: root.pal
-                                radius: parent.radius
-                                tooltip: page.detailPreviewTooltip
-                                enabled: page.detailPreview !== ""
-                                visible: enabled
-                                onActivated: root.openZoom()
-                            }
-
-                            // ── Carousel overlay controls ──────────────
-                            // The place of each is computed by the core (overlay_*_pos): the markup
-                            // has no margins of its own.
-                            RexonButton {
-                                pal: root.pal
-                                visible: page.galleryNavVisible
-                                width: page.overlayButtonSize
-                                height: page.overlayButtonSize
-                                anchors.left: parent.left
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.margins: page.overlayMargin
-                                // The "◀️ ▶️" icons come from the core and do not flip by themselves,
-                                // while mirroring swaps the buttons: for right to left "back" is on the
-                                // right and points right.
-                                text: root.arrows.mirrored ? page.overlayNextText
-                                                           : page.overlayPrevText
-                                ToolTip.text: page.overlayPrevTooltip
-                                ToolTip.visible: hovered
-                                ToolTip.delay: 600
-                                onClicked: page.galleryPrev()
-                            }
-
-                            RexonButton {
-                                pal: root.pal
-                                visible: page.galleryNavVisible
-                                width: page.overlayButtonSize
-                                height: page.overlayButtonSize
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.margins: page.overlayMargin
-                                text: root.arrows.mirrored ? page.overlayPrevText
-                                                           : page.overlayNextText
-                                ToolTip.text: page.overlayNextTooltip
-                                ToolTip.visible: hovered
-                                ToolTip.delay: 600
-                                onClicked: page.galleryNext()
-                            }
-
-                            // The "2/5" counter: visible only when there is more than one frame (the
-                            // core's decision).
                             Rectangle {
-                                visible: page.galleryCounter !== ""
+                                objectName: "detailPreview"
+                                parent: detailView.wide ? detailPreviewWideSlot : detailPreviewNarrowSlot
+                                anchors.top: parent.top
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.bottom: parent.bottom
-                                anchors.margins: page.overlayMargin
-                                width: counterText.implicitWidth + 20
-                                height: 24
-                                radius: 12
+                                width: Math.min(page.detailPreviewWidth, parent.width - 32)
+                                height: page.detailPreviewHeight
                                 color: root.colSecondary
-                                opacity: 0.85
+                                radius: 4
+
+                                // GIF and animated WebP (the first picture of cursors is often like that)
+                                // play; everything else is an ordinary picture. The core decides by the
+                                // first bytes of the file: a cached name may have no extension.
+                                readonly property bool previewAnimated:
+                                    page.isAnimatedPreview(page.detailPreview)
+
+                                Image {
+                                    id: detailImage
+                                    anchors.fill: parent
+                                    source: parent.previewAnimated ? "" : page.detailPreview
+                                    // A small picture keeps its size, unless it only stands in
+                                    // for the card's own frame still on its way (the core's
+                                    // `frame_is_stand_in`): that one fills the frame.
+                                    fillMode: root.keepsNativeSize(detailImage)
+                                              && !page.detailPreviewStandIn
+                                              ? Image.Pad : Image.PreserveAspectFit
+                                    asynchronous: true
+                                    visible: source !== ""
+                                }
+
+                                // The picture as drawn (`paintedWidth` × `paintedHeight`, centred
+                                // like the picture itself): an image named by the card for a
+                                // screen reader and for the accessibility robot, which measures
+                                // the picture's real size on screen (`min_width` of an assert).
+                                Item {
+                                    anchors.centerIn: parent
+                                    width: detailImage.paintedWidth
+                                    height: detailImage.paintedHeight
+                                    visible: detailImage.visible
+                                             && detailImage.status === Image.Ready
+                                    Accessible.role: Accessible.Graphic
+                                    Accessible.name: page.detailName
+                                }
+
+                                AnimatedImage {
+                                    anchors.fill: parent
+                                    source: parent.previewAnimated ? page.detailPreview : ""
+                                    fillMode: Image.PreserveAspectFit
+                                    visible: source !== ""
+                                    // Frames are not cycled while the card is not visible or a full-screen
+                                    // view is open on top.
+                                    // Warning: do not read our own `visible` here: on page creation it gave a
+                                    // "playing" binding loop (log r1434). The picture is visible exactly when
+                                    // it has a source — that is what we ask.
+                                    playing: parent.previewAnimated && detailView.visible
+                                        && !zoomPopup.opened
+                                }
 
                                 RexonText {
-                                    id: counterText
                                     anchors.centerIn: parent
-                                    text: page.galleryCounter
-                                    color: root.colText
-                                    font.bold: true
+                                    width: parent.width - 32
+                                    visible: page.detailPreview === ""
+                                    text: page.detailPreviewText
+                                    color: root.colTextSecondary
+                                    horizontalAlignment: Text.AlignHCenter
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                // The picture opens the large view: a magnifier under the cursor, a
+                                // click, Enter — the shared entry point (`RexonZoomArea.qml`), as in the
+                                // other tabs.
+                                RexonZoomArea {
+                                    anchors.fill: parent
+                                    pal: root.pal
+                                    radius: parent.radius
+                                    tooltip: page.detailPreviewTooltip
+                                    // The second frame of a wallpaper set is a collage of its
+                                    // other wallpapers (the core names it "collage-…"): a screen
+                                    // reader says what is shown.
+                                    Accessible.description: String(page.detailPreview).indexOf("/collage-") >= 0
+                                        ? qsTranslate("rexon", "A collage of other wallpapers of this set")
+                                        : ""
+                                    enabled: page.detailPreview !== ""
+                                    visible: enabled
+                                    onActivated: root.openZoom()
+                                }
+
+                                // ── Carousel overlay controls ──────────────
+                                // The place of each is computed by the core (overlay_*_pos): the markup
+                                // has no margins of its own.
+                                RexonButton {
+                                    pal: root.pal
+                                    visible: page.galleryNavVisible
+                                    width: page.overlayButtonSize
+                                    height: page.overlayButtonSize
+                                    anchors.left: parent.left
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.margins: page.overlayMargin
+                                    // The "◀️ ▶️" icons come from the core and do not flip by themselves,
+                                    // while mirroring swaps the buttons: for right to left "back" is on the
+                                    // right and points right.
+                                    text: root.arrows.mirrored ? page.overlayNextText
+                                                               : page.overlayPrevText
+                                    ToolTip.text: page.overlayPrevTooltip
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 600
+                                    onClicked: page.galleryPrev()
+                                }
+
+                                RexonButton {
+                                    pal: root.pal
+                                    visible: page.galleryNavVisible
+                                    width: page.overlayButtonSize
+                                    height: page.overlayButtonSize
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.margins: page.overlayMargin
+                                    text: root.arrows.mirrored ? page.overlayPrevText
+                                                               : page.overlayNextText
+                                    ToolTip.text: page.overlayNextTooltip
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 600
+                                    onClicked: page.galleryNext()
+                                }
+
+                                // The "2/5" counter: visible only when there is more than one frame (the
+                                // core's decision).
+                                Rectangle {
+                                    visible: page.galleryCounter !== ""
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: parent.bottom
+                                    anchors.margins: page.overlayMargin
+                                    width: counterText.implicitWidth + 20
+                                    height: 24
+                                    radius: 12
+                                    color: root.colSecondary
+                                    opacity: 0.85
+
+                                    RexonText {
+                                        id: counterText
+                                        anchors.centerIn: parent
+                                        text: page.galleryCounter
+                                        color: root.colText
+                                        font.bold: true
+                                    }
                                 }
                             }
                         }
@@ -4160,6 +4118,21 @@ Item {
                                 enabled: !page.actionBusy
                                 onClicked: root.completeInstall(page.detailItemId)
                             }
+                        }
+
+                        // A warning about the item that does not stop it from working (a Conky
+                        // widget whose paths Rexon repaired): the warning colour, under the title.
+                        RexonText {
+                            objectName: "detailWarning"
+                            visible: page.detailWarning !== ""
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 16
+                            Layout.rightMargin: 16
+                            text: page.detailWarning
+                            wrapMode: Text.WordWrap
+                            textFormat: Text.PlainText
+                            color: root.pal.state_warn !== undefined ? root.pal.state_warn
+                                                                     : root.colStar
                         }
 
                         // Actions. The set depends on where the item comes from: a local theme
@@ -4244,12 +4217,12 @@ Item {
                                     radius: 3
                                     color: installBtn.colors.bg === ""
                                            ? "transparent" : installBtn.colors.bg
-                                    border.color: installBtn.activeFocus
+                                    border.color: installBtn.visualFocus
                                                   ? root.colAccent
                                                   : (installBtn.colors.border === ""
                                                      ? "transparent"
                                                      : installBtn.colors.border)
-                                    border.width: installBtn.activeFocus ? 2 : 1
+                                    border.width: installBtn.visualFocus ? 2 : 1
                                 }
 
                                 contentItem: RexonText {
@@ -4391,12 +4364,12 @@ Item {
                                         radius: 3
                                         color: gnomeToggleBtn.colors.bg === ""
                                                ? "transparent" : gnomeToggleBtn.colors.bg
-                                        border.color: gnomeToggleBtn.activeFocus
+                                        border.color: gnomeToggleBtn.visualFocus
                                                       ? root.colAccent
                                                       : (gnomeToggleBtn.colors.border === ""
                                                          ? "transparent"
                                                          : gnomeToggleBtn.colors.border)
-                                        border.width: gnomeToggleBtn.activeFocus ? 2 : 1
+                                        border.width: gnomeToggleBtn.visualFocus ? 2 : 1
                                     }
 
                                     contentItem: RexonText {
@@ -4775,9 +4748,17 @@ Item {
                                 // The button stands right next to its part's name (a
                                 // stretched name pushed it to the far edge of the window),
                                 // and a running part is marked. The file is in the tooltip.
-                                delegate: RowLayout {
-                                    id: partRow
+                                // A part that lacks a program says so under its name, with
+                                // an install button when Rexon can install it itself.
+                                delegate: ColumnLayout {
+                                    id: partItem
                                     required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                RowLayout {
+                                    id: partRow
+                                    readonly property var modelData: partItem.modelData
                                     spacing: 8
 
                                     RexonText {
@@ -4810,6 +4791,40 @@ Item {
                                             grid.refreshKeepingScroll();
                                         }
                                     }
+                                }
+
+                                RowLayout {
+                                    objectName: "conkyPartNeedsRow"
+                                    visible: (partItem.modelData.needs || "") !== ""
+                                    Layout.leftMargin: 12
+                                    spacing: 8
+
+                                    // Not stretched: the button stands right after the text.
+                                    RexonText {
+                                        objectName: "conkyPartNeedsText"
+                                        Layout.maximumWidth: detailConky.width * 0.7
+                                        text: partItem.modelData.needs || ""
+                                        color: root.colTextSecondary
+                                        wrapMode: Text.WordWrap
+                                    }
+
+                                    RexonButton {
+                                        objectName: "conkyPartInstallButton"
+                                        visible: (partItem.modelData.install || "") !== ""
+                                        pal: root.pal
+                                        tone: root.toneSecondary
+                                        enabled: !page.actionBusy
+                                        text: partItem.modelData.install || ""
+                                        Accessible.description: partItem.modelData.title || ""
+                                        onClicked: {
+                                            if (!root.actions || !root.actions.installConkyPartPrograms)
+                                                return;
+                                            page.actionBegin(page.detailConkyId, "apply");
+                                            root.actions.installConkyPartPrograms(
+                                                page.detailConkyId, partItem.modelData.conf);
+                                        }
+                                    }
+                                }
                                 }
                             }
 
@@ -5005,7 +5020,7 @@ Item {
                                 objectName: "conkyLogText"
                                 Layout.fillWidth: true
                                 visible: detailConky.log !== ""
-                                text: detailConky.log
+                                text: HomePaths.shown(detailConky.log)
                                 color: root.colTextSecondary
                                 font.family: "monospace"
                                 font.pointSize: 9
@@ -5254,6 +5269,76 @@ Item {
                             }
                         }
 
+                        // ── AUR wallpaper set pictures from its archive ─
+                        //
+                        // Only by the button: the archive is heavy (ubuntu-wallpapers —
+                        // 890 MB), its size is on the button. Texts come from the core.
+                        ColumnLayout {
+                            id: aurPicturesBlock
+                            objectName: "aurPictures"
+                            readonly property var st: root.aurPictures
+                            readonly property bool mine: page.detailSource === "aur"
+                                                         && st.itemId === page.detailItemId
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 16
+                            Layout.rightMargin: 16
+                            Layout.topMargin: 10
+                            visible: mine && (!!st.note || !!st.button || !!st.busy)
+                            spacing: 6
+
+                            RexonText {
+                                objectName: "aurPicturesNote"
+                                Layout.fillWidth: true
+                                visible: !!aurPicturesBlock.st.note
+                                text: aurPicturesBlock.st.note || ""
+                                color: root.colTextSecondary
+                                textFormat: Text.PlainText
+                                wrapMode: Text.WordWrap
+                            }
+
+                            RexonButton {
+                                objectName: "aurPicturesButton"
+                                visible: !!aurPicturesBlock.st.button && !aurPicturesBlock.st.busy
+                                pal: root.pal
+                                tone: root.toneSecondary
+                                text: aurPicturesBlock.st.button || ""
+                                Accessible.description: aurPicturesBlock.st.tooltip || ""
+                                ToolTip.text: aurPicturesBlock.st.tooltip || ""
+                                ToolTip.visible: hovered && ToolTip.text !== ""
+                                ToolTip.delay: 600
+                                onClicked: {
+                                    if (root.actions && root.actions.showAurArchivePictures)
+                                        root.actions.showAurArchivePictures(page.detailItemId);
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: !!aurPicturesBlock.st.busy
+                                spacing: 10
+
+                                RexonText {
+                                    objectName: "aurPicturesProgress"
+                                    Layout.fillWidth: true
+                                    text: aurPicturesBlock.st.progress || ""
+                                    color: root.colText
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.WordWrap
+                                }
+
+                                RexonButton {
+                                    objectName: "aurPicturesCancel"
+                                    pal: root.pal
+                                    tone: root.toneSecondary
+                                    text: aurPicturesBlock.st.cancel || ""
+                                    onClicked: {
+                                        if (root.actions && root.actions.cancelAurArchivePictures)
+                                            root.actions.cancelAurArchivePictures();
+                                    }
+                                }
+                            }
+                        }
+
                         // ── AUR package source check ───────────────────
                         //
                         // Risk signs (`aur_trust`): what raised suspicion and why it matters.
@@ -5355,7 +5440,6 @@ Item {
                             Layout.rightMargin: 16
                             Layout.topMargin: 10
                             visible: !page.detailIsLocal && page.detailSource !== "spices"
-                                     && page.detailSource !== "wallhaven"
                             text: page.commentsHeader
                             color: root.colText
                             font.bold: true
@@ -5365,7 +5449,6 @@ Item {
                         RexonText {
                             Layout.leftMargin: 16
                             visible: !page.detailIsLocal && page.detailSource !== "spices"
-                                     && page.detailSource !== "wallhaven"
                                      && page.commentsEmpty
                                      && !page.commentsBlocked
                             text: page.commentsEmptyText
@@ -5401,6 +5484,7 @@ Item {
                             }
 
                             RexonButton {
+                                visible: !page.commentsSignIn
                                 pal: root.pal
                                 tone: root.toneSecondary
                                 text: page.aurOpenText
@@ -5409,6 +5493,56 @@ Item {
                                     if (url && root.actions && root.actions.openUrl)
                                         root.actions.openUrl(url);
                                 }
+                            }
+
+                            // A site that shows comments only to its members (Wallhaven): the
+                            // page on the site — through the shared question before an external
+                            // site — and signing in here.
+                            RowLayout {
+                                objectName: "siteSignInRow"
+                                visible: page.commentsSignIn
+                                spacing: 8
+
+                                RexonButton {
+                                    objectName: "siteCommentsButton"
+                                    pal: root.pal
+                                    tone: root.toneSecondary
+                                    text: page.siteCommentsText
+                                    onClicked: {
+                                        const url = page.detailSiteUrl();
+                                        if (url)
+                                            linkAsk.ask(url, null);
+                                    }
+                                }
+
+                                RexonButton {
+                                    objectName: "siteSignInButton"
+                                    pal: root.pal
+                                    tone: root.toneSecondary
+                                    text: page.signInText
+                                    enabled: !root.signingIn
+                                    onClicked: {
+                                        if (root.actions && root.actions.wallhavenSignIn) {
+                                            root.signingIn = true;
+                                            root.actions.wallhavenSignIn();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Signed in to the site: the way out is next to the comments.
+                        RexonButton {
+                            objectName: "siteSignOutButton"
+                            Layout.leftMargin: 16
+                            Layout.topMargin: 4
+                            visible: page.commentsSignedIn
+                            pal: root.pal
+                            tone: root.toneSecondary
+                            text: page.signOutText
+                            onClicked: {
+                                if (root.actions && root.actions.wallhavenSignOut)
+                                    root.actions.wallhavenSignOut();
                             }
                         }
 
@@ -5425,6 +5559,22 @@ Item {
                                 Layout.topMargin: 6
                                 spacing: 2
 
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                // The author's picture (Wallhaven); other stores have none.
+                                Image {
+                                    Layout.preferredWidth: 24
+                                    Layout.preferredHeight: 24
+                                    visible: (commentRow.modelData.avatar || "") !== ""
+                                    source: commentRow.modelData.avatar || ""
+                                    sourceSize.width: 48
+                                    sourceSize.height: 48
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                }
+
                                 RexonText {
                                     Layout.fillWidth: true
                                     text: commentRow.modelData.replyPrefix
@@ -5437,6 +5587,7 @@ Item {
                                     font.bold: true
                                     font.pointSize: 9
                                     elide: Text.ElideRight
+                                }
                                 }
 
                                 RexonLinkText {
@@ -5532,6 +5683,8 @@ Item {
                     header: Item {
                         width: grid.width - grid.leftMargin - page.gridMarginH
                         height: gridHeaderBlocks.implicitHeight
+                        // See `grid.keepTop`.
+                        onHeightChanged: Qt.callLater(grid.keepTop)
 
                         ColumnLayout {
                             id: gridHeaderBlocks
@@ -5592,6 +5745,247 @@ Item {
                                     page.refresh();
                                 }
                             }
+
+                            // The Conky blocks (the running strip, the Xvfb hint, the screen map,
+                            // "Widget sets") are here, in the grid's own header, and scroll with
+                            // the tiles: above the grid, outside anything that scrolls, they pushed
+                            // "Widget sets" below the edge of a 1100×700 window and left the grid
+                            // no height at all, and the wheel had nothing to move (08.12.2026).
+                            // ── "On the desktop now" ribbon ───────────────────────────────
+                            //
+                            // Running Conky widgets as thumbnails, like gadgets on a Windows desktop:
+                            // a click opens the widget card (settings, parts, log), the cross removes
+                            // it from the desktop (the widget stays installed). The list and labels
+                            // come from the core (`conky_procs::ribbon`).
+                            ColumnLayout {
+                                id: conkyRibbon
+                                objectName: "conkyRibbon"
+                                property var items: []
+                                function reload() {
+                                    try {
+                                        conkyRibbon.items = root.actions && root.actions.conkyRibbon
+                                                            ? JSON.parse(root.actions.conkyRibbon()) : [];
+                                    } catch (e) {
+                                        conkyRibbon.items = [];
+                                    }
+                                }
+                                Layout.fillWidth: true
+                                Layout.bottomMargin: 8
+                                visible: conkyToolsRow.visible && conkyRibbon.items.length > 0
+                                spacing: 4
+                                Component.onCompleted: conkyRibbon.reload()
+                                // Re-read when the section row shows up, not on the ribbon's own
+                                // `visible`: that one depends on `items`, and reloading from its own
+                                // change handler was a binding loop (Qt warned on every widget start).
+                                Connections {
+                                    target: conkyToolsRow
+                                    function onVisibleChanged() {
+                                        if (conkyToolsRow.visible)
+                                            conkyRibbon.reload();
+                                    }
+                                }
+
+                                RexonText {
+                                    text: conkyToolsRow.texts.ribbon_title || ""
+                                    color: root.colText
+                                    font.bold: true
+                                }
+                                Flow {
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Repeater {
+                                        model: conkyRibbon.items
+                                        delegate: Rectangle {
+                                            id: gadget
+                                            required property var modelData
+                                            objectName: "conkyGadget"
+                                            width: 132
+                                            height: 104
+                                            radius: 4
+                                            color: gadgetHover.hovered ? root.colCardHover : root.colCard
+                                            HoverHandler { id: gadgetHover }
+                                            ToolTip.text: conkyToolsRow.texts.ribbon_open_tooltip || ""
+                                            ToolTip.visible: gadgetHover.hovered
+                                            ToolTip.delay: 600
+                                            TapHandler { onTapped: page.openDetail(gadget.modelData.item_id) }
+                                            Image {
+                                                id: gadgetPicture
+                                                anchors.fill: parent
+                                                anchors.margins: 6
+                                                anchors.bottomMargin: 24
+                                                fillMode: Image.PreserveAspectFit
+                                                asynchronous: true
+                                                sourceSize.width: 240
+                                                source: gadget.modelData.picture !== ""
+                                                        ? "file://" + encodeURI(gadget.modelData.picture) : ""
+                                            }
+                                            RexonText {
+                                                anchors.centerIn: gadgetPicture
+                                                visible: gadgetPicture.status !== Image.Ready
+                                                text: "📊"
+                                                font.pixelSize: 32
+                                            }
+                                            RexonText {
+                                                anchors.left: parent.left
+                                                anchors.right: parent.right
+                                                anchors.bottom: parent.bottom
+                                                anchors.margins: 6
+                                                text: gadget.modelData.title
+                                                color: root.colText
+                                                elide: Text.ElideRight
+                                                horizontalAlignment: Text.AlignHCenter
+                                            }
+                                            RexonButton {
+                                                objectName: "conkyGadgetStop"
+                                                anchors.top: parent.top
+                                                anchors.right: parent.right
+                                                anchors.margins: 2
+                                                implicitWidth: 26
+                                                implicitHeight: 26
+                                                pal: root.pal
+                                                enabled: !page.actionBusy
+                                                text: "✕"
+                                                ToolTip.text: conkyToolsRow.texts.ribbon_stop_tooltip || ""
+                                                ToolTip.visible: hovered
+                                                ToolTip.delay: 400
+                                                onClicked: {
+                                                    if (root.actions && root.actions.stopConkyRibbonItem
+                                                            && root.actions.stopConkyRibbonItem(gadget.modelData.item_id))
+                                                        grid.refreshKeepingScroll();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Connections {
+                                    target: root.actions
+                                    ignoreUnknownSignals: true
+                                    function onActionDone(text, ok) {
+                                        if (conkyToolsRow.visible)
+                                            conkyRibbon.reload();
+                                    }
+                                }
+                            }
+
+                            // ── Conky widget previews: no Xvfb ────────────────────────────
+                            //
+                            // One line per section, not per tile: previews are not drawn because there
+                            // is no invisible X server. The button installs the package through the
+                            // shared missing-programs path (the password window), ✕ means do not show
+                            // again. Decision, text and package come from the core
+                            // (`conky_preview::xvfb_hint`).
+                            Rectangle {
+                                id: conkyXvfbBar
+                                objectName: "conkyXvfbBar"
+
+                                property int rev: 0
+                                property bool busy: false
+                                readonly property var info: {
+                                    conkyToolsRow.active; conkyXvfbBar.rev;
+                                    try {
+                                        return conkyToolsRow.active && root.actions && root.actions.conkyXvfbHint
+                                               ? JSON.parse(root.actions.conkyXvfbHint()) : ({});
+                                    } catch (e) {
+                                        return ({});
+                                    }
+                                }
+
+                                Layout.fillWidth: true
+                                Layout.bottomMargin: 8
+                                visible: conkyToolsRow.visible && conkyXvfbBar.info.visible === true
+                                implicitHeight: conkyXvfbRow.implicitHeight + 16
+                                radius: 6
+                                color: root.colCard
+                                border.color: root.colBorder
+                                border.width: 1
+
+                                RowLayout {
+                                    id: conkyXvfbRow
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.margins: 8
+                                    spacing: 8
+
+                                    RexonText {
+                                        Layout.fillWidth: true
+                                        text: "ℹ️ " + (conkyXvfbBar.info.text || "")
+                                        color: root.colTextSecondary
+                                        font.pointSize: 9
+                                        wrapMode: Text.WordWrap
+                                    }
+
+                                    RexonButton {
+                                        objectName: "conkyXvfbInstallButton"
+                                        pal: root.pal
+                                        visible: (conkyXvfbBar.info.button || "") !== ""
+                                        enabled: !conkyXvfbBar.busy
+                                        text: conkyXvfbBar.info.button || ""
+                                        onClicked: {
+                                            conkyXvfbBar.busy = true;
+                                            root.actions.installConkyXvfb();
+                                        }
+                                    }
+
+                                    RexonButton {
+                                        objectName: "conkyXvfbCloseButton"
+                                        pal: root.pal
+                                        text: "✕"
+                                        focusPolicy: Qt.NoFocus
+                                        ToolTip.text: conkyXvfbBar.info.close_tooltip || ""
+                                        ToolTip.visible: hovered
+                                        ToolTip.delay: 600
+                                        onClicked: {
+                                            root.actions.closeConkyXvfbHint();
+                                            conkyXvfbBar.rev++;
+                                        }
+                                    }
+                                }
+
+                                Connections {
+                                    target: root.actions
+                                    ignoreUnknownSignals: true
+                                    function onActionDone(text, ok) {
+                                        if (conkyXvfbBar.busy) {
+                                            conkyXvfbBar.busy = false;
+                                            conkyXvfbBar.rev++;
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ── Screen mini map ───────────────────────────────────────────
+                            //
+                            // Running Conky widgets on a diagram of the screen: drag to move them on
+                            // the desktop (`conky_layout`, written as the widget's overlay).
+                            ConkyScreenMap {
+                                id: conkyScreenMap
+                                objectName: "conkyScreenMap"
+                                Layout.fillWidth: true
+                                Layout.bottomMargin: 8
+                                visible: conkyRibbon.visible
+                                pal: root.pal
+                                actions: root.actions
+                                busy: page.actionBusy
+                            }
+
+                            // ── Conky widget sets ─────────────────────────────────────────
+                            //
+                            // Several widgets and a wallpaper with one button; "Save running ones as a
+                            // set". Sets from the .cmtheme files of theme packages are visible at
+                            // once. Decisions and labels come from the core (`conky_sets`).
+                            ConkySets {
+                                id: conkySets
+                                objectName: "conkySets"
+                                Layout.fillWidth: true
+                                Layout.bottomMargin: 8
+                                visible: conkyToolsRow.visible
+                                pal: root.pal
+                                actions: root.actions
+                                busy: page.actionBusy
+                                onVisibleChanged: if (visible) conkySets.reload()
+                                onChanged: grid.refreshKeepingScroll()
+                            }
                         }
                     }
 
@@ -5601,10 +5995,13 @@ Item {
                     // here and restored when the new contents arrive (`countChanged` is sent
                     // on every answer).
                     property real keptY: NaN
+                    property bool keptTop: false
 
                     function refreshKeepingScroll() {
-                        if (isNaN(grid.keptY))
+                        if (isNaN(grid.keptY)) {
                             grid.keptY = grid.contentY;
+                            grid.keptTop = grid.atTop;
+                        }
                         page.refresh();
                     }
 
@@ -5615,6 +6012,13 @@ Item {
                         grid.keptY = NaN;
                         grid.forceLayout();
                         const top = grid.originY - grid.topMargin;
+                        if (grid.keptTop) {
+                            grid.keepingTop = true;
+                            grid.contentY = top;
+                            grid.judgedOriginY = grid.originY;
+                            grid.keepingTop = false;
+                            return;
+                        }
                         const bottom = grid.originY + grid.contentHeight
                                        + grid.bottomMargin - grid.height;
                         grid.contentY = Math.max(top, Math.min(y, Math.max(top, bottom)));
@@ -5625,6 +6029,39 @@ Item {
                         function onCountChanged() {
                             Qt.callLater(grid.restoreKeptScroll);
                         }
+                    }
+
+                    // A header that grows above the tiles (the Conky strip and screen map
+                    // appear after "Start", "Widget sets" is read a moment after the page
+                    // opens) moves the grid's origin up and leaves the tiles where they
+                    // were: a view at its top ended up in the middle of the header, the top
+                    // of it out of sight (08.12.2026). A view at its top stays at its top;
+                    // one scrolled down keeps its tiles in place.
+                    property bool atTop: true
+                    property bool keepingTop: false
+                    // The origin the last judgement was made against: while the header
+                    // grows, the grid moves its content in steps of its own (measured:
+                    // -12 → -391 with the header at 609), and such a step is not the
+                    // person leaving the top.
+                    property real judgedOriginY: 0
+                    onContentYChanged: {
+                        if (grid.keepingTop)
+                            return;
+                        if (grid.originY !== grid.judgedOriginY) {
+                            grid.judgedOriginY = grid.originY;
+                            return;
+                        }
+                        grid.atTop = grid.contentY <= grid.originY - grid.topMargin + 1;
+                    }
+
+                    function keepTop() {
+                        if (!grid.atTop)
+                            return;
+                        grid.keepingTop = true;
+                        grid.forceLayout();
+                        grid.contentY = grid.originY - grid.topMargin;
+                        grid.judgedOriginY = grid.originY;
+                        grid.keepingTop = false;
                     }
 
                     delegate: Item {
@@ -5675,6 +6112,22 @@ Item {
                         width: grid.cellWidth
                         height: grid.cellHeight
 
+                        // The grid makes delegates only for the tiles in view (and a margin):
+                        // the pictures still being drawn are drawn for these first.
+                        property string reportedId: ""
+                        function reportOnScreen() {
+                            if (cell.reportedId === cell.itemId)
+                                return;
+                            if (cell.reportedId !== "")
+                                page.tileOnScreen(cell.reportedId, false);
+                            cell.reportedId = cell.itemId;
+                            page.tileOnScreen(cell.itemId, true);
+                        }
+                        onItemIdChanged: cell.reportOnScreen()
+                        Component.onCompleted: cell.reportOnScreen()
+                        Component.onDestruction: if (cell.reportedId !== "")
+                                                     page.tileOnScreen(cell.reportedId, false)
+
                         Rectangle {
                             id: card
                             width: grid.cellWidth - page.gridSpacing
@@ -5691,6 +6144,9 @@ Item {
                             // robot finds "Apply" of a given theme by it).
                             Accessible.role: Accessible.ListItem
                             Accessible.name: cell.name
+                            // The item's number: two tiles of one item are a defect, two
+                            // items with one title are not (tools, not screen readers).
+                            Accessible.id: cell.itemId
                             Accessible.selectable: true
                             Accessible.selected: cell.current
                             Accessible.onPressAction: page.openDetail(cell.itemId)
@@ -5788,7 +6244,7 @@ Item {
                                         enabled: cell.preview !== "" && cell.soundTheme === ""
                                                  && (!previewBox.placeholder || cell.previewBig !== "")
                                         visible: enabled
-                                        onActivated: root.openTileZoom(cell.name, cell.preview, cell.previewBig)
+                                        onActivated: root.openTileZoom(cell.name, cell.preview, cell.previewBig, cell.itemId)
                                     }
 
                                     // "Demonstrate" for a KDE splash screen, as in the KDE module: the splash
@@ -5867,8 +6323,10 @@ Item {
                                         elide: Text.ElideRight
                                     }
 
-                                    // An AUR package among single items ("All"): a set, a system package, a
-                                    // password.
+                                    // Where a tile comes from when stores are mixed ("All"): an AUR package
+                                    // among single items (a set, a system package, a password), a Wallhaven
+                                    // picture next to KDE Store works. The text is the core's
+                                    // (`aur_mix_badge`, `store_mix_badge`); the badge is a label for AT-SPI.
                                     Rectangle {
                                         anchors.left: parent.left
                                         anchors.top: parent.top
@@ -6012,7 +6470,7 @@ Item {
 
                                         RexonText {
                                             visible: cell.aurLog !== ""
-                                            text: cell.aurLog
+                                            text: HomePaths.shown(cell.aurLog)
                                             color: root.colAccent
                                             font.pointSize: page.cardMetaPointSize
                                             font.underline: true
@@ -6109,12 +6567,12 @@ Item {
                                                 color: cardButton.colors.bg === ""
                                                        ? "transparent"
                                                        : cardButton.colors.bg
-                                                border.color: cardButton.activeFocus
+                                                border.color: cardButton.visualFocus
                                                               ? root.colAccent
                                                               : (cardButton.colors.border === ""
                                                                  ? "transparent"
                                                                  : cardButton.colors.border)
-                                                border.width: cardButton.activeFocus ? 2 : 1
+                                                border.width: cardButton.visualFocus ? 2 : 1
                                             }
 
                                             contentItem: RexonText {

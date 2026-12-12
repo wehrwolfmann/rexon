@@ -1909,20 +1909,24 @@ fn steamos_buttons_follow_sysext_support() {
 fn steamos_sysext_desktops_get_their_own_texts() {
     use rexon_core::steamos_sysext as sx;
     let base = qd::install_texts("Xfce");
-    let t = qd::steamos_op_texts(qd::install_texts("Xfce"), "xfce", Some("3.9.5"));
+    let t = qd::steamos_op_texts(qd::install_texts("Xfce"), "xfce", Some("3.9.5"), false);
     assert_eq!(t.confirm_html, sx::install_confirm_text("Xfce", "3.9.5"));
     // The result is the executor's line in the log, there is no note under the log.
     assert!(t.done_text.is_empty() && t.done_text_restart.is_empty());
     assert_eq!(t.operation_title, base.operation_title);
-    let r = qd::steamos_op_texts(qd::repair_texts("Xfce"), "xfce", Some("3.9.5"));
+    let r = qd::steamos_op_texts(qd::repair_texts("Xfce"), "xfce", Some("3.9.5"), false);
     assert_eq!(r.confirm_html, sx::install_confirm_text("Xfce", "3.9.5"));
+    // Already built: the check's own question, the session stays.
+    let b = qd::steamos_op_texts(qd::repair_texts("Xfce"), "xfce", Some("3.9.5"), true);
+    assert_eq!(b.confirm_html, sx::repair_confirm_text("Xfce", "3.9.5"));
+    assert!(b.done_text.is_empty());
     assert_eq!(r.operation_title, qd::repair_texts("Xfce").operation_title);
     for (de, ver) in [
         ("xfce", None),
         ("gnome", Some("3.9.5")),
         ("kde", Some("3.9.5")),
     ] {
-        let t = qd::steamos_op_texts(qd::install_texts("X"), de, ver);
+        let t = qd::steamos_op_texts(qd::install_texts("X"), de, ver, true);
         assert_eq!(t.confirm_html, qd::install_texts("X").confirm_html, "{de}");
     }
     assert_eq!(

@@ -49,7 +49,7 @@ three buckets ALWAYS, even when the first one is already red, and the exit codes
 | Reference | Kind | What updated it BEFORE | What updates it NOW |
 |---|---|---|---|
 | `docs/de_customization_matrix.md` | code | `REXON_UPDATE_DOC=1 cargo test -p rexon-core --test de_customization` — the command was known only from text inside the document itself | `scripts/rexon-golden-update de_matrix` |
-| `data/qt_wallpaper_engine/qml_ui/waywallen_{ru,de,zh_CN,fr}.qm` (one for each vendored `.ts`) | **live** | the `lrelease …` line from `docs/testing.md`, by hand | `… waywallen_qm` |
+| `data/qt_wallpaper_engine/qml_ui/waywallen_<lang>.qm` (one for each vendored `.ts`: ru, de, zh_CN, fr, es, uk, pl) | **live** | the `lrelease …` line from `docs/testing.md`, by hand | `… waywallen_qm` |
 
 ### What left this table on 02.10.2026 and why
 

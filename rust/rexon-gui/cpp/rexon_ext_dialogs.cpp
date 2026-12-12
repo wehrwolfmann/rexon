@@ -273,7 +273,10 @@ QtObject {
         // The height follows the text. The limits are bound to the same value, not to
         // `height`: the binding «limit = height» looped on itself, and
         // the window got stuck one line high.
-        readonly property int wantHeight: body.implicitHeight + 40
+        // The screen's free area less room for the title bar.
+        readonly property int freeHeight: Screen.desktopAvailableHeight > 0
+                                          ? Screen.desktopAvailableHeight - 60 : 700
+        readonly property int wantHeight: Math.min(body.implicitHeight + 40, freeHeight)
         width: 480
         height: wantHeight
         minimumWidth: 480
@@ -290,6 +293,37 @@ QtObject {
             width: parent.width - 40
             spacing: 18
 
+            // Everything but the buttons scrolls: the window is never taller
+            // than the screen's free area, so the buttons always stay on
+            // screen (LMDE 7, 1366×768, a widget's commands unfolded,
+            // 08.12.2026).
+            Flickable {
+                id: scroller
+                width: parent.width
+                height: Math.min(content.implicitHeight,
+                                 Math.max(120, dlg.freeHeight - 40 - body.spacing - buttonRow.height))
+                contentWidth: width
+                contentHeight: content.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+
+                Rectangle {
+                    // A scroll mark: there is more below.
+                    parent: scroller
+                    visible: scroller.contentHeight > scroller.height
+                    x: scroller.width - 4
+                    width: 4
+                    radius: 2
+                    y: scroller.visibleArea.yPosition * scroller.height
+                    height: scroller.visibleArea.heightRatio * scroller.height
+                    color: root.colBorder
+                }
+
+                Column {
+                    id: content
+                    width: parent.width - 8
+                    spacing: 18
+
             Text {
                 width: parent.width
                 text: root.dlgText
@@ -301,7 +335,11 @@ QtObject {
                 Accessible.name: text
             }
 
+                }
+            }
+
             Row {
+                id: buttonRow
                 anchors.right: parent.right
                 spacing: 10
 
@@ -428,7 +466,10 @@ QtObject {
         modality: Qt.ApplicationModal
         flags: Qt.Dialog
         color: root.colBg
-        readonly property int wantHeight: body.implicitHeight + 40
+        // The screen's free area less room for the title bar.
+        readonly property int freeHeight: Screen.desktopAvailableHeight > 0
+                                          ? Screen.desktopAvailableHeight - 60 : 700
+        readonly property int wantHeight: Math.min(body.implicitHeight + 40, freeHeight)
         width: 520
         height: wantHeight
         minimumWidth: 520
@@ -437,6 +478,19 @@ QtObject {
         maximumHeight: wantHeight
         // Closed with the close button — the cancel answer, never a silent "yes".
         onClosing: root.answer(root.cancelIndex)
+        // A window that grows (the details unfolded) keeps its top edge under a
+        // window manager — placed over the main window, it ran off the bottom
+        // of a small screen and took its buttons along (Cinnamon, 1366×768,
+        // 08.12.2026). Lift it so that its bottom stays in the free area.
+        onHeightChanged: Qt.callLater(dlg.keepOnScreen)
+        function keepOnScreen() {
+            if (!dlg.visible)
+                return;
+            const top = Screen.virtualY;
+            const bottom = Math.min(top + Screen.height, Screen.desktopAvailableHeight) - 8;
+            if (dlg.y + dlg.height > bottom)
+                dlg.y = Math.max(top + 36, bottom - dlg.height);
+        }
 
         Column {
             id: body
@@ -444,6 +498,37 @@ QtObject {
             y: 20
             width: parent.width - 40
             spacing: 14
+
+            // Everything but the buttons scrolls: the window is never taller
+            // than the screen's free area, so the buttons always stay on
+            // screen (LMDE 7, 1366×768, a widget's commands unfolded,
+            // 08.12.2026).
+            Flickable {
+                id: scroller
+                width: parent.width
+                height: Math.min(content.implicitHeight,
+                                 Math.max(120, dlg.freeHeight - 40 - body.spacing - buttonFlow.height))
+                contentWidth: width
+                contentHeight: content.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+
+                Rectangle {
+                    // A scroll mark: there is more below.
+                    parent: scroller
+                    visible: scroller.contentHeight > scroller.height
+                    x: scroller.width - 4
+                    width: 4
+                    radius: 2
+                    y: scroller.visibleArea.yPosition * scroller.height
+                    height: scroller.visibleArea.heightRatio * scroller.height
+                    color: root.colBorder
+                }
+
+                Column {
+                    id: content
+                    width: parent.width - 8
+                    spacing: 14
 
             Text {
                 width: parent.width
@@ -662,7 +747,11 @@ QtObject {
                 TapHandler { onTapped: root.checked = !root.checked }
             }
 
+                }
+            }
+
             Flow {
+                id: buttonFlow
                 width: parent.width
                 layoutDirection: Qt.RightToLeft
                 spacing: 10

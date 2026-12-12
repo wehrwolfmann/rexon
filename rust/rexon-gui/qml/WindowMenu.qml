@@ -215,6 +215,7 @@ MenuBar {
         Component {
             id: itemComponent
 
+            // a11y-name: createObject below passes `text: e.label` from the core
             MenuItem {
                 id: entry
 
@@ -416,7 +417,9 @@ MenuBar {
         // Rexon" and "Quit" were out of reach (found by the robot, 04.12.2026).
         // With the menu item role Qt gives the Press action itself.
         Accessible.role: Accessible.MenuItem
-        Accessible.name: barItem.text
+        // The label is the "☰" sign: a screen reader would say the symbol's
+        // name. The core gives the spoken one ("Menu", translated).
+        Accessible.name: root.menuModel.buttonName
 
         contentItem: RexonText {
             text: barItem.text
@@ -437,11 +440,11 @@ MenuBar {
             implicitWidth: 34
             implicitHeight: 30
             radius: 4
-            color: barItem.highlighted || barItem.activeFocus
+            color: barItem.highlighted || barItem.visualFocus
                    ? root.pal.surface_card : "transparent"
             // Frame of the focused button: the menu is navigated from the keyboard,
             // and invisible focus is as good as none.
-            border.width: barItem.activeFocus ? 2 : 0
+            border.width: barItem.visualFocus ? 2 : 0
             border.color: root.pal.accent
         }
     }

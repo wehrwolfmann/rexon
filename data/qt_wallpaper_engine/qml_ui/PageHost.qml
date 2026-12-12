@@ -20,9 +20,13 @@ Item {
     //
     // The rail is the same as in the vendor's `ui/qml/Window.qml`, and is built from ITS own
     // components (`MD.NavigationRail`, `MD.RailItem`,
-    // `W.SidebarNowPlaying`): the collapse button, the logo with the name,
-    // pages with Material icons, at the bottom the current wallpaper card and the items
-    // «Plugins», «Settings», «About». The layout is repeated rather than taken
+    // `W.SidebarNowPlaying`): the collapse button, pages with Material
+    // icons, at the bottom the current wallpaper card and the items
+    // «Plugins» and «Settings». Two vendor parts are left out on purpose
+    // (Wehrwolfmann, 12.12.2026): the waywallen logo with its name at the top
+    // and the «About» item at the bottom. The tab is a part of Rexon, and its
+    // one «About» is Rexon's own (the window menu), where waywallen and its
+    // author are credited (`window_menu::THIRD_PARTY`). The layout is repeated rather than taken
     // from the vendor file because there is no way to take it from there: in the vendor the rail
     // is a nameless `sourceComponent` inside `MD.ApplicationWindow`, i.e.
     // part of the TOP-LEVEL window. Creating that inside our scene means
@@ -32,9 +36,8 @@ Item {
     //
     // The set of items is named by the core (`railItems`: `id`, `label`, …), and
     // the layout "which is a page, which is a pop-up window" is kept by this file — the same
-    // way `Window.qml` keeps it: «Plugins», «Settings» and
-    // «About» in waywallen open as a window on top
-    // (`component/PagePopup.qml`), not as a page.
+    // way `Window.qml` keeps it: «Plugins» and «Settings» in waywallen open
+    // as a window on top (`component/PagePopup.qml`), not as a page.
     //
     // Ours here is a single item — «Dev» (the build page for the developer):
     // it comes from the core only in developer mode; in the collapsed rail it
@@ -102,24 +105,6 @@ Item {
                 return i;
         }
         return -1;
-    }
-
-    // Port of the vendor's `Window.showAbout`.
-    //
-    // REXON: the popup shows the vendor «About» page inside OUR frame
-    // (`AboutWaywallenPage.qml`, next to this file): a line on top says that
-    // the tab is waywallen by hypengw built into Rexon, and Rexon bugs have
-    // their own button. Without it «waywallen», «hypengw» and «Donate» read as
-    // a part of Rexon. The vendor page itself is not edited. `PagePopup`
-    // takes a module type or a URL; ours is a file, so it goes by URL.
-    property var _aboutPresentation: null
-
-    function showAbout() {
-        if (root._aboutPresentation?.active)
-            return;
-        root._aboutPresentation = root.presentPopup('waywallen.ui/PagePopup', {
-            source: Qt.resolvedUrl("AboutWaywallenPage.qml").toString()
-        });
     }
 
     // Port of the vendor's `Window.openWallpaper`: the current wallpaper card opens
@@ -653,11 +638,16 @@ Item {
                 root.pageRequested(root._railPages[index].page);
             }
 
-            // Logo + a menu-toggle button (the rail's default header
-            // is just the toggle; we add branding alongside it).
+            // The menu-toggle button, as in the rail's default header
+            // (`NavigationRail.qml`, `m_header_comp`: the same place and the
+            // same 12 px under it). REXON: the vendor `Window.qml` adds the
+            // waywallen logo with its name under the button; here it is left
+            // out (see the top of the file), and the header ends right under the
+            // button — the first page item follows it with no gap left by the logo.
+            // Our own header (not `defaultHeader`) is kept for the «Dev» icon.
             header: Item {
                 implicitWidth: MD.Util.lerp(m_rail.collapsedWidth, m_rail.expandedWidth, m_rail.expansionProgress)
-                implicitHeight: m_logo.y + m_logo.height + 12
+                implicitHeight: m_menu_btn.y + m_menu_btn.height + 12
 
                 MD.StandardIconButton {
                     id: m_menu_btn
@@ -670,10 +660,9 @@ Item {
                 // REXON: our only item — the build page for the
                 // developer. In the expanded rail it sits here, as an icon
                 // in the free corner of the header, not as an item at the bottom: with the extra
-                // item the expanded rail did not fit at the minimum Rexon window height,
-                // and «About» was cut off at the bottom. This way
-                // the expanded rail matches the vendor's item for item. In the
-                // collapsed rail there is no «About» and there is enough room — there
+                // item the expanded rail did not fit at the minimum Rexon window height
+                // (back when it still had «About» at the bottom). In the
+                // collapsed rail there is enough room — there
                 // the item stays at the bottom (see the footer). The button is a toggle
                 // (`IconToggleButton`, as everything the vendor highlights as
                 // selected): `StandardIconButton` with QmlMaterial 0.5.0 has no
@@ -697,65 +686,10 @@ Item {
                     MD.ToolTip.delay: 300
                     MD.ToolTip.text: root._devIndex >= 0 ? root.railItems[root._devIndex].label : ""
                 }
-
-                Image {
-                    id: m_logo
-                    width: 32
-                    height: 32
-                    x: MD.Util.lerp((m_rail.collapsedWidth - width) / 2, 32, m_rail.expansionProgress)
-                    y: m_menu_btn.y + m_menu_btn.height + 16
-                    // The vendor's address; here the file is in the rexon-gui resources
-                    // (`rust/rexon-gui/waywallen_assets.qrc`).
-                    source: "qrc:/waywallen/ui/assets/waywallen-ui.svg"
-                    fillMode: Image.PreserveAspectFit
-                    sourceSize.width: 64
-                    sourceSize.height: 64
-
-                    // REXON: there is no "update available" badge on the logo
-                    // on purpose. In the vendor it is lit by `W.UpdateChecker`
-                    // (a new waywallen release on GitHub), and clicking leads to
-                    // «About» to the «Version N available» button. Here the engine
-                    // ships inside the Rexon package and is updated together with it:
-                    // there is no release check (`W.UpdateChecker.supported` is
-                    // false, and the vendor hides the buttons on «About» itself), and
-                    // the badge would call for an update the package will not
-                    // see. The release check for the developer lives on the
-                    // «Dev» page and shows the result there as well.
-                }
-
-                MD.Label {
-                    id: m_logo_name
-                    visible: opacity > 0
-                    opacity: m_rail.expansionProgress
-                    anchors.left: m_logo.right
-                    anchors.leftMargin: 12
-                    // REXON: the name moves up by half the line below it, so the
-                    // pair stays centred on the logo.
-                    anchors.verticalCenter: m_logo.verticalCenter
-                    anchors.verticalCenterOffset: m_host_badge.visible ? -m_host_badge.height / 2 : 0
-                    text: "waywallen"
-                    typescale: MD.Token.typescale.title_large
-                }
-
-                // REXON: the vendor has no such line. The tab is the waywallen
-                // interface, and the name alone reads as «a part of Rexon»;
-                // the line keeps the waywallen name and says where it lives
-                // (`W.App.hostBadge`, the Rexon catalogue; the «About
-                // waywallen» page explains the rest, `AboutWaywallenPage.qml`).
-                MD.Label {
-                    id: m_host_badge
-                    visible: opacity > 0 && text.length > 0
-                    opacity: m_rail.expansionProgress
-                    anchors.left: m_logo_name.left
-                    anchors.top: m_logo_name.bottom
-                    text: W.App.hostBadge
-                    typescale: MD.Token.typescale.label_small
-                    color: MD.Token.color.on_surface_variant
-                }
             }
 
             footer: Item {
-                implicitHeight: m_rail_footer.implicitHeight + m_about.height + m_rail_footer.spacing * m_rail.expansionProgress
+                implicitHeight: m_rail_footer.implicitHeight
 
                 Column {
                     id: m_rail_footer
@@ -788,7 +722,12 @@ Item {
                         iconStyle: MD.Enum.IconAndText
                         collapsedIconStyle: MD.Enum.IconOnly
                         text: qsTranslate("Window", "Plugins")
-                        // REXON: see `m_about` — QmlMaterial controls publish nothing to accessibility.
+                        // REXON: QmlMaterial controls are plain items (not Qt Quick
+                        // Controls), and they publish no role, name or action to
+                        // accessibility (AT-SPI): a screen reader and the
+                        // accessibility robot do not see them at all. The rail items
+                        // declared in this file say who they are themselves; those
+                        // inside the vendor pages wait for QmlMaterial upstream.
                         Accessible.role: Accessible.Button
                         Accessible.name: text
                         Accessible.onPressAction: requestSelection()
@@ -827,9 +766,8 @@ Item {
 
                     // REXON: our «Dev» item in the collapsed rail. This is a
                     // page, not a window on top, so the item is highlighted
-                    // while it is open. When the rail expands it fades out —
-                    // mirroring the «About» item — and gives way to the icon
-                    // in the header.
+                    // while it is open. When the rail expands it fades out and
+                    // gives way to the icon in the header.
                     MD.RailItem {
                         width: parent.width
                         visible: root._devIndex >= 0 && opacity > 0
@@ -850,35 +788,6 @@ Item {
                         onSelectionRequested: root.pageRequested(root._devIndex)
                     }
                 }
-
-                MD.RailItem {
-                    id: m_about
-                    visible: opacity > 0 && root._railIndex("about_qml") >= 0
-                    opacity: m_rail.expansionProgress
-                    width: parent.width
-                    y: m_rail_footer.height + m_rail_footer.spacing * m_rail.expansionProgress
-                    expand: true
-                    selected: false
-                    icon.name: MD.Token.icon.info
-                    // REXON: the core label «About waywallen», not the vendor
-                    // «About» — the page is about the engine of the tab, not
-                    // about Rexon (`we_window::qml_page_specs`).
-                    text: root._railIndex("about_qml") >= 0
-                        ? root.railItems[root._railIndex("about_qml")].label : qsTranslate("Window", "About")
-                    height: implicitHeight * m_rail.expansionProgress
-                    enabled: m_rail.expansionProgress === 1
-                    // REXON: QmlMaterial controls are plain items (not Qt Quick
-                    // Controls), and they publish no role, name or action to
-                    // accessibility (AT-SPI): a screen reader and the
-                    // accessibility robot do not see them at all. The rail items
-                    // declared in this file say who they are themselves; those
-                    // inside the vendor pages wait for QmlMaterial upstream.
-                    Accessible.role: Accessible.Button
-                    Accessible.name: text
-                    Accessible.ignored: !visible
-                    Accessible.onPressAction: requestSelection()
-                    onSelectionRequested: root.showAbout()
-                }
             }
         }
     }
@@ -886,8 +795,8 @@ Item {
     // ── Bottom navigation bar (narrow tab) ───────────────────────
     //
     // The layout is the vendor's `Window.qml`, block "Bottom navigation bar". As
-    // there, the bar holds only pages: «Plugins», «Settings» and «About»
-    // disappear from navigation in the vendor on a narrow window.
+    // there, the bar holds only pages: «Plugins» and «Settings» (and the
+    // vendor's «About») disappear from navigation in the vendor on a narrow window.
     Loader {
         id: m_bar_loader
         anchors.left: parent.left
@@ -1023,7 +932,21 @@ Item {
     Connections {
         target: W.App
         function onErrorOccurred(error) {
-            W.Global.toastError(error);
+            // A daemon error the core put in words (`we_query::daemon_error_for_person`):
+            // the toast says what happened, «Copy» gives the daemon's own text.
+            //
+            // Never pass `W.Global` as the parent: an argument written as a
+            // singleton's name reaches `createObject` as a TYPE wrapper, and
+            // for a composite (.qml) singleton the overload resolution of Qt
+            // 6.12 calls `inherits()` on its null static meta-object —
+            // SIGSEGV on the first error toast, i.e. as soon as the daemon is
+            // restarted with this tab open (qv4qobjectwrapper.cpp MatchScore,
+            // stand repro 11.12.2026). The shell's root holds the action
+            // as long as the toast can show it.
+            const action = W.Global.errorToastAction.createObject(root, {
+                error: W.App.errorDetails(error)
+            });
+            W.Action.toast(error, 0, MD.Enum.TFCloseable, action);
         }
         function onNoticeOccurred(text, durationMs) {
             W.Action.toast(text, durationMs, MD.Enum.TFCloseable, null);

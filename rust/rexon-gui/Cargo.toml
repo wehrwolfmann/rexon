@@ -87,6 +87,12 @@ raw-window-handle = { version = "0.6", optional = true }
 # prctl(PR_SET_DUMPABLE, 0) of the Flash mode — no crash windows on a Vulkan
 # driver failure. MIT OR Apache-2.0 license.
 libc = "0.2"
+# The wallpaper host's watcher of clicks on empty desktop under the icons window
+# (`wallpaper_host::x11_clicks`): XInput2 raw button events on the root, the
+# pointer and a few pixels of the icons window, on a connection of its own. The
+# crate is already in the tree through rexon-core and loads libX11/libXi through
+# dlopen at call time (no link against them). License: CC0-1.0.
+x11-dl = "2.21"
 # SHA-1 of the WebSocket handshake reply of the stand-in daemon of the live wallpaper
 # stop stand (`we_stop_selftest`, RFC 6455 requires exactly SHA-1). The crate is already
 # in the tree through rexon-core. MIT OR Apache-2.0 license.

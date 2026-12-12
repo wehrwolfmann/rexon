@@ -658,6 +658,14 @@ fn install_cleanup_includes_stage_files() {
 // Uninstall
 // ============================================================================
 
+/// The menu icons of an install's paths ([`inst::icon_paths`]).
+fn icon_paths_of(p: &InstallPaths) -> Vec<String> {
+    inst::icon_paths(
+        p.icon_root.as_deref().unwrap_or_default(),
+        p.pixmap_dir.as_deref().unwrap_or_default(),
+    )
+}
+
 fn paths_from(g: &Value) -> InstallPaths {
     InstallPaths {
         install_dir: opt_s(&g["install_dir"]),
@@ -675,7 +683,25 @@ fn uninstall_system_script_matches() {
     let g = fx();
     let u = &g["uninstall_system"];
     let sys = paths_from(&u["sys_paths"]);
-    assert_eq!(inst::uninstall_system_script(&sys), s(&u["script"]));
+    // A deliberate deviation (LMDE 7, 08.12.2026): the menu icons the install
+    // put are removed too, and the icon cache is refreshed after them.
+    let mut want = s(&u["script"]);
+    let gschema = format!("rm -rf {}\n", rexon_core::system_plan::MATE_GSCHEMA_PATH);
+    let icons: String = icon_paths_of(&sys)
+        .iter()
+        .map(|p| format!("rm -rf {p}\n"))
+        .collect();
+    assert!(want.contains(&gschema), "{want}");
+    want = want.replacen(&gschema, &format!("{gschema}{icons}"), 1);
+    let desktop = sys.desktop_dir.clone().unwrap_or_default();
+    let udd = format!("update-desktop-database {desktop} 2>/dev/null || true\n");
+    let root = sys.icon_root.clone().unwrap_or_default();
+    let cache = format!(
+        "gtk4-update-icon-cache -f -t {root} 2>/dev/null || gtk-update-icon-cache -f -t {root} 2>/dev/null || true\n"
+    );
+    assert!(want.contains(&udd), "{want}");
+    want = want.replacen(&udd, &format!("{udd}{cache}"), 1);
+    assert_eq!(inst::uninstall_system_script(&sys), want);
     // The same deliberate deviation as the install: the text in argv, not a file.
     let argv = str_vec(&u["pkexec"]["argv"]);
     assert_eq!(
@@ -688,7 +714,7 @@ fn uninstall_system_script_matches() {
         &cmd.argv[..3],
         ["pkexec", rexon_core::system_plan::root_shell(), "-c"]
     );
-    assert_eq!(cmd.argv[3], s(&u["script"]));
+    assert_eq!(cmd.argv[3], want);
     assert_eq!(cmd.timeout_secs, u["pkexec"]["timeout"].as_u64());
 }
 
@@ -748,8 +774,15 @@ fn get_installed_files_matches() {
     // The Python golden is Russian: the package line in the list comes from po/ru.po.
     let _lang = i18n_pin::ru();
     let g = fx();
-    let want = str_vec(&g["get_installed_files"]["case_pkg_and_system"]);
+    let mut want = str_vec(&g["get_installed_files"]["case_pkg_and_system"]);
     let sys = paths_from(&g["uninstall_system"]["sys_paths"]);
+    // A deliberate deviation (LMDE 7, 08.12.2026): the window lists the menu
+    // icons it removes, after the program's own paths.
+    let at = want
+        .iter()
+        .position(|p| p == "/home/w/.config/rexon")
+        .expect("the settings folder in the golden");
+    want.splice(at..at, icon_paths_of(&sys));
     let got = inst::get_installed_files(
         Some("rexon"),
         Some(&sys),
@@ -829,7 +862,7 @@ use rexon_core::installer::{
     InstallFailure, InstallStep, UninstallPart, UserDataKind, WizardOutcome,
 };
 
-const TEXTS_HOME: &str = "/home/tester";
+const TEXTS_HOME: &str = "/home/rexon-test-home";
 
 fn texts_outcomes(lang: Lang) -> Vec<(String, WizardOutcome)> {
     let mut out = Vec::new();
@@ -938,7 +971,10 @@ fn all_installer_texts(lang: Lang) -> Value {
             lang,
         )),
     );
-    put("consent".into(), j(&inst::passwordless_consent_texts(lang)));
+    put(
+        "consent".into(),
+        j(&inst::passwordless_consent_texts(lang, PkgFamily::Arch)),
+    );
     for mode in [
         InstallMode::System,
         InstallMode::User,
@@ -1021,7 +1057,10 @@ fn all_installer_texts(lang: Lang) -> Value {
     );
     put(
         "command_path_hint".into(),
-        Value::from(inst::command_path_hint("/home/tester/.local/bin", lang)),
+        Value::from(inst::command_path_hint(
+            "/home/rexon-test-home/.local/bin",
+            lang,
+        )),
     );
     put(
         "wizard_window_title".into(),

@@ -58,7 +58,7 @@ CheckBox {
         opacity: control.enabled ? 1.0 : 0.4
         color: control.checked ? "transparent" : control.colField
         border.color: control.checked ? "transparent"
-                      : (control.activeFocus || control.hovered
+                      : (control.visualFocus || control.hovered
                          ? control.colAccent : control.colFrame)
         border.width: 2
 
@@ -77,11 +77,11 @@ CheckBox {
         // underneath it would not be visible.
         Rectangle {
             anchors.fill: parent
-            visible: control.checked && (control.activeFocus || control.hovered)
+            visible: control.checked && (control.visualFocus || control.hovered)
             radius: parent.radius
             color: "transparent"
             border.color: control.colAccent
-            border.width: control.activeFocus ? 2 : 1
+            border.width: control.visualFocus ? 2 : 1
         }
     }
 

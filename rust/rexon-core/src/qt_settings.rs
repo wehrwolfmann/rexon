@@ -8133,6 +8133,8 @@ pub fn backup_reason_label(reason: &str) -> String {
         "before_menu" => tr("automatically, before changing the application menu"),
         // TRANSLATORS: why a copy of the panel was made: a panel applet was added or removed.
         "before_applet" => tr("automatically, before adding or removing a panel applet"),
+        // TRANSLATORS: why a copy of the panel was made: the emergency appearance recovery restored an older one.
+        "before_recover" => tr("automatically, before the emergency appearance recovery"),
         // TRANSLATORS: why a copy of the panel was made: an earlier Rexon version took it.
         "migrated" => tr("by an earlier version of Rexon"),
         other => other.to_string(),
@@ -9615,11 +9617,14 @@ pub fn done_or_warned(
     }
 }
 
-/// Whether the result line warns (starts with the «⚠» sign: a warning or an
-/// error); then the status line is painted with [`COLOR_WARN`]. Icons enter
+/// Whether the result line warns (starts with the «⚠» sign, or carries it
+/// after a done result); then the status line is painted with [`COLOR_WARN`]. Icons enter
 /// catalog strings untranslated, so the rule is the same for all languages.
 pub fn status_is_warning(text: &str) -> bool {
-    text.trim_start().starts_with('⚠')
+    let t = text.trim_start();
+    // A result with a caveat after it ("▶️ Started: X ⚠️ …") is a warning
+    // too; an error stays an error.
+    t.starts_with('⚠') || (!t.starts_with('❌') && t.contains('⚠'))
 }
 
 /// Title of the wallpaper file picker: «Choose wallpaper» / «Choose a video»

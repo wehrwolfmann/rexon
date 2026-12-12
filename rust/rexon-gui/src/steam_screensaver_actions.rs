@@ -307,7 +307,6 @@ impl qobject::SteamScreensaverActions {
             "cardWidth": qs::SV_CARD_W,
             "heroWidth": qs::SV_HERO_W,
             "heroHeight": qs::SV_HERO_H,
-            "titleElideWidth": qs::SV_TITLE_ELIDE_W,
             "showText": qs::sv_test_text(),
             "slideshowKey": ss::STEAM_SLIDESHOW_ID,
             "bounceKey": ss::REXON_BOUNCE_KEY,

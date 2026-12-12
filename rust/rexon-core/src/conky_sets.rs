@@ -1163,6 +1163,7 @@ fn copy_widget_tree(
         };
         if ft.is_symlink()
             || name == crate::ext_manager::OWNER_MARK
+            || name == crate::de_apply::CONKY_REPAIRS_MARK
             || name == crate::installed_scan::REXON_PREVIEW_NAME
             || crate::rxn_manifest::never_export(&child_rel)
         {
@@ -2097,8 +2098,19 @@ mod tests {
         );
         put(
             Path::new(&crate::de_apply::conky_autostart_path(&ctx_a, "Clock")),
-            crate::ext_manager::conky_desktop_entry_with("Clock", &clock_s, None, None, 25, &[])
-                .as_bytes(),
+            crate::ext_manager::conky_desktop_entry_with(
+                "Clock",
+                &clock_s,
+                None,
+                None,
+                &crate::conky_autostart::Options {
+                    delay: 25,
+                    only_in: Vec::new(),
+                },
+                "/s/rexon-conky-Clock.sh",
+            )
+            .desktop
+            .as_bytes(),
         );
         let env = ExportEnv {
             user: "nobody-special".into(),

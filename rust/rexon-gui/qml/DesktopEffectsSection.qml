@@ -129,6 +129,9 @@ Rectangle {
                         objectName: "desktopEffect_" + item.modelData.id
                         pal: section.pal
                         checked: item.modelData.enabled === true
+                        // The name and description are the texts next to the box.
+                        Accessible.name: item.modelData.name
+                        Accessible.description: item.modelData.description
                         onToggled: section.did(actions.setEffect(item.modelData.id, check.checked))
                     }
 

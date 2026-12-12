@@ -33,7 +33,7 @@ use serde_json::Value;
 fn parse_owned_matches_python() {
     let _lang = i18n_pin::ru();
     let raw: Value = serde_json::from_str(include_str!("golden/steam_owned_raw.json")).unwrap();
-    let got = parse_owned_backgrounds(&raw);
+    let got = parse_owned_backgrounds(&raw, false);
 
     let cases: Value = serde_json::from_str(include_str!("golden/steam_owned_cases.json")).unwrap();
     let want = cases["parsed"].as_array().unwrap();
@@ -63,12 +63,13 @@ fn parse_owned_matches_python() {
 /// Empty/missing response → empty list (port of `(data or {}).get(...)`).
 #[test]
 fn empty_response_yields_empty() {
-    assert!(parse_owned_backgrounds(&serde_json::json!({})).is_empty());
-    assert!(parse_owned_backgrounds(&serde_json::json!({"response": {}})).is_empty());
-    assert!(
-        parse_owned_backgrounds(&serde_json::json!({"response": {"profile_backgrounds": []}}))
-            .is_empty()
-    );
+    assert!(parse_owned_backgrounds(&serde_json::json!({}), false).is_empty());
+    assert!(parse_owned_backgrounds(&serde_json::json!({"response": {}}), false).is_empty());
+    assert!(parse_owned_backgrounds(
+        &serde_json::json!({"response": {"profile_backgrounds": []}}),
+        false
+    )
+    .is_empty());
 }
 
 /// Malformed GetProfileItemsOwned responses: `response` is not an object, the
@@ -100,7 +101,7 @@ fn broken_owned_responses_match_python() {
             assert!(want.is_empty(), "[{name}] Python должен был отдать []");
             continue;
         }
-        let got = parse_owned_backgrounds(&c["data"]);
+        let got = parse_owned_backgrounds(&c["data"], false);
         assert_eq!(got.len(), want.len(), "[{name}] число фонов");
         for (g, w) in got.iter().zip(want) {
             assert_eq!(g.id, w["id"].as_str().unwrap(), "[{name}] id");
@@ -125,4 +126,19 @@ fn broken_owned_responses_match_python() {
             );
         }
     }
+}
+
+/// The owned backgrounds are asked for in the interface language, so their
+/// `item_title` names them; `name` stands in when it is missing.
+#[test]
+fn owned_titles_in_the_interface_language() {
+    let data = serde_json::json!({"response": {"profile_backgrounds": [
+        {"communityitemid": "1", "name": "Original", "item_title": "Translated",
+         "image_large": "a.jpg"},
+        {"communityitemid": "2", "name": "Only name", "image_large": "b.jpg"}
+    ]}});
+    let got = parse_owned_backgrounds(&data, true);
+    assert_eq!(got[0].name, "Translated");
+    assert_eq!(got[1].name, "Only name");
+    assert_eq!(parse_owned_backgrounds(&data, false)[0].name, "Original");
 }

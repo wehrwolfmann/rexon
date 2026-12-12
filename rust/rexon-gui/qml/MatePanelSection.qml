@@ -36,9 +36,8 @@ Rectangle {
     property string resultText: ""
     property bool resultRetry: false
     property string resultLog: ""
-    /// What "Retry" repeats: the layout and whether parts are built from AUR.
+    /// What "Retry" repeats: the layout.
     property string lastId: ""
-    property bool lastInstall: false
 
     function reload() {
         section.st = JSON.parse(actions.state());
@@ -63,41 +62,24 @@ Rectangle {
     /// previous panel.
     function ask(id) {
         const texts = JSON.parse(actions.confirm(id));
-        confirmDialog.parts = false;
         confirmDialog.layoutId = id;
         confirmDialog.heading = texts.title;
         confirmDialog.question = texts.question;
         confirmDialog.open();
     }
 
-    /// Apply a layout: if parts that can be installed are missing, first ask
-    /// about that ("No" applies with substitution, as before).
-    function applyLayout(id) {
-        let q = {};
-        try {
-            q = JSON.parse(actions.partsQuestion(id));
-        } catch (e) {
-            q = {};
-        }
-        if (q.title) {
-            confirmDialog.parts = true;
-            confirmDialog.layoutId = id;
-            confirmDialog.heading = q.title;
-            confirmDialog.question = q.question;
-            confirmDialog.open();
-            return;
-        }
-        section.start(id, false);
-    }
-
-    function start(id, install) {
+    /// Apply a layout. The missing parts it names under itself are installed
+    /// first, without another question (the password window is the
+    /// protection); what fails to install is replaced, and the result says so.
+    function start(id) {
+        const layout = (section.st.layouts || []).find(l => l.id === id);
+        const installs = layout && (layout.install || []).length > 0;
         section.busy = true;
         section.lastId = id;
-        section.lastInstall = install;
-        section.show(install
+        section.show(installs
                      ? qsTranslate("rexon", "Installing the missing parts of the layout — a build from AUR can take a few minutes…")
                      : "", false, "");
-        actions.applyAsync(id, install);
+        actions.applyAsync(id);
     }
 
     MatePanelActions {
@@ -215,7 +197,7 @@ Rectangle {
                 enabled: !section.busy
                 pal: section.pal
                 text: qsTranslate("rexon", "Retry")
-                onClicked: section.start(section.lastId, section.lastInstall)
+                onClicked: section.start(section.lastId)
             }
 
             RexonButton {
@@ -263,9 +245,10 @@ Rectangle {
                     implicitHeight: rowColumn.implicitHeight + 16
                     radius: 6
                     color: rowMouse.containsMouse ? section.pal.bg_card_hover : section.pal.bg_card
-                    border.width: row.chosen || row.activeFocus ? 2 : 1
-                    border.color: row.chosen || row.activeFocus ? section.pal.accent : section.pal.border
+                    border.width: row.chosen || row.keyFocus.shown ? 2 : 1
+                    border.color: row.chosen || row.keyFocus.shown ? section.pal.accent : section.pal.border
                     activeFocusOnTab: true
+                    readonly property RexonKeyFocus keyFocus: RexonKeyFocus { target: row }
 
                     Keys.onReturnPressed: section.selected = row.modelData.id
                     Keys.onSpacePressed: section.selected = row.modelData.id
@@ -277,7 +260,7 @@ Rectangle {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             section.selected = row.modelData.id;
-                            row.forceActiveFocus();
+                            row.keyFocus.fromPointer();
                         }
                     }
 
@@ -315,6 +298,21 @@ Rectangle {
                             wrapMode: Text.WordWrap
                         }
 
+                        // What applying installs first — neutral, as on the
+                        // applet cards ("Panel applets").
+                        Repeater {
+                            model: row.modelData.install || []
+
+                            delegate: RexonText {
+                                required property string modelData
+                                Layout.fillWidth: true
+                                text: modelData
+                                color: section.pal.text_secondary
+                                font.italic: true
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
                         Repeater {
                             model: row.modelData.notes || []
 
@@ -341,8 +339,6 @@ Rectangle {
         id: confirmDialog
 
         property string layoutId: ""
-        /// Second question — about the missing parts: "No" applies with substitution.
-        property bool parts: false
         property string heading: ""
         property string question: ""
 
@@ -398,16 +394,13 @@ Rectangle {
                     text: qsTranslate("rexon", "Yes")
                     onClicked: {
                         const id = confirmDialog.layoutId;
-                        const parts = confirmDialog.parts;
                         confirmDialog.close();
-                        if (parts)
-                            section.start(id, true);
-                        else if (id === "") {
+                        if (id === "") {
                             section.busy = true;
                             actions.restoreAsync();
                         }
                         else
-                            section.applyLayout(id);
+                            section.start(id);
                     }
                 }
 
@@ -416,13 +409,7 @@ Rectangle {
                     objectName: "matePanelConfirmNo"
                     pal: section.pal
                     text: qsTranslate("rexon", "No")
-                    onClicked: {
-                        const id = confirmDialog.layoutId;
-                        const parts = confirmDialog.parts;
-                        confirmDialog.close();
-                        if (parts)
-                            section.start(id, false);
-                    }
+                    onClicked: confirmDialog.close()
                 }
             }
         }

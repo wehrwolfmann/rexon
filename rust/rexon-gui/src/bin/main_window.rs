@@ -230,6 +230,9 @@ fn main() {
     if std::env::var_os(cli::LINK_PROBE_ENV).is_some() {
         std::process::exit(0);
     }
+    // Still single-threaded: one OpenSSL "default" provider for the whole
+    // process, before Qt's threads load and unload their own (see the function).
+    rexon_core::net::pin_default_tls_provider();
 
     // The panic hook and the crash report window — as the FIRST line: the
     // windowless routes and the single instance lock go below, and

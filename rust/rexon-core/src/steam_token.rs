@@ -126,6 +126,23 @@ pub fn decrypt_v10(enc: &[u8]) -> Option<String> {
     std::str::from_utf8(tail).ok().map(str::to_owned)
 }
 
+/// Test support for other modules that read Chromium cookie DBs: the
+/// inverse of [`decrypt_v10`].
+#[cfg(test)]
+pub(crate) mod tests_support {
+    use aes::cipher::{block_padding::Pkcs7, BlockEncryptMut, KeyIvInit};
+
+    /// `"v10"` + AES-128-CBC(PKCS7) of `plain` with the Chromium Linux key.
+    pub fn encrypt_v10(plain: &str) -> Vec<u8> {
+        let key = super::derive_key();
+        let enc = cbc::Encryptor::<aes::Aes128>::new(&key.into(), &super::IV.into())
+            .encrypt_padded_vec_mut::<Pkcs7>(plain.as_bytes());
+        let mut out = super::V10_PREFIX.to_vec();
+        out.extend(enc);
+        out
+    }
+}
+
 /// Possible paths to the CEF `Cookies` inside the Steam root (port of
 /// `_cookie_db_paths`).
 ///
@@ -230,7 +247,7 @@ fn read_encrypted_values(db: &Path) -> Vec<Vec<u8>> {
 /// Minimal escaping of a path for an SQLite `file:` URI: space and `?`/`#`,
 /// which would otherwise cut the path. Full percent-encoding is not needed — the
 /// path is local.
-fn uri_escape(path: &str) -> String {
+pub(crate) fn uri_escape(path: &str) -> String {
     let mut out = String::with_capacity(path.len());
     for ch in path.chars() {
         match ch {
@@ -252,6 +269,12 @@ fn uri_escape(path: &str) -> String {
 // BOTH tabs take the token from here — «Steam» (owned profile backgrounds) and
 // «Wallpaper Engine» (Workshop); there must be no second copy of this code in
 // the project (rule #12).
+//
+// Ways to the key, in order (December 2026, when Valve broke the exchange):
+//   1. the cookie's own JWT ([`token_from_cookie`]) — no network;
+//   2. the old exchange ([`fetch_webapi_token`]) — kept as a fallback.
+// If neither gives a key, the reason says why ([`no_token_reason`] or
+// [`expired_login_reason`]).
 
 /// How long a fetched token lives before it is re-read.
 ///
@@ -259,12 +282,33 @@ fn uri_escape(path: &str) -> String {
 /// forcibly — right after a Steam refusal (401/403), see [`forget_token`].
 pub const TOKEN_TTL_SEC: u64 = 600;
 
-/// The endpoint that exchanges the cookie for the token.
+/// The endpoint that used to exchange the cookie for the token — now only the
+/// FALLBACK way, see [`token_from_cookie`] for the main one.
 ///
 /// ⚠️ Exactly `steamcommunity`, NOT `store.steampowered.com`: the store domain
-/// with the same cookie leads into a 302 login loop, the community domain gives
-/// the token (verified live).
+/// with the same cookie leads into a 302 login loop, the community domain gave
+/// the token. Since December 2026 the community domain answers with a 302 to
+/// its home page and no token at all (the store one serves an HTML page), and
+/// the pages no longer carry `webapi_token`/`data-loyalty_webapi_token`
+/// either. It is still asked when the cookie itself cannot be used as the key,
+/// in case Valve brings it back.
 pub const ASYNC_CONFIG_URL: &str = "https://steamcommunity.com/pointssummary/ajaxgetasyncconfig";
+
+/// Seconds of margin before the cookie's expiry: a key that runs out while the
+/// request is on its way is no key.
+const EXPIRY_MARGIN_SEC: u64 = 60;
+
+/// Why the login cookie itself cannot be used as the access key — WITHOUT
+/// values (see the module's secret hygiene).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CookieKeyMiss {
+    /// The part after `steamid||` is not a JWT (an older cookie format).
+    NotJwt,
+    /// The JWT is not meant for the web API (`aud` has no `web`).
+    NotForWeb,
+    /// The JWT has expired: the Steam client has not refreshed the sign-in.
+    Expired,
+}
 
 /// Exchange timeout, seconds (`timeout=20` of the original).
 pub const TOKEN_TIMEOUT_SEC: u64 = 20;
@@ -275,10 +319,19 @@ pub fn no_login_reason() -> String {
     tr("sign in to Steam on this computer")
 }
 
-/// Refusal reason: the cookie exists, but Steam gave no token.
+/// Refusal reason: the cookie exists, but neither it nor Steam gave a key.
 pub fn no_token_reason() -> String {
     // TRANSLATORS: why Steam items can't be loaded; starts in lower case.
-    tr("the Steam client didn't provide an access key")
+    // "Sign-in" is the login the Steam client keeps on this computer.
+    tr("Steam didn't accept the sign-in saved by the Steam client")
+}
+
+/// Refusal reason: the client's saved sign-in has expired (Steam is not
+/// running or has not refreshed it).
+pub fn expired_login_reason() -> String {
+    // TRANSLATORS: why Steam items can't be loaded; starts in lower case.
+    // "Sign-in" is the login the Steam client keeps on this computer.
+    tr("the sign-in saved by the Steam client has expired")
 }
 
 /// Existing Steam roots: the usual one, `~/.steam/steam`, `~/.steam/root` and
@@ -311,8 +364,80 @@ pub fn steam_roots(home: &str) -> Vec<PathBuf> {
     out
 }
 
+/// The access key carried by the login cookie itself.
+///
+/// `steamLoginSecure` is `steamid||<JWT>`, and that JWT is the web access
+/// token of the session: `api.steampowered.com` takes it as `access_token`
+/// (verified live in December 2026 with `GetProfileItemsOwned`, animated
+/// backgrounds included). No network: only the JWT's `aud` (must include
+/// `web`) and `exp` are checked, against `now_unix`.
+pub fn token_from_cookie(login_cookie: &str, now_unix: u64) -> Result<String, CookieKeyMiss> {
+    let raw = percent_decode(login_cookie);
+    let jwt = raw
+        .split_once("||")
+        .map(|(_, t)| t.trim())
+        .ok_or(CookieKeyMiss::NotJwt)?;
+    let mut parts = jwt.split('.');
+    let (Some(head), Some(body), Some(sig), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(CookieKeyMiss::NotJwt);
+    };
+    if head.is_empty() || sig.is_empty() {
+        return Err(CookieKeyMiss::NotJwt);
+    }
+    let payload = base64url_decode(body).ok_or(CookieKeyMiss::NotJwt)?;
+    let claims: serde_json::Value =
+        serde_json::from_slice(&payload).map_err(|_| CookieKeyMiss::NotJwt)?;
+    let for_web = match claims.get("aud") {
+        Some(serde_json::Value::Array(list)) => list.iter().any(|a| a.as_str() == Some("web")),
+        Some(serde_json::Value::String(a)) => a == "web",
+        _ => false,
+    };
+    if !for_web {
+        return Err(CookieKeyMiss::NotForWeb);
+    }
+    if let Some(exp) = claims.get("exp").and_then(serde_json::Value::as_u64) {
+        if exp <= now_unix.saturating_add(EXPIRY_MARGIN_SEC) {
+            return Err(CookieKeyMiss::Expired);
+        }
+    }
+    Ok(jwt.to_string())
+}
+
+/// Base64url without padding (the JWT alphabet); `None` on a foreign
+/// character or an impossible length. Small enough not to pull in a crate.
+fn base64url_decode(text: &str) -> Option<Vec<u8>> {
+    let text = text.trim_end_matches('=');
+    if text.len() % 4 == 1 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    let mut acc: u32 = 0;
+    let mut bits = 0u32;
+    for ch in text.bytes() {
+        let value = match ch {
+            b'A'..=b'Z' => ch - b'A',
+            b'a'..=b'z' => ch - b'a' + 26,
+            b'0'..=b'9' => ch - b'0' + 52,
+            b'-' | b'+' => 62,
+            b'_' | b'/' => 63,
+            _ => return None,
+        };
+        acc = (acc << 6) | u32::from(value);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
 /// Exchange the login cookie for a short-lived `webapi_token` — port of
-/// `fetch_webapi_token`.
+/// `fetch_webapi_token`. The FALLBACK way since December 2026, see
+/// [`ASYNC_CONFIG_URL`].
 ///
 /// `None` — the network did not answer, the cookie expired or the response has
 /// no token. The reason is NOT logged and not given out: the `ureq` error text
@@ -386,9 +511,27 @@ fn fetch_token(home: &str) -> (String, String, String) {
         return (String::new(), String::new(), no_login_reason());
     }
     let steamid = steamid_from_cookie(&cookie);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    // The main way: the cookie's own JWT, no network. The exchange is the
+    // fallback for a cookie that is not a usable JWT.
+    let miss = match token_from_cookie(&cookie, now) {
+        Ok(token) => return (token, steamid, String::new()),
+        Err(miss) => miss,
+    };
     match fetch_webapi_token(&cookie) {
         Some(token) => (token, steamid, String::new()),
-        None => (String::new(), steamid, no_token_reason()),
+        None => (String::new(), steamid, miss_reason(miss)),
+    }
+}
+
+/// The reason shown when no way gave a key.
+fn miss_reason(miss: CookieKeyMiss) -> String {
+    match miss {
+        CookieKeyMiss::Expired => expired_login_reason(),
+        CookieKeyMiss::NotJwt | CookieKeyMiss::NotForWeb => no_token_reason(),
     }
 }
 
@@ -480,6 +623,96 @@ mod token_tests {
             "76561198000000000"
         );
         assert_eq!(steamid_from_cookie("совсем не cookie"), "");
+    }
+
+    /// A fake `steamLoginSecure` with the given JWT claims (unsigned: the
+    /// signature is only checked by Steam).
+    fn fake_cookie(claims: &str) -> String {
+        fn encode(bytes: &[u8]) -> String {
+            const ABC: &[u8; 64] =
+                b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+            let mut out = String::new();
+            for chunk in bytes.chunks(3) {
+                let b = [
+                    chunk[0],
+                    *chunk.get(1).unwrap_or(&0),
+                    *chunk.get(2).unwrap_or(&0),
+                ];
+                let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+                for i in 0..=chunk.len() {
+                    out.push(ABC[((n >> (18 - 6 * i)) & 63) as usize] as char);
+                }
+            }
+            out
+        }
+        let head = encode(br#"{"typ":"JWT","alg":"EdDSA"}"#);
+        format!(
+            "76561198000000000%7C%7C{head}.{}.c2lnbmF0dXJl",
+            encode(claims.as_bytes())
+        )
+    }
+
+    /// The cookie's own JWT is the key while it is meant for the web and alive.
+    #[test]
+    fn cookie_jwt_is_the_key() {
+        let cookie =
+            fake_cookie(r#"{"sub":"76561198000000000","aud":["client","web"],"exp":2000}"#);
+        let key = token_from_cookie(&cookie, 1000).expect("a live web JWT");
+        assert_eq!(key.matches('.').count(), 2);
+        assert!(!key.contains("||") && !key.starts_with("7656"));
+        // A plain string audience counts too.
+        let single = fake_cookie(r#"{"aud":"web","exp":2000}"#);
+        assert!(token_from_cookie(&single, 1000).is_ok());
+    }
+
+    /// An expired, a non-web and a non-JWT cookie are refused, each with its
+    /// own class — the expired one gets its own reason for the person.
+    #[test]
+    fn unusable_cookie_jwt_is_refused_by_class() {
+        let cookie = fake_cookie(r#"{"aud":["client","web"],"exp":2000}"#);
+        assert_eq!(
+            token_from_cookie(&cookie, 1990),
+            Err(CookieKeyMiss::Expired)
+        );
+        assert_eq!(
+            token_from_cookie(&cookie, 3000),
+            Err(CookieKeyMiss::Expired)
+        );
+        let client_only = fake_cookie(r#"{"aud":["client"],"exp":2000}"#);
+        assert_eq!(
+            token_from_cookie(&client_only, 1000),
+            Err(CookieKeyMiss::NotForWeb)
+        );
+        for old in [
+            "76561198000000000%7C%7CABCDEF0123456789",
+            "no separator at all",
+            "76561198000000000||a.b",
+            "76561198000000000||a.!!!.c",
+        ] {
+            assert_eq!(
+                token_from_cookie(old, 1000),
+                Err(CookieKeyMiss::NotJwt),
+                "{old}"
+            );
+        }
+        assert_eq!(miss_reason(CookieKeyMiss::Expired), expired_login_reason());
+        assert_eq!(miss_reason(CookieKeyMiss::NotJwt), no_token_reason());
+    }
+
+    /// Base64url with and without padding, both alphabets.
+    #[test]
+    fn base64url_decodes_jwt_parts() {
+        assert_eq!(
+            base64url_decode("eyJhIjoxfQ").as_deref(),
+            Some(&b"{\"a\":1}"[..])
+        );
+        assert_eq!(
+            base64url_decode("eyJhIjoxfQ==").as_deref(),
+            Some(&b"{\"a\":1}"[..])
+        );
+        assert_eq!(base64url_decode("-_8").as_deref(), Some(&[0xfb, 0xff][..]));
+        assert_eq!(base64url_decode("A"), None);
+        assert_eq!(base64url_decode("a b"), None);
     }
 
     /// A trailing `%` and a broken pair must neither panic nor eat characters.

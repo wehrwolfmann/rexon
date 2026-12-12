@@ -120,6 +120,13 @@ README апстрима mozilla/translations; её место в поставк�
 не зависеть от памяти человека, который собирает. Что будет, если забыть, —
 SIGILL после загрузки модели, см. выше.
 
+On aarch64 no variable is needed: the patch always builds two kernels
+there, i8mm and plain NEON, and picks one by
+`is_aarch64_feature_detected!("i8mm")` (the crate's own single i8mm kernel
+dies with SIGILL on Cortex-A72/A76, i.e. Raspberry Pi 4 and 5, Neoverse N1,
+Apple M1). `FXT_GEMM_AARCH64_ARCH=neon64` forces NEON for comparisons. See
+item 1a of the patch header.
+
 Сторожит это сверка `rust/rexon-core/tests/fxtranslate_vendor.rs`: она
 запускает сама себя подпроцессом с `FXT_GEMM_FORCE_SCALAR=1` и требует,
 чтобы ядро сменилось на скалярное. Эту переменную понимает ТОЛЬКО наш

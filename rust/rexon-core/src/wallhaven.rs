@@ -669,6 +669,13 @@ impl Gate {
         self.paused_until = now_ms + RATE_LIMIT_PAUSE_SECS * 1000;
     }
 
+    /// Forget every remembered reply whose address starts with `prefix`
+    /// (member pages after signing out).
+    pub fn forget_prefix(&mut self, prefix: &str) {
+        self.cache.retain(|url, _| !url.starts_with(prefix));
+        self.order.retain(|url| !url.starts_with(prefix));
+    }
+
     /// Remember a reply.
     pub fn store(&mut self, url: &str, body: Vec<u8>, now_ms: u64) {
         if self.cache.insert(url.to_string(), (now_ms, body)).is_none() {
@@ -739,7 +746,47 @@ fn now_ms() -> u64 {
 
 fn live_get(token: &crate::net::CancelToken) -> impl FnMut(&str) -> Result<Vec<u8>, NetError> {
     let mut net = crate::net::UreqNet::new().with_cancel(token.clone());
-    move |url: &str| crate::net::NetIo::get(&mut net, url, crate::ocs::USER_AGENT, TIMEOUT_SECS)
+    move |url: &str| {
+        let mut get =
+            |u: &str| crate::net::NetIo::get(&mut net, u, crate::ocs::USER_AGENT, TIMEOUT_SECS);
+        get_retrying(
+            &mut get,
+            &mut |ms| std::thread::sleep(std::time::Duration::from_millis(ms)),
+            url,
+        )
+    }
+}
+
+/// One API request with the shared retries for a temporary failure
+/// (`net::is_temporary`): under load the site resets connections, and a single
+/// reset left an opened card without its tags and uploader. "Too often" (429)
+/// is not retried here — it goes to the gate at once (`fetch_with`), which
+/// pauses every request to the site; neither is a cancellation.
+fn get_retrying(
+    get: &mut dyn FnMut(&str) -> Result<Vec<u8>, NetError>,
+    sleep: &mut dyn FnMut(u64),
+    url: &str,
+) -> Result<Vec<u8>, NetError> {
+    let mut attempt: u32 = 1;
+    loop {
+        match get(url) {
+            Err(e)
+                if attempt < crate::net::RETRY_ATTEMPTS
+                    && crate::net::is_temporary(&e)
+                    && !matches!(e, NetError::Status { code: 429, .. }) =>
+            {
+                let wait = crate::net::retry_delay_ms(attempt, &e);
+                crate::log_warn!(
+                    "wallhaven",
+                    "{url}: attempt {attempt} of {} failed ({e}), again in {wait} ms",
+                    crate::net::RETRY_ATTEMPTS
+                );
+                sleep(wait);
+                attempt += 1;
+            }
+            answer => return answer,
+        }
+    }
 }
 
 /// A Rexon page from the live API.
@@ -775,6 +822,62 @@ mod tests {
 
     const SEARCH: &[u8] = include_bytes!("../tests/data/wallhaven/search_toplist.json");
     const DETAIL: &[u8] = include_bytes!("../tests/data/wallhaven/detail.json");
+
+    /// A reset connection is asked again; "too often" and a cancellation are not.
+    #[test]
+    fn a_reset_connection_is_retried_but_not_a_429_or_a_cancel() {
+        let reset = || NetError::Transport {
+            detail: "Connection reset by peer (os error 104)".into(),
+        };
+        let mut waits = Vec::new();
+        let mut answers = vec![Err(reset()), Err(reset()), Ok(b"{}".to_vec())].into_iter();
+        let got = get_retrying(
+            &mut |_| answers.next().unwrap(),
+            &mut |ms| waits.push(ms),
+            "u",
+        );
+        assert_eq!(got.unwrap(), b"{}".to_vec());
+        assert_eq!(waits, vec![700, 1400]);
+
+        // Three attempts in all.
+        let mut calls = 0;
+        let got = get_retrying(
+            &mut |_| {
+                calls += 1;
+                Err(reset())
+            },
+            &mut |_| {},
+            "u",
+        );
+        assert!(got.is_err());
+        assert_eq!(calls, crate::net::RETRY_ATTEMPTS);
+
+        for refusal in [
+            NetError::Status {
+                code: 429,
+                reason: "Too Many Requests".into(),
+            },
+            NetError::Status {
+                code: 404,
+                reason: "Not Found".into(),
+            },
+            NetError::Transport {
+                detail: crate::net::CANCELLED_DETAIL.into(),
+            },
+        ] {
+            let mut calls = 0;
+            let got = get_retrying(
+                &mut |_| {
+                    calls += 1;
+                    Err(refusal.clone())
+                },
+                &mut |_| panic!("no pause for {refusal:?}"),
+                "u",
+            );
+            assert_eq!(got.unwrap_err(), refusal);
+            assert_eq!(calls, 1);
+        }
+    }
 
     #[test]
     fn search_url_is_sfw_and_keyless() {

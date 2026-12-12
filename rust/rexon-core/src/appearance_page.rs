@@ -296,14 +296,30 @@ pub fn suggest_x(anchor_x: i32, width: i32, page_w: i32) -> i32 {
 //  Pauses
 // ═══════════════════════════════════════════════════════════════════════
 
-/// The typing pause before requesting suggestions: we do not query the store per character.
+/// The typing pause before suggestions that filter what is already loaded,
+/// without the network (Wallhaven, AUR, Cinnamon Spices,
+/// extensions.gnome.org, disk overviews): quick, nothing is sent.
 pub const SUGGEST_DEBOUNCE_MS: u32 = 220;
+/// The typing pause before suggestions that ask the store over the network
+/// (KDE Store and "All"): as long as the store search pause
+/// ([`SEARCH_DEBOUNCE_MS`], the owner's decision of 12.12.2026), so a
+/// person typing at an ordinary pace does not send a KDE Store search per
+/// letter for the drop-down either.
+pub const SUGGEST_NETWORK_DEBOUNCE_MS: u32 = SEARCH_DEBOUNCE_MS;
 /// The pause before a network catalog request: while the person runs the
 /// mouse over the category list, the network is not touched.
 pub const CATALOG_DEBOUNCE_MS: u32 = 200;
 /// The typing pause before a store search: the request goes out when the
-/// person stops typing, not on every letter (Enter is immediate).
-pub const SEARCH_DEBOUNCE_MS: u32 = 300;
+/// person stops typing, not on every letter (Enter is immediate). The same
+/// for every store on the network (KDE Store, Wallhaven, "All", AUR,
+/// Cinnamon Spices, extensions.gnome.org); the search among installed items
+/// needs no pause ([`CatalogView::search_delay_ms`]).
+///
+/// 600, not 300 (the owner's decision of 12.12.2026): at 300 a person
+/// typing at an ordinary pace sent a search per letter ("Bea", "Beach",
+/// "BeachAu"… in the log of 11.12.2026), and in "All" each of them also
+/// spends a Wallhaven request out of its 45 a minute.
+pub const SEARCH_DEBOUNCE_MS: u32 = 600;
 /// How soon after the tab is shown the first category is loaded.
 pub const FIRST_LOAD_MS: u32 = 120;
 /// How soon the background warm-up of the other categories starts: it must
@@ -1212,6 +1228,30 @@ pub fn placeholder_cache_path(
     )
 }
 
+/// Which of the tile pictures waiting to be drawn (`waiting`, tile numbers in
+/// grid order) to draw next: of the tiles on screen now (`shown`: tile number →
+/// the order in which its tile appeared), the earliest shown; with none of them
+/// on screen — the first in grid order.
+///
+/// A boot splash frame takes seconds per theme, and drawing in grid order
+/// kept the tiles a person scrolled to empty for a minute while tiles far
+/// below were drawn. Tiles appear on screen top to bottom, so the earliest
+/// shown is the topmost one in view.
+pub fn next_tile_to_draw<'a>(
+    waiting: impl IntoIterator<Item = &'a str>,
+    shown: &std::collections::HashMap<String, u64>,
+) -> usize {
+    let mut best: Option<(u64, usize)> = None;
+    for (i, id) in waiting.into_iter().enumerate() {
+        if let Some(&seq) = shown.get(id) {
+            if best.is_none_or(|(b, _)| seq < b) {
+                best = Some((seq, i));
+            }
+        }
+    }
+    best.map(|(_, i)| i).unwrap_or(0)
+}
+
 /// The host GitHub OpenGraph cards come from (AUR package previews).
 pub const GITHUB_OPENGRAPH_HOST: &str = "opengraph.githubassets.com";
 
@@ -1520,7 +1560,8 @@ pub const SOURCE_AXON: &str = crate::axon_window::SOURCE_KEY;
 ///
 /// AUR ("AUR" and "All") only where the AUR has something to show
 /// ([`crate::aur::has_category`]): otherwise the chip would lead to a shelf
-/// known to be empty.
+/// known to be empty. "All" is also where Wallhaven is: there it mixes KDE
+/// Store and Wallhaven even without the AUR ([`source_keys_in`]).
 pub fn source_keys_for(category_key: &str) -> Vec<&'static str> {
     // Cinnamon sections have their own store, and only one: KDE Store and
     // the AUR do not carry spices.
@@ -1534,7 +1575,10 @@ pub fn source_keys_for(category_key: &str) -> Vec<&'static str> {
     }
     let mut keys = vec![SOURCE_OCS];
     if crate::aur::has_category(category_key) {
-        keys.extend([SOURCE_AUR, SOURCE_BOTH]);
+        keys.push(SOURCE_AUR);
+    }
+    if crate::aur::has_category(category_key) || crate::wallhaven::has_section(category_key) {
+        keys.push(SOURCE_BOTH);
     }
     // Spices themes carry both an application theme and window frames: in
     // these sections they are one more store, selected by theme composition
@@ -1553,8 +1597,17 @@ pub fn source_keys_for(category_key: &str) -> Vec<&'static str> {
 /// found (`axon` is `axon_window::show_source`, set by the window). Without
 /// Axon there is no such source at all: neither a chip nor an active
 /// choice.
-pub fn source_keys_in(category_key: &str, axon: bool) -> Vec<&'static str> {
+///
+/// `aur` is [`crate::aur::offered_for`]: outside Arch there is no "AUR"
+/// chip, and "All" stays only where there is still something to mix KDE
+/// Store with — Wallhaven (the owner's decision of 11.12.2026); elsewhere it
+/// would be KDE Store under another name.
+pub fn source_keys_in(category_key: &str, axon: bool, aur: bool) -> Vec<&'static str> {
     let mut keys = source_keys_for(category_key);
+    if !aur {
+        let mix = crate::wallhaven::has_section(category_key);
+        keys.retain(|k| *k != SOURCE_AUR && (*k != SOURCE_BOTH || mix));
+    }
     if axon && crate::axon_window::has_section(category_key) {
         keys.push(SOURCE_AXON);
     }
@@ -1652,6 +1705,9 @@ pub struct CatalogView {
     /// there is no "Razer Axon" source and no block of its settings. Set by the
     /// window; no by default.
     pub axon: bool,
+    /// Whether the AUR is offered on this system (`aur::offered_for`): only
+    /// in the Arch family. Set by the window; yes by default.
+    pub aur: bool,
 }
 
 impl CatalogView {
@@ -1685,6 +1741,7 @@ impl CatalogView {
             session: categories::Session::Any,
             ego_compatible_only: true,
             axon: false,
+            aur: true,
         }
     }
 
@@ -1924,17 +1981,22 @@ impl CatalogView {
     /// The section's sources, adjusted for whether Axon was found
     /// ([`source_keys_in`]).
     pub fn source_keys(&self) -> Vec<&'static str> {
-        source_keys_in(&self.category.key, self.axon)
+        source_keys_in(&self.category.key, self.axon, self.aur)
     }
 
     /// Whether the pure AUR source is active.
+    ///
+    /// By the source in effect, not the remembered choice: outside Arch
+    /// ([`Self::aur`] off) a remembered "AUR" or "All" has no chip, KDE
+    /// Store is in effect, and the AUR must not be asked behind its back.
     pub fn aur_mode(&self) -> bool {
-        self.source_applicable() && self.source == SOURCE_AUR
+        self.source_applicable() && self.effective_source() == SOURCE_AUR
     }
 
-    /// Whether the mixed "All" source is active.
+    /// Whether the mixed "All" source is active (by the source in effect,
+    /// as [`Self::aur_mode`]).
     pub fn both_mode(&self) -> bool {
-        self.source_applicable() && self.source == SOURCE_BOTH
+        self.source_applicable() && self.effective_source() == SOURCE_BOTH
     }
 
     /// The source in effect in this section. A choice the section does not
@@ -1978,6 +2040,31 @@ impl CatalogView {
     /// Whether the Cinnamon Spices store is open.
     pub fn spices_mode(&self) -> bool {
         self.spices_json().is_some()
+    }
+
+    /// Whether "All" mixes the Wallhaven showcase in: in a section that has
+    /// Wallhaven, "All" is KDE Store, Wallhaven and (on the first page) the
+    /// AUR together. Until 11.12.2026 "All" there was KDE Store and the AUR
+    /// only: "Beach Australia" in "HD wallpapers" said "nothing found" while
+    /// Wallhaven had 74 pictures for it. The page is shared between the two
+    /// stores by [`mixed_page`].
+    pub fn mixed_wallhaven(&self) -> bool {
+        self.both_mode() && crate::wallhaven::has_section(&self.category.key)
+    }
+
+    /// Whether "All" appends the AUR packages under the store page (the first
+    /// page): only where the AUR is offered ([`Self::aur`]) and has the
+    /// section. Outside Arch "All" in "HD wallpapers" is KDE Store and
+    /// Wallhaven only.
+    pub fn aur_tail(&self) -> bool {
+        self.both_mode() && self.aur && crate::aur::has_category(&self.category.key)
+    }
+
+    /// The sort the Wallhaven part of "All" goes by: the chosen one if
+    /// Wallhaven has it, otherwise "New" (`wallhaven::effective_sort`; the
+    /// KDE Store part keeps [`Self::active_sort`]).
+    pub fn wallhaven_sort(&self) -> String {
+        crate::wallhaven::effective_sort(&self.sort_for(&self.category)).to_string()
     }
 
     /// Whether the Wallhaven store is open ("HD wallpapers", a chip next to KDE Store).
@@ -2279,6 +2366,18 @@ impl CatalogView {
         }
     }
 
+    /// How soon to show suggestions while the person is typing: the network
+    /// pause where they ask the store ([`suggest_action`] says
+    /// [`SuggestAction::Network`]), the quick one where they filter what is
+    /// already loaded.
+    pub fn suggest_delay_ms(&self) -> u32 {
+        if suggest_needs_network(self) {
+            SUGGEST_NETWORK_DEBOUNCE_MS
+        } else {
+            SUGGEST_DEBOUNCE_MS
+        }
+    }
+
     /// The request key for the section's contents: the answer is checked
     /// against it, and a foreign one is discarded.
     ///
@@ -2357,8 +2456,11 @@ impl CatalogView {
                 self.query
             );
         }
+        // "All" with Wallhaven is a page of two stores: a key of its own, so
+        // that the journal tells it from a KDE Store page.
+        let mixed = if self.mixed_wallhaven() { "mixed:" } else { "" };
         format!(
-            "ocs:{}:{}:{}:{}",
+            "{mixed}ocs:{}:{}:{}:{}",
             self.query_category_id(),
             self.page,
             self.active_sort(),
@@ -2657,10 +2759,7 @@ pub fn applied_revert_outcome(
             ),
         ),
         Ok(Some(failed)) => {
-            let short = |p: &String| match p.strip_prefix(home).filter(|r| !home.is_empty() && r.starts_with('/')) {
-                Some(rest) => format!("~{rest}"),
-                None => p.clone(),
-            };
+            let short = |p: &String| crate::utils::home_tilde(p, home);
             // Paths are files; the rest are desktop settings keys (gsettings,
             // dconf, xfconf): they get their own line and must not be called
             // files.
@@ -2839,10 +2938,21 @@ pub fn stream_page<T>(
     page: i64,
     layout: impl Into<StoreLayout>,
     server_size: u32,
+    fetch: impl FnMut(i64) -> (Vec<T>, i64),
+) -> StreamPage<T> {
+    stream_range(layout.into().range(page), server_size, fetch)
+}
+
+/// [`stream_page`] for an arbitrary window of the stream: the works
+/// `range` (whatever cut them, a Rexon page or its share in the "All"
+/// mix, [`mixed_ranges`]). If the source went silent in the middle, the
+/// next page is judged by `total`: there is one exactly when the stream
+/// goes on past `range.end`.
+pub fn stream_range<T>(
+    range: std::ops::Range<usize>,
+    server_size: u32,
     mut fetch: impl FnMut(i64) -> (Vec<T>, i64),
 ) -> StreamPage<T> {
-    let layout = layout.into();
-    let range = layout.range(page);
     let size = range.len();
     let server_size = i64::from(server_size.max(1));
     let start = range.start;
@@ -2874,7 +2984,7 @@ pub fn stream_page<T>(
         }
     }
     let has_more = if broken {
-        (page + 1) < layout.pages(total)
+        (range.end as i64) < total
     } else {
         items.len() > size
     };
@@ -2970,6 +3080,153 @@ pub fn stream_pagination(
         prev_enabled: page > 0,
         next_enabled: has_more,
     }
+}
+
+/// Where Rexon page `page` of the "All" showcase lies in each of its two
+/// stores (KDE Store first, Wallhaven second, [`CatalogView::mixed_wallhaven`]).
+///
+/// A page is whole grid rows ([`grid_page_size`]); its first half of the
+/// rows belongs to the first store, the rest to the second, so each store
+/// fills whole rows of its own. Page 0 gives up the `shift` places of the
+/// installed tiles above it ([`StoreLayout`]) from the first store's share.
+///
+/// `totals` are the stores' own counts once known (`None` — not yet: each
+/// store gets its share). When one store runs out, the other fills the
+/// places it left, so every page but the last is full and the pager counts
+/// pages by the sum of the two totals ([`stream_pagination`]); a store with
+/// nothing at all (nothing found, or it did not answer) leaves the whole
+/// page to the other. Each page's window starts exactly where the previous
+/// page's ended, store by store: no repeats and no gaps when paging.
+pub fn mixed_ranges(
+    page: i64,
+    layout: StoreLayout,
+    cols: u32,
+    totals: Option<(i64, i64)>,
+) -> (std::ops::Range<usize>, std::ops::Range<usize>) {
+    let size = layout.size.max(1) as usize;
+    let shift = (layout.shift as usize).min(size - 1);
+    let rows = if cols == 0 { 0 } else { size / cols as usize };
+    let first_share = if rows >= 2 {
+        rows.div_ceil(2) * cols as usize
+    } else {
+        size.div_ceil(2)
+    };
+    let second_share = size - first_share;
+    let (total_a, total_b) = totals.map_or((usize::MAX, usize::MAX), |(a, b)| {
+        (a.max(0) as usize, b.max(0) as usize)
+    });
+    let (mut at_a, mut at_b) = (0usize, 0usize);
+    let last = page.max(0);
+    let mut k = 0i64;
+    loop {
+        let (room, share_a) = if k == 0 {
+            (size - shift, first_share.saturating_sub(shift))
+        } else {
+            (size, first_share)
+        };
+        let left_a = total_a.saturating_sub(at_a);
+        let left_b = total_b.saturating_sub(at_b);
+        let mut take_a = share_a.min(left_a);
+        let mut take_b = second_share.min(left_b).min(room - take_a);
+        // The places a store that ran out left go to the other one.
+        let spare = room - take_a - take_b;
+        let more_a = spare.min(left_a - take_a);
+        take_a += more_a;
+        take_b += (spare - more_a).min(left_b - take_b);
+        if k == last || (take_a == 0 && take_b == 0) {
+            if k != last {
+                // Both stores ran out before this page: an empty window.
+                return (at_a..at_a, at_b..at_b);
+            }
+            return (at_a..at_a + take_a, at_b..at_b + take_b);
+        }
+        at_a += take_a;
+        at_b += take_b;
+        k += 1;
+    }
+}
+
+/// A page of the "All" showcase of two stores ([`mixed_page`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct MixedPage<A, B, EA, EB> {
+    /// The first store's works (they go first on the page).
+    pub first: Vec<A>,
+    /// The second store's works (after the first store's rows).
+    pub second: Vec<B>,
+    /// The sum of the two stores' counts: "Found N" and the pager.
+    pub total: i64,
+    /// At least one of the stores has works past this page.
+    pub has_more: bool,
+    /// Why the first store gave nothing (the page is still built from the other).
+    pub first_error: Option<EA>,
+    /// Why the second store gave nothing.
+    pub second_error: Option<EB>,
+}
+
+/// One Rexon page of the "All" showcase from two stores: `fetch_first` and
+/// `fetch_second` give a window of their own stream (an error means the
+/// store gave nothing). Each store first gets its share of the page
+/// ([`mixed_ranges`] without totals); once both counts are known, the
+/// windows are recomputed and a store is asked again only if its window
+/// moved, which happens when the other store has run out, found nothing or
+/// did not answer. The stores' server pages are cached (KDE Store in
+/// `ocs_cache`, Wallhaven in its session memory), so the second look goes
+/// to the network only for pages not seen yet.
+///
+/// A store that failed counts as empty: the page is the other store's, and
+/// the caller says something is wrong only if the page is empty as a whole.
+pub fn mixed_page<A, B, EA, EB>(
+    page: i64,
+    layout: StoreLayout,
+    cols: u32,
+    mut fetch_first: impl FnMut(std::ops::Range<usize>) -> Result<StreamPage<A>, EA>,
+    mut fetch_second: impl FnMut(std::ops::Range<usize>) -> Result<StreamPage<B>, EB>,
+) -> MixedPage<A, B, EA, EB> {
+    let (want_a, want_b) = mixed_ranges(page, layout, cols, None);
+    let mut got_a = fetch_first(want_a.clone());
+    let mut got_b = fetch_second(want_b.clone());
+    let total_a = got_a.as_ref().map_or(0, |p| p.total.max(0));
+    let total_b = got_b.as_ref().map_or(0, |p| p.total.max(0));
+    let (range_a, range_b) = mixed_ranges(page, layout, cols, Some((total_a, total_b)));
+    if range_a != want_a && got_a.is_ok() {
+        got_a = refetch(range_a, total_a, &mut fetch_first);
+    }
+    if range_b != want_b && got_b.is_ok() {
+        got_b = refetch(range_b, total_b, &mut fetch_second);
+    }
+    let (first, more_a, first_error) = match got_a {
+        Ok(p) => (p.items, p.has_more, None),
+        Err(e) => (Vec::new(), false, Some(e)),
+    };
+    let (second, more_b, second_error) = match got_b {
+        Ok(p) => (p.items, p.has_more, None),
+        Err(e) => (Vec::new(), false, Some(e)),
+    };
+    MixedPage {
+        first,
+        second,
+        total: total_a.saturating_add(total_b),
+        has_more: more_a || more_b,
+        first_error,
+        second_error,
+    }
+}
+
+/// The window of one store of [`mixed_page`] once the counts are known: an
+/// empty one is not asked for (the store has nothing for this page).
+fn refetch<T, E>(
+    range: std::ops::Range<usize>,
+    total: i64,
+    fetch: &mut impl FnMut(std::ops::Range<usize>) -> Result<StreamPage<T>, E>,
+) -> Result<StreamPage<T>, E> {
+    if range.is_empty() {
+        return Ok(StreamPage {
+            items: Vec::new(),
+            total,
+            has_more: false,
+        });
+    }
+    fetch(range)
 }
 
 /// A slice of the AUR list for the current page: the AUR has no server
@@ -3520,6 +3777,16 @@ pub fn gallery_urls(preview_urls: &[String], preview_url: &str) -> Vec<String> {
     urls.iter().map(|u| ocs::full_preview_url(u)).collect()
 }
 
+/// Whether an opened card asks for the item's details BEFORE its gallery
+/// frames. A KDE Store frame is a store copy and its details mostly come from
+/// the cache: pictures first, the text after. A Wallhaven frame is the
+/// wallpaper file itself (up to `wallhaven::GALLERY_FULL_MAX_BYTES`), while
+/// its details — the tags and the uploader — are one small API answer: behind
+/// a 16 MiB download on a slow line the card showed neither for a minute.
+pub fn details_before_frames(item_id: &str) -> bool {
+    crate::wallhaven::is_item_id(item_id)
+}
+
 /// Tile pictures in turn: if the first did not load (network, 404,
 /// something other than a picture arrived), we take the next one.
 ///
@@ -3548,7 +3815,6 @@ pub fn preview_candidates(preview_url: &str, preview_urls: &[String]) -> Vec<Str
     out
 }
 
-/// The next picture after the one that did not load; `None` means the reserve is exhausted.
 /// The sign drawn on a store tile whose picture can't be shown (every
 /// candidate failed or the file is not a picture): its section's icon, so the
 /// tile does not stand as an empty grey square (the owner's check of
@@ -3560,6 +3826,60 @@ pub fn broken_preview_sign(home: &Path, item: &ThemeItem) -> String {
         .unwrap_or_else(|| "🖼️".to_string())
 }
 
+/// What stands in the picture box of a store tile (KDE Store, Wallhaven,
+/// Cinnamon Spices, GNOME extensions, AUR).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoreTileStandIn {
+    /// Nothing: the tile shows its picture.
+    None,
+    /// The "preparing" sign ([`PREVIEW_WAIT_SIGN`]): a picture is on its way.
+    Waiting,
+    /// The tile's own sign (its section's, an AUR package's kind): there is
+    /// no picture to wait for — the item has no link, or every one failed.
+    Sign,
+}
+
+/// The sign of a tile whose picture is on its way or being drawn.
+pub const PREVIEW_WAIT_SIGN: &str = "⏳";
+
+/// The line under [`PREVIEW_WAIT_SIGN`]: the same for a picture being drawn
+/// from disk and one coming from a store.
+pub fn preview_wait_note() -> String {
+    crate::i18n::tr("Preparing a preview…")
+}
+
+/// What a store tile shows in its picture box. `has_picture` — a file is
+/// set for it; `candidates` — its picture links in the order they are tried
+/// ([`preview_candidates`]); `gave_up` — every one of them failed.
+///
+/// A tile waiting for its picture used to stand as an empty dark box, the
+/// same for every tile of a fresh page: on a slow network a page of them
+/// read as "all the new cards show one picture" (the owner, 12.12.2026).
+pub fn store_tile_stand_in(
+    has_picture: bool,
+    candidates: &[String],
+    gave_up: bool,
+) -> StoreTileStandIn {
+    if has_picture {
+        StoreTileStandIn::None
+    } else if gave_up || first_tile_picture(candidates).is_none() {
+        StoreTileStandIn::Sign
+    } else {
+        StoreTileStandIn::Waiting
+    }
+}
+
+/// The picture a store tile asks for first; the others are its spares, tried
+/// one after another when it fails ([`next_preview_candidate`]). `None` —
+/// the item has no picture link at all.
+pub fn first_tile_picture(candidates: &[String]) -> Option<&str> {
+    candidates
+        .iter()
+        .map(String::as_str)
+        .find(|u| !u.trim().is_empty())
+}
+
+/// The next picture after the one that did not load; `None` means the reserve is exhausted.
 pub fn next_preview_candidate(candidates: &[String], failed: &str) -> Option<String> {
     let pos = candidates.iter().position(|u| u == failed)?;
     candidates.get(pos + 1).cloned()
@@ -4180,11 +4500,15 @@ pub fn detail_downloads_label(downloads: i64) -> String {
     )
 }
 
-/// The "Category / Install path" label.
-pub fn detail_path_label(category_name: &str, install_path: &str) -> String {
+/// The "Category / Install path" label; a folder in the person's home is
+/// written from `~` (`~/.local/share/fonts`, [`crate::utils::home_tilde`]).
+pub fn detail_path_label(category_name: &str, install_path: &str, home: &str) -> String {
     trf(
         "Category: %1\nInstalled to: %2",
-        &[&category_name, &install_path],
+        &[
+            &category_name,
+            &crate::utils::home_tilde(install_path, home),
+        ],
     )
 }
 
@@ -4696,13 +5020,18 @@ pub fn suggest_action(query: &str, on_grid: bool, view: &CatalogView) -> Suggest
     if query.trim().chars().count() < SUGGEST_MIN_CHARS || !on_grid {
         return SuggestAction::Hide;
     }
-    // Cinnamon Spices gives no suggestions, and KDE Store suggestions would
-    // lead to the wrong store: the search goes over its own showcase.
-    if view.is_local() || view.aur_mode() || view.own_site_store() {
-        SuggestAction::Local
-    } else {
+    if suggest_needs_network(view) {
         SuggestAction::Network
+    } else {
+        SuggestAction::Local
     }
+}
+
+/// Whether the section's suggestions ask the store over the network. Cinnamon
+/// Spices gives no suggestions, and KDE Store suggestions would lead to the
+/// wrong store: the search goes over its own showcase.
+fn suggest_needs_network(view: &CatalogView) -> bool {
+    !(view.is_local() || view.aur_mode() || view.own_site_store())
 }
 
 /// Whether to accept an answer with suggestions.
@@ -4979,6 +5308,9 @@ pub struct HeldNotice {
     under: String,
     /// The item the outcome is about (empty — the outcome is about the grid).
     item: String,
+    /// The outcome stays with this view only, even as an error: see
+    /// [`Self::hold_here`].
+    local: bool,
 }
 
 impl HeldNotice {
@@ -5003,6 +5335,18 @@ impl HeldNotice {
         self.text = text.to_string();
         self.key = key.to_string();
         self.item = item.to_string();
+        self.local = false;
+    }
+
+    /// [`Self::hold`] for an outcome nobody waits for any more: an action whose
+    /// item is no longer known (a newer action already finished and took the
+    /// page). It stays over the re-reads of this view, but never follows a
+    /// move to another one: LMDE check 08.12.2026 — a late «❌ Couldn't install
+    /// Conky» of a start that waited for the package lock stood over the
+    /// running widget and then over the boot splash section.
+    pub fn hold_here(&mut self, text: &str, key: &str) {
+        self.hold_for(text, key, "");
+        self.local = !self.text.is_empty();
     }
 
     /// The item `item` is opened. An outcome about another item lets go; the
@@ -5032,7 +5376,9 @@ impl HeldNotice {
     /// about the section itself, not about one item.
     fn sticky(&self) -> bool {
         let t = self.text.trim_start();
-        self.item.is_empty() && (crate::qt_settings::status_is_warning(t) || t.starts_with('❌'))
+        !self.local
+            && self.item.is_empty()
+            && (crate::qt_settings::status_is_warning(t) || t.starts_with('❌'))
     }
 
     /// The status line for the view `key` whose own line is `computed`
@@ -5612,6 +5958,31 @@ pub fn aur_mix_badge(view: &CatalogView, pkg_category: &str) -> String {
     }
 }
 
+/// The mark of a store tile where several stores are MIXED (the "All"
+/// source): where the tile comes from, the same rule as the AUR mark
+/// ([`aur_mix_badge`]). Today only Wallhaven pictures are marked: in "All"
+/// of "HD Wallpapers" they stand next to KDE Store works
+/// ([`CatalogView::mixed_wallhaven`]). Empty — no mark: a KDE Store tile
+/// (the section's own store), a tile from disk, or a store opened alone
+/// (the "Wallhaven" chip: every tile there is from it). The picture size
+/// stays the tile's name.
+pub fn store_mix_badge(view: &CatalogView, item_id: &str) -> String {
+    if view.mixed_wallhaven() && crate::wallhaven::is_item_id(item_id) {
+        crate::wallhaven::chip_label()
+    } else {
+        String::new()
+    }
+}
+
+/// Tooltip for the [`store_mix_badge`] mark (empty — no mark).
+pub fn store_mix_badge_tooltip(view: &CatalogView, item_id: &str) -> String {
+    if store_mix_badge(view, item_id).is_empty() {
+        String::new()
+    } else {
+        crate::wallhaven::chip_tooltip()
+    }
+}
+
 /// Tooltip for the [`aur_mix_badge`] mark.
 pub fn aur_mix_badge_tooltip() -> String {
     tr("Installed as a system package from AUR: it asks for the administrator password and is removed the same way.")
@@ -6096,16 +6467,28 @@ pub fn source_chips() -> Vec<Chip> {
 /// ([`source_keys_for`]): the common ones plus Cinnamon Spices in theme
 /// sections by composition.
 pub fn source_chips_for(category_key: &str) -> Vec<Chip> {
-    source_chips_in(category_key, false)
+    source_chips_in(category_key, false, true)
 }
 
 /// [`source_chips_for`] with the "Razer Axon" chip if Axon was found
-/// ([`source_keys_in`]).
-pub fn source_chips_in(category_key: &str, axon: bool) -> Vec<Chip> {
-    let keys = source_keys_in(category_key, axon);
+/// ([`source_keys_in`]); without the AUR chips outside Arch (`aur`).
+pub fn source_chips_in(category_key: &str, axon: bool, aur: bool) -> Vec<Chip> {
+    let keys = source_keys_in(category_key, axon, aur);
     let common: Vec<Chip> = source_chips()
         .into_iter()
         .filter(|c| keys.contains(&c.key))
+        .map(|mut c| {
+            // "All" in a section with Wallhaven takes it in too
+            // (`CatalogView::mixed_wallhaven`): the tooltip names all three.
+            if c.key == SOURCE_BOTH && keys.contains(&SOURCE_WALLHAVEN) {
+                c.tooltip = if keys.contains(&SOURCE_AUR) {
+                    tr("KDE Store + Wallhaven + AUR in one list")
+                } else {
+                    tr("KDE Store + Wallhaven in one list")
+                };
+            }
+            c
+        })
         .collect();
     // The section's own stores come right after KDE Store, before AUR and
     // "All" (Wehrwolfmann, 30.11.2026: KDE Store, Wallhaven, AUR, All).
@@ -6385,13 +6768,149 @@ pub fn zoom_full_size<F: Fn(&str) -> bool>(
         .collect()
 }
 
+/// Whether the large view of item `item` may swap its picture for the
+/// wallpaper file: a store wallpaper whose card gallery is ONE picture — that
+/// picture is the wallpaper. With several pictures nobody says which of them
+/// the file is, and the view keeps them as they are.
+pub fn original_replaces_frame(item: &ThemeItem) -> bool {
+    ocs::original_wanted(item) && gallery_urls(&item.preview_urls, &item.preview_url).len() <= 1
+}
+
+/// The viewer caption while the wallpaper file loads: its size when the store
+/// gives it, and the percentage once the download reports it.
+pub fn viewer_original_loading(size_kib: i64, percent: Option<i64>) -> String {
+    let size = human_size_kib(size_kib);
+    let head = if size.is_empty() {
+        tr("⏳ Loading the original picture…")
+    } else {
+        // TRANSLATORS: large picture view; %1 is a file size ("6.4 MiB").
+        fill(&tr("⏳ Loading the original picture (%1)…"), &[&size])
+    };
+    match percent {
+        Some(p) => format!("{head} {}%", p.clamp(0, 100)),
+        None => head,
+    }
+}
+
+/// The viewer caption when the store preview stays: honest about what is on
+/// screen. `size` — the preview's size in pixels when known.
+pub fn viewer_preview_only(size: Option<(i64, i64)>) -> String {
+    match size {
+        // TRANSLATORS: large picture view; %1 × %2 is the size of the store's preview in pixels.
+        Some((w, h)) => fill(
+            &tr("Store preview %1 × %2; the original — after installing"),
+            &[&w.to_string(), &h.to_string()],
+        ),
+        None => tr("Store preview; the original — after installing"),
+    }
+}
+
+/// The viewer caption once the wallpaper file is on screen.
+pub fn viewer_original_shown(size: (i64, i64)) -> String {
+    // TRANSLATORS: large picture view; %1 × %2 is the wallpaper file's size in pixels.
+    fill(
+        &tr("Original %1 × %2"),
+        &[&size.0.to_string(), &size.1.to_string()],
+    )
+}
+
 /// The label of the local theme apply button after success.
 pub fn local_applied_btn() -> String {
     tr("✅ Active")
 }
 
 #[cfg(test)]
+mod next_tile_tests {
+    use super::next_tile_to_draw;
+    use std::collections::HashMap;
+
+    #[test]
+    fn a_tile_on_screen_is_drawn_before_the_ones_above_it_off_screen() {
+        let waiting = [
+            "local:plymouth:bgrt",
+            "local:plymouth:glow",
+            "local:plymouth:text",
+        ];
+        let shown: HashMap<String, u64> = [
+            ("local:plymouth:text".to_string(), 7),
+            ("local:plymouth:glow".to_string(), 5),
+        ]
+        .into();
+        assert_eq!(next_tile_to_draw(waiting, &shown), 1);
+    }
+
+    #[test]
+    fn without_tiles_on_screen_the_grid_order_stays() {
+        let waiting = ["a", "b"];
+        assert_eq!(next_tile_to_draw(waiting, &HashMap::new()), 0);
+        let elsewhere: HashMap<String, u64> = [("z".to_string(), 1)].into();
+        assert_eq!(next_tile_to_draw(waiting, &elsewhere), 0);
+        assert_eq!(next_tile_to_draw([], &elsewhere), 0);
+    }
+}
+
+#[cfg(test)]
 mod tests {
+
+    /// The tags of a Wallhaven card do not wait for its full-size frame; the
+    /// other stores keep pictures first.
+    #[test]
+    fn a_wallhaven_card_asks_for_its_details_before_the_frames() {
+        assert!(super::details_before_frames("wallhaven:21jelx"));
+        assert!(!super::details_before_frames("2380824"));
+        assert!(!super::details_before_frames("ego:1234"));
+        assert!(!super::details_before_frames(""));
+    }
+
+    #[test]
+    fn a_store_tile_waiting_for_its_picture_shows_the_preparing_sign() {
+        let links = vec![
+            "https://images.pling.com/cache/770x540-4/img/a/01.jpg".to_string(),
+            "https://images.pling.com/img/a/01.jpg".to_string(),
+        ];
+        // On its way: the sign, not an empty dark box.
+        assert_eq!(
+            store_tile_stand_in(false, &links, false),
+            StoreTileStandIn::Waiting
+        );
+        // It arrived.
+        assert_eq!(
+            store_tile_stand_in(true, &links, false),
+            StoreTileStandIn::None
+        );
+        // Every link failed: the section's sign, as before.
+        assert_eq!(
+            store_tile_stand_in(false, &links, true),
+            StoreTileStandIn::Sign
+        );
+        // No link at all: nothing to wait for.
+        assert_eq!(
+            store_tile_stand_in(false, &[], false),
+            StoreTileStandIn::Sign
+        );
+        assert_eq!(
+            store_tile_stand_in(false, &[String::new()], false),
+            StoreTileStandIn::Sign
+        );
+        // A picture set wins over a past failure (a spare loaded).
+        assert_eq!(
+            store_tile_stand_in(true, &links, true),
+            StoreTileStandIn::None
+        );
+    }
+
+    #[test]
+    fn the_first_picture_asked_for_is_the_first_real_link() {
+        assert_eq!(first_tile_picture(&[]), None);
+        assert_eq!(
+            first_tile_picture(&[String::new(), "https://x/b.png".into()]),
+            Some("https://x/b.png")
+        );
+        // An item without its main picture still asks for a spare: the tile
+        // must not wait for a request that is never made.
+        let c = preview_candidates("", &["https://x/c.png".to_string()]);
+        assert_eq!(first_tile_picture(&c), Some("https://x/c.png"));
+    }
 
     /// The tile picture stands in until the card's own frame arrives or the
     /// gallery ends without it.
@@ -7019,6 +7538,24 @@ mod held_notice_tests {
             assert_eq!(n.over("local:icons:", "Installed: 9".into(), false), text);
             assert_eq!(n.dismiss(), "Installed: 9");
         }
+    }
+
+    /// LMDE check 08.12.2026: a late error of an action the page no longer
+    /// tracks stays over this section's re-reads but not over another section.
+    #[test]
+    fn a_stray_error_stays_with_its_view() {
+        let text = "❌ Couldn't install Conky: the package manager stayed busy. The widget wasn't started.";
+        let mut n = HeldNotice::default();
+        n.hold_here(text, "local:conky:");
+        assert_eq!(n.over("local:conky:", "Loading…".into(), false), text);
+        assert_eq!(
+            n.over("local:plymouth:", "Installed: 12".into(), false),
+            "Installed: 12"
+        );
+        assert!(!n.is_held());
+        // An ordinary hold after it is sticky again.
+        n.hold(text, "local:conky:");
+        assert_eq!(n.over("local:plymouth:", "x".into(), false), text);
     }
 
     /// The defect of 28.11.2026: "❌ The widget “ShelyakDark_Modified” wasn't

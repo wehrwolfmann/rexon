@@ -62,3 +62,7 @@ _archived/rexon/kpackage/io.openaxon.rexon.video/
 /.build-queue.slots
 /.build-queue.lock.*
 /.build-queue.d/
+
+# Snap: the local AppImage for snap/snapcraft.yaml and the built snaps.
+/snap/local/
+/*.snap

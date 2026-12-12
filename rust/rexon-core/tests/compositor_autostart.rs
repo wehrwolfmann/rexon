@@ -135,10 +135,7 @@ fn sway_without_any_config_refuses() {
         msg.contains("Sway") && msg.contains("exec '/opt/Rexon Apps/rexon-main-window' --tray"),
         "{msg}"
     );
-    assert!(
-        r.not_show_in().is_empty(),
-        "без строки запись от sway не прячем"
-    );
+    assert!(r.covered().is_empty(), "the line did not go in anywhere");
 }
 
 #[test]
@@ -391,8 +388,10 @@ fn not_installed_compositor_gets_block_removed() {
     assert_eq!(read(&path), "bar {}\n");
 }
 
+/// The record stays plain (the old `NotShowIn=` with compositor names goes),
+/// the line goes through the start-once helper where XDG may run the record.
 #[test]
-fn mirror_desktop_hides_entry_only_where_line_landed() {
+fn mirror_desktop_keeps_record_plain_and_guards_line() {
     let mut env = sandbox("mirror");
     put(&format!("{}/sway/config", env.config_home), "bar {}\n");
     put(
@@ -401,21 +400,490 @@ fn mirror_desktop_hides_entry_only_where_line_landed() {
     );
     env.installed = vec![Compositor::Sway, Compositor::Niri, Compositor::Hyprland];
     let desktop = format!(
-        "[Desktop Entry]\nType=Application\nName=Rexon\nExec={} --tray\n",
+        "[Desktop Entry]\nType=Application\nNotShowIn=sway;Hyprland;niri;river;labwc;Wayfire;wayfire;\nName=Rexon\nExec={} --tray\n",
         rexon_core::installer::desktop_exec_arg(TRAY[0])
     );
     let m = ca::mirror_desktop(&env, "tray", &desktop);
+    assert!(!m.desktop.contains("NotShowIn"), "{}", m.desktop);
+    let guard = ca::guard_path(&env);
+    assert_eq!(read(&guard), ca::GUARD_SCRIPT);
+    let niri = read(&format!("{}/niri/config.kdl", env.config_home));
     assert!(
-        m.desktop.contains("NotShowIn=sway;niri;\n"),
-        "{}",
-        m.desktop
+        niri.contains(&format!(
+            "spawn-at-startup \"sh\" \"{guard}\" \"rexon\" \"/opt/Rexon Apps/rexon-main-window\" \"--tray\""
+        )),
+        "{niri}"
     );
+    let sway = read(&format!("{}/sway/config", env.config_home));
     assert!(
-        !m.desktop.contains("Hyprland"),
-        "у Hyprland конфига нет — запись не прячем"
+        sway.contains(&format!(
+            "exec sh {guard} rexon '/opt/Rexon Apps/rexon-main-window' --tray"
+        )),
+        "{sway}"
     );
-    assert!(read(&format!("{}/niri/config.kdl", env.config_home))
-        .contains("spawn-at-startup \"/opt/Rexon Apps/rexon-main-window\" \"--tray\""));
+    assert!(m
+        .report
+        .outcomes
+        .iter()
+        .all(|o| o.compositor == Compositor::Hyprland || o.line == ca::LineKind::Guarded));
+    // A repeat changes nothing.
+    let again = ca::mirror_desktop(&env, "tray", &m.desktop);
+    assert_eq!(again.desktop, m.desktop);
+    assert_eq!(read(&format!("{}/niri/config.kdl", env.config_home)), niri);
+}
+
+/// `dex -a` in the same config (or in a file it includes) — no line of ours:
+/// dex starts the record, our line would be the second start.
+#[test]
+fn no_line_where_config_runs_xdg_autostart() {
+    let mut env = sandbox("dex");
+    let inc = format!("{}/sway/config.d/90-autostart.conf", env.config_home);
+    put(&inc, "exec dex --autostart --environment sway\n");
+    put(
+        &format!("{}/sway/config", env.config_home),
+        &format!("bar {{}}\ninclude {}/sway/config.d/*\n", env.config_home),
+    );
+    put(
+        &format!("{}/niri/config.kdl", env.config_home),
+        "// spawn-at-startup \"dex\" \"-a\"\nlayout {}\n",
+    );
+    env.installed = vec![Compositor::Sway, Compositor::Niri];
+    let desktop = "[Desktop Entry]\nType=Application\nName=Rexon\nExec=/usr/bin/rexon --tray\n";
+    // An old line of ours goes away too.
+    ca::sync_command(&env, "tray", Some(&argv(&["/usr/bin/rexon", "--tray"])));
+    let m = ca::mirror_desktop(&env, "tray", desktop);
+    let sway = m
+        .report
+        .outcomes
+        .iter()
+        .find(|o| o.compositor == Compositor::Sway)
+        .unwrap();
+    assert_eq!(sway.line, ca::LineKind::Skipped);
+    assert!(!read(&format!("{}/sway/config", env.config_home)).contains("rexon:tray"));
+    // A commented-out dex does not count.
+    let niri = m
+        .report
+        .outcomes
+        .iter()
+        .find(|o| o.compositor == Compositor::Niri)
+        .unwrap();
+    assert_eq!(niri.line, ca::LineKind::Guarded);
+    // The session counts it as working: dex starts the record.
+    env.vars.insert("SWAYSOCK".into(), "/run/sway".into());
+    assert!(ca::works_in_current_session(
+        &env,
+        "tray",
+        Some(desktop),
+        || false
+    ));
+    assert!(m.report.current_refusal(&env).is_none());
+}
+
+/// A record XDG will not run in this compositor (`OnlyShowIn=` of another
+/// desktop) gets a line WITHOUT the helper: nothing else would start it here.
+#[test]
+fn only_show_in_elsewhere_gives_plain_line() {
+    let mut env = sandbox("onlyshowin");
+    put(&format!("{}/sway/config", env.config_home), "bar {}\n");
+    env.installed = vec![Compositor::Sway];
+    let desktop = "[Desktop Entry]\nType=Application\nName=W\nExec=/usr/bin/w\nOnlyShowIn=MATE;\n";
+    let m = ca::mirror_desktop_as(&env, "w", "w", desktop, ca::Scope::Installed);
+    assert_eq!(m.report.outcomes[0].line, ca::LineKind::Plain);
+    let sway = read(&format!("{}/sway/config", env.config_home));
+    assert!(sway.contains("exec /usr/bin/w\n"), "{sway}");
+    assert!(!std::path::Path::new(&ca::guard_path(&env)).exists());
+}
+
+/// Uninstalling Rexon: its records and lines go, a Conky widget's record and
+/// line (and the helper they use) stay.
+#[test]
+fn uninstall_keeps_conky_working() {
+    let mut env = sandbox("uninstall");
+    put(&format!("{}/sway/config", env.config_home), "bar {}\n");
+    env.installed = vec![Compositor::Sway];
+    let tray = rexon_core::tray::autostart_path(Some(&env.config_home), &env.home);
+    let tray_text = "[Desktop Entry]\nType=Application\nName=Rexon\nExec=/usr/bin/rexon --tray\n";
+    put(&tray, tray_text);
+    ca::mirror_desktop(&env, "tray", tray_text);
+    let conky = format!("{}/autostart/rexon-conky-w.desktop", env.config_home);
+    let conky_text = "[Desktop Entry]\nType=Application\nName=Conky — w\nExec=conky -c /h/w.conf\n";
+    put(&conky, conky_text);
+    ca::mirror_desktop_as(
+        &env,
+        "conky-w",
+        "rexon-conky-w",
+        conky_text,
+        ca::Scope::Installed,
+    );
+    let removed = ca::remove_rexon_autostart(&env);
+    assert!(removed.contains(&tray), "{removed:?}");
+    assert!(!std::path::Path::new(&tray).exists());
+    assert!(std::path::Path::new(&conky).exists());
+    let sway = read(&format!("{}/sway/config", env.config_home));
+    assert!(!sway.contains("rexon:tray"), "{sway}");
+    assert!(sway.contains("rexon:conky-w"), "{sway}");
+    assert!(std::path::Path::new(&ca::guard_path(&env)).exists());
+    // Without the Conky line nothing refers to the helper — it goes too.
+    ca::remove_everywhere(&env, "conky-w");
+    ca::remove_rexon_autostart(&env);
+    assert!(!std::path::Path::new(&ca::guard_path(&env)).exists());
+}
+
+/// Every record Rexon writes for its own programs passes
+/// `desktop-file-validate` (skipped where the validator is not installed).
+#[test]
+fn rexon_records_pass_desktop_file_validate() {
+    let Some(validator) = rexon_core::utils::which(
+        "desktop-file-validate",
+        std::env::var("PATH").ok().as_deref(),
+    ) else {
+        eprintln!("desktop-file-validate is not installed — skipped");
+        return;
+    };
+    let mut env = sandbox("validate");
+    put(&format!("{}/sway/config", env.config_home), "bar {}\n");
+    env.installed = Compositor::ALL.to_vec();
+    let exec_tray = rexon_core::tray::autostart_exec(
+        &rexon_core::installer::LaunchEntry::MainWindow("/opt/My Rexon/rexon-main-window".into()),
+        None,
+    )
+    .expect("tray exec");
+    let records = vec![
+        (
+            "tray",
+            rexon_core::tray::autostart_desktop_content(&exec_tray),
+        ),
+        (
+            "appdefaults",
+            rexon_core::appdefaults::autostart_desktop_content("/usr/bin/rexon"),
+        ),
+        (
+            "session-splash",
+            rexon_core::session_splash::autostart_desktop_content(
+                "/usr/bin/rexon --session-splash",
+            ),
+        ),
+        (
+            "wallpaper-engine",
+            rexon_core::we_client::autostart_desktop_content("/usr/bin/waywallen"),
+        ),
+        (
+            "fcitx",
+            rexon_core::appdefaults::confined_autostart_text(
+                "[Desktop Entry]\nType=Application\nName=Fcitx 5\nExec=fcitx5\nOnlyShowIn=GNOME;\n",
+                rexon_core::appdefaults::CONFINED_AUTOSTARTS[1].only_show_in,
+            ),
+        ),
+    ];
+    for (id, text) in records {
+        let m = ca::mirror_desktop(&env, id, &text);
+        let file = format!("{}/check-{id}.desktop", env.home);
+        put(&file, &m.desktop);
+        let out = std::process::Command::new(&validator)
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success() && out.stdout.is_empty(),
+            "{id}: {}{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr),
+            m.desktop
+        );
+        assert!(!m.desktop.contains("sh -c"), "{id}: {}", m.desktop);
+    }
+}
+
+/// The check after login, on traces.
+#[test]
+fn verdict_counts_traces() {
+    let sit = ca::Situation {
+        compositor_session: true,
+        has_line: true,
+        config_runs_xdg: false,
+        record_shown: true,
+    };
+    let mut seen = ca::Seen::default();
+    assert_eq!(ca::verdict(sit, &seen), ca::Verdict::Never);
+    seen.line_unit = 1;
+    seen.unit_exists = true;
+    seen.unit_ran = true;
+    assert_eq!(
+        ca::verdict(sit, &seen),
+        ca::Verdict::Once,
+        "the hand-over is the same start"
+    );
+    seen.line_direct = 1;
+    assert_eq!(ca::verdict(sit, &seen), ca::Verdict::Twice(2));
+    // A full desktop: nothing of ours can start twice there.
+    let full = ca::Situation {
+        compositor_session: false,
+        ..sit
+    };
+    assert_eq!(ca::verdict(full, &seen), ca::Verdict::NotObservable);
+    // dex: its start is unseen; a unit start on top is a second one.
+    let dex = ca::Situation {
+        has_line: false,
+        config_runs_xdg: true,
+        ..sit
+    };
+    assert_eq!(
+        ca::verdict(dex, &ca::Seen::default()),
+        ca::Verdict::NotObservable
+    );
+    let unit_only = ca::Seen {
+        unit_exists: true,
+        unit_ran: true,
+        ..Default::default()
+    };
+    assert_eq!(ca::verdict(dex, &unit_only), ca::Verdict::Twice(2));
+    // "Only in KDE" in sway: not meant to start here.
+    let elsewhere = ca::Situation {
+        has_line: false,
+        record_shown: false,
+        ..sit
+    };
+    assert_eq!(
+        ca::verdict(elsewhere, &ca::Seen::default()),
+        ca::Verdict::NotObservable
+    );
+}
+
+#[test]
+fn ledger_and_unit_traces_of_this_login_only() {
+    let text = "100 direct wayland-1\n200 unit wayland-1\n205 direct wayland-2\nbroken\n210 direct wayland-1\n";
+    let lines = ca::ledger_of_login(text, 150, "wayland-1");
+    assert_eq!(
+        lines,
+        vec![
+            "200 unit wayland-1".to_string(),
+            "210 direct wayland-1".to_string()
+        ]
+    );
+    let mut seen = ca::Seen::default();
+    ca::count_ledger(&mut seen, &lines);
+    assert_eq!((seen.line_unit, seen.line_direct), (1, 1));
+    let show = "LoadState=loaded\nActiveState=inactive\nInactiveExitTimestamp=@300\n";
+    assert_eq!(ca::unit_trace(show, 150), (true, true));
+    assert_eq!(
+        ca::unit_trace(show, 400),
+        (true, false),
+        "a run of an earlier login"
+    );
+    assert_eq!(
+        ca::unit_trace(
+            "LoadState=not-found\nActiveState=inactive\nInactiveExitTimestamp=\n",
+            0
+        ),
+        (false, false)
+    );
+}
+
+#[test]
+fn report_has_the_fields_the_developer_needs() {
+    let item = ca::ItemReport {
+        item: ca::CheckItem {
+            id: "tray".into(),
+            desktop_id: "rexon".into(),
+            record_path: "/h/.config/autostart/rexon.desktop".into(),
+        },
+        name: "Rexon".into(),
+        seen: ca::Seen {
+            line_direct: 1,
+            unit_exists: true,
+            unit_ran: true,
+            ledger: vec!["200 direct wayland-1".into()],
+            ..Default::default()
+        },
+        situation: ca::Situation {
+            compositor_session: true,
+            has_line: true,
+            config_runs_xdg: false,
+            record_shown: true,
+        },
+        verdict: ca::Verdict::Twice(2),
+        repaired: vec![],
+        repeated: false,
+    };
+    assert!(item.needs_notice());
+    let session = ca::ReportSession {
+        rexon_version: "0.1.4".into(),
+        os: "CachyOS".into(),
+        xdg_current_desktop: "sway:wlroots".into(),
+        session_type: "wayland".into(),
+        wayland_display: "wayland-1".into(),
+        compositor: "Sway".into(),
+        launch_way: "sway-systemd".into(),
+    };
+    let files = vec![
+        ca::ReportFile {
+            path: "/h/.config/autostart/rexon.desktop".into(),
+            text: Some("[Desktop Entry]\nExec=rexon --tray\n".into()),
+        },
+        ca::ReportFile {
+            path: "/h/.local/share/autostart-helpers/start-once".into(),
+            text: None,
+        },
+    ];
+    let r = ca::report_text(&session, &[item.clone()], &files);
+    for field in [
+        "Rexon autostart report",
+        "Rexon version: 0.1.4",
+        "OS: CachyOS",
+        "XDG_CURRENT_DESKTOP: sway:wlroots",
+        "Compositor: Sway",
+        "Session started by: sway-systemd",
+        "Result: started 2 times",
+        "Starts: compositor line direct 1",
+        "Helper log: 200 direct wayland-1",
+        "== Files",
+        "Exec=rexon --tray",
+        "start-once (missing)",
+    ] {
+        assert!(r.contains(field), "no «{field}»:\n{r}");
+    }
+    let (title, body) = ca::notice_text(&item);
+    assert!(
+        title.contains("Rexon") && body.contains('2'),
+        "{title} / {body}"
+    );
+    // A problem repaired this login waits for the next one; repeated — said.
+    let repaired = ca::ItemReport {
+        repaired: vec!["/x".into()],
+        ..item.clone()
+    };
+    assert!(!repaired.needs_notice());
+    assert!(ca::ItemReport {
+        repeated: true,
+        ..repaired
+    }
+    .needs_notice());
+    let counts = ca::next_problem_counts(&[("rexon".into(), 1)], &[item]);
+    assert_eq!(counts, vec![("rexon".to_string(), 2)]);
+    assert_eq!(
+        ca::parse_problem_counts(&ca::serialize_problem_counts(&counts)),
+        counts
+    );
+}
+
+/// The helper itself, run by `sh`: without systemd (a PATH without
+/// systemctl) it starts the program and writes `direct` into the log.
+#[test]
+fn guard_script_starts_directly_without_systemd() {
+    let env = sandbox("guard-run");
+    ca::ensure_guard(&env).unwrap();
+    let root = std::path::Path::new(&env.home)
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let rt = root.join("run");
+    fs::create_dir_all(&rt).unwrap();
+    let bin = root.join("bin");
+    fs::create_dir_all(&bin).unwrap();
+    // Only the tools the helper needs besides systemd.
+    for tool in ["mkdir", "date", "printf", "grep", "sleep"] {
+        if let Some(p) = rexon_core::utils::which(tool, Some("/usr/bin:/bin")) {
+            let _ = std::os::unix::fs::symlink(p, bin.join(tool));
+        }
+    }
+    let out = root.join("out");
+    let status = std::process::Command::new("/bin/sh")
+        .arg(ca::guard_path(&env))
+        .arg("rexon")
+        .arg("/bin/sh")
+        .arg("-c")
+        .arg(format!("echo started > {}", out.display()))
+        .env_clear()
+        .env("PATH", &bin)
+        .env("XDG_RUNTIME_DIR", &rt)
+        .env("WAYLAND_DISPLAY", "wayland-7")
+        .status()
+        .unwrap();
+    assert!(status.success());
+    assert_eq!(read(&out.to_string_lossy()), "started\n");
+    let log = read(&rt.join("autostart-helpers/rexon.log").to_string_lossy());
+    assert!(log.ends_with(" direct wayland-7\n"), "{log}");
+}
+
+#[test]
+fn unit_name_matches_systemd_escape() {
+    assert_eq!(ca::xdg_unit_name("rexon"), "app-rexon@autostart.service");
+    assert_eq!(
+        ca::xdg_unit_name("rexon-conky-a b"),
+        "app-rexon\\x2dconky\\x2da\\x20b@autostart.service"
+    );
+    if let Some(se) =
+        rexon_core::utils::which("systemd-escape", std::env::var("PATH").ok().as_deref())
+    {
+        for id in [
+            "rexon-session-splash",
+            "rexon-conky-Мой виджет",
+            ".x",
+            "a.b_c:d",
+        ] {
+            let out = std::process::Command::new(&se)
+                .arg("--")
+                .arg(id)
+                .output()
+                .unwrap();
+            assert_eq!(
+                String::from_utf8_lossy(&out.stdout).trim_end(),
+                ca::systemd_escape(id),
+                "{id}"
+            );
+        }
+    }
+}
+
+#[test]
+fn record_visibility_and_registered_names() {
+    let r = "[Desktop Entry]\nExec=x\n";
+    assert!(ca::record_shown_in(r, &["sway"]));
+    assert!(!ca::record_shown_in(
+        &format!("{r}OnlyShowIn=KDE;\n"),
+        &["sway"]
+    ));
+    assert!(ca::record_shown_in(
+        &format!("{r}OnlyShowIn=KDE;X-sway;\n"),
+        &["X-sway"]
+    ));
+    assert!(!ca::record_shown_in(
+        &format!("{r}NotShowIn=sway;\n"),
+        &["sway"]
+    ));
+    assert!(!ca::record_shown_in(
+        &format!("{r}Hidden=true\n"),
+        &["sway"]
+    ));
+    assert!(!ca::record_shown_in(
+        &format!("{r}X-GNOME-Autostart-enabled=false\n"),
+        &["sway"]
+    ));
+    assert!(ca::is_registered_desktop("DDE") && ca::is_registered_desktop("X-Cinnamon"));
+    assert!(!ca::is_registered_desktop("Deepin") && !ca::is_registered_desktop("sway"));
+    assert_eq!(
+        ca::without_unregistered_not_show_in(
+            "[Desktop Entry]\nNotShowIn=sway;Hyprland;niri;river;labwc;Wayfire;wayfire;\nExec=x\n"
+        ),
+        "[Desktop Entry]\nExec=x\n"
+    );
+    assert_eq!(
+        ca::without_unregistered_not_show_in("[Desktop Entry]\nNotShowIn=KDE;sway;\nExec=x\n"),
+        "[Desktop Entry]\nNotShowIn=KDE;\nExec=x\n"
+    );
+    for (line, runs) in [
+        ("exec dex -a", true),
+        ("exec dex --autostart --environment sway", true),
+        ("exec-once = /usr/bin/dex -ae Hyprland", true),
+        ("spawn-at-startup \"dex\" \"-a\"", true),
+        ("hl.exec_cmd(\"dex -a\")", true),
+        ("exec fbautostart", true),
+        ("exec dex ~/x.desktop", false),
+        ("exec index -a", false),
+        ("exec swaybg -i dex.png", false),
+    ] {
+        assert_eq!(ca::line_runs_xdg_autostart(line), runs, "{line}");
+    }
 }
 
 #[test]

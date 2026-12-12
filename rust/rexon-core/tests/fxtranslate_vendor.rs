@@ -59,6 +59,7 @@ fn core_as_child(extra: &[(&str, &str)]) -> String {
     .env(CHILD, "1");
     // So that the run does not depend on the environment of the machine it was started on.
     cmd.env_remove("FXT_GEMM_X86_ARCH");
+    cmd.env_remove("FXT_GEMM_AARCH64_ARCH");
     cmd.env_remove("FXT_GEMM_FORCE_SCALAR");
     for (label_name, field_value) in extra {
         cmd.env(label_name, field_value);
@@ -150,6 +151,39 @@ fn multiplication_kernel_chosen_by_cpuid() {
             );
         }
     }
+}
+
+/// The same on aarch64: the vendor patch always builds two kernels there, i8mm
+/// and plain NEON, and picks one by `is_aarch64_feature_detected!("i8mm")`. A
+/// single i8mm kernel (the crate's own build) dies with SIGILL on the first
+/// multiply on CPUs without i8mm: Cortex-A72/A76 (Raspberry Pi 4 and 5),
+/// Neoverse N1, Apple M1.
+#[cfg(target_arch = "aarch64")]
+#[test]
+fn multiplication_kernel_chosen_by_cpu_features_aarch64() {
+    // 1. The dispatcher is in the binary (see the x86_64 check above).
+    let scalar = core_as_child(&[("FXT_GEMM_FORCE_SCALAR", "1")]);
+    assert!(
+        scalar.contains("scalar"),
+        "the scalar emergency exit did not work (kernel \"{scalar}\"): the aarch64 \
+         dispatcher of rust/vendor/fxtranslate/patches/ is missing"
+    );
+
+    // 2. By default i8mm where the CPU has it, NEON otherwise.
+    let own_value = core_as_child(&[]);
+    let expected = if std::arch::is_aarch64_feature_detected!("i8mm") {
+        "i8mm+neon64"
+    } else {
+        "arm64+neon"
+    };
+    assert_eq!(
+        own_value, expected,
+        "the dispatcher picked the wrong kernel"
+    );
+
+    // 3. Both copies are in the file: NEON can always be forced.
+    let forced = core_as_child(&[("FXT_GEMM_AARCH64_ARCH", "neon64")]);
+    assert_eq!(forced, "arm64+neon", "forced NEON gave \"{forced}\"");
 }
 
 /// Live translation of one en→ru phrase on a MANUALLY DOWNLOADED Firefox model.

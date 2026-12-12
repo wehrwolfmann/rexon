@@ -16,7 +16,8 @@
 //!   ([`tree_urls`], [`parse_github_tree`], [`parse_gitlab_tree`]);
 //! * which files are wallpapers and which are README pictures, screenshots,
 //!   icons and logos ([`pick_wallpapers`]);
-//! * the day-long cache and the GitHub request budget ([`resolve`]).
+//! * the cache (a week; a month for a tag or commit, which never change) and
+//!   the GitHub request budget ([`resolve`]).
 //!
 //! Hostings and their official APIs (documentation read 29.11.2026):
 //!
@@ -74,8 +75,20 @@ pub const TILE_LIGHT_BYTES: u64 = 3 * 1024 * 1024;
 /// ... but not one smaller than this (a tiny flat picture says little).
 pub const TILE_MIN_BYTES: u64 = 60_000;
 
-/// How long an answer of a hosting is kept: a day.
-pub const CACHE_TTL_SECS: i64 = 24 * 3600;
+/// How long an answer of a hosting is trusted: a week. A wallpaper set
+/// changes a few times a year, and GitHub allows 60 requests an hour for the
+/// whole program: cache more often and for longer.
+pub const CACHE_TTL_SECS: i64 = 7 * 24 * 3600;
+/// ... a month for a tag or a commit (`@v1.2`, `@0.7`, `@3f2a…`): what they
+/// name never changes.
+pub const PINNED_TTL_SECS: i64 = 30 * 24 * 3600;
+/// An answer past its time is still kept this long and given when the
+/// hosting cannot be asked (the limit is used up, no network): an old list
+/// of wallpapers is better than an empty tile.
+pub const STALE_SECS: i64 = 60 * 24 * 3600;
+/// How long a package's repository from `.SRCINFO` is trusted (a new upload
+/// may move the sources).
+pub const SOURCE_TTL_SECS: i64 = 3 * 24 * 3600;
 /// How long a failed request is not repeated.
 pub const FAIL_TTL_SECS: i64 = 15 * 60;
 /// How long GitHub is left alone after a 403/429 (the limit window is an hour).
@@ -128,6 +141,15 @@ pub struct Repo {
     pub path: String,
     /// Branch, tag or commit; empty — the default branch.
     pub git_ref: String,
+}
+
+/// Whether a ref names something that never changes: a commit (hex) or a
+/// version tag (has a digit: `v1.2`, `0.7`, `26.04`). Branch names
+/// (`master`, `develop`) usually have none — and a mistaken guess only
+/// means a month instead of a week.
+pub fn is_pinned_ref(r: &str) -> bool {
+    let hex = r.len() >= 7 && r.chars().all(|c| c.is_ascii_hexdigit());
+    hex || r.chars().any(|c| c.is_ascii_digit())
 }
 
 impl Repo {
@@ -795,7 +817,8 @@ pub fn pick_wallpapers(files: &[RepoFile], max: usize) -> Vec<RepoFile> {
 
 /// File name of the cache (next to the store cache, `~/.cache/rexon`).
 pub const CACHE_FILE: &str = "repo_pictures.json";
-const CACHE_VERSION: u32 = 1;
+/// 2 — the source entries know the source archive (`SourceEntry::archive`).
+const CACHE_VERSION: u32 = 2;
 
 /// The cache file path for the home directory.
 pub fn cache_path(home: &str) -> String {
@@ -809,6 +832,9 @@ pub struct PicturesEntry {
     pub checked_at: i64,
     /// The request failed (network, limit): kept only [`FAIL_TTL_SECS`].
     pub failed: bool,
+    /// The repository ref never changes ([`is_pinned_ref`]): trusted
+    /// [`PINNED_TTL_SECS`].
+    pub pinned: bool,
     /// Direct picture addresses, the tile's first.
     pub pictures: Vec<String>,
 }
@@ -821,6 +847,9 @@ pub struct SourceEntry {
     pub failed: bool,
     /// [`Repo::spec`]; empty — the sources name no supported repository.
     pub spec: String,
+    /// The source archive when there is no repository
+    /// ([`crate::archive_pictures::archive_of_srcinfo`]); empty — none.
+    pub archive: String,
 }
 
 /// The whole cache: answers, the GitHub requests of the last hour, the
@@ -837,31 +866,62 @@ pub struct PictureCache {
     pub blocked_until: BTreeMap<String, i64>,
 }
 
-fn fresh(checked_at: i64, failed: bool, now: i64) -> bool {
-    let ttl = if failed {
-        FAIL_TTL_SECS
-    } else {
-        CACHE_TTL_SECS
-    };
+fn fresh_for(checked_at: i64, ttl: i64, now: i64) -> bool {
     checked_at > 0 && now >= checked_at && now - checked_at < ttl
 }
 
+impl PicturesEntry {
+    fn ttl(&self) -> i64 {
+        match (self.failed, self.pinned) {
+            (true, _) => FAIL_TTL_SECS,
+            (false, true) => PINNED_TTL_SECS,
+            (false, false) => CACHE_TTL_SECS,
+        }
+    }
+
+    fn is_fresh(&self, now: i64) -> bool {
+        fresh_for(self.checked_at, self.ttl(), now)
+    }
+
+    /// Past its time but still kept for when the hosting cannot be asked.
+    fn is_usable_stale(&self, now: i64) -> bool {
+        !self.failed && !self.pictures.is_empty() && fresh_for(self.checked_at, STALE_SECS, now)
+    }
+}
+
+impl SourceEntry {
+    fn is_fresh(&self, now: i64) -> bool {
+        let ttl = if self.failed {
+            FAIL_TTL_SECS
+        } else {
+            SOURCE_TTL_SECS
+        };
+        fresh_for(self.checked_at, ttl, now)
+    }
+}
+
 impl PictureCache {
-    /// Drop what is too old to be used.
+    /// Drop what is too old to be used (an answer with pictures stays
+    /// [`STALE_SECS`] for when the hosting cannot be asked).
     pub fn prune(&mut self, now: i64) {
         self.pictures
-            .retain(|_, e| fresh(e.checked_at, e.failed, now));
-        self.sources
-            .retain(|_, e| fresh(e.checked_at, e.failed, now));
+            .retain(|_, e| e.is_fresh(now) || e.is_usable_stale(now));
+        self.sources.retain(|_, e| e.is_fresh(now));
         self.github_calls.retain(|t| now - *t < 3600 && *t <= now);
         self.blocked_until.retain(|_, until| *until > now);
     }
 
     /// A fresh answer for the marker.
     pub fn fresh_pictures(&self, marker: &str, now: i64) -> Option<&PicturesEntry> {
+        self.pictures.get(marker).filter(|e| e.is_fresh(now))
+    }
+
+    /// The pictures of an answer past its time (see [`STALE_SECS`]).
+    pub fn stale_pictures(&self, marker: &str, now: i64) -> Option<Vec<String>> {
         self.pictures
             .get(marker)
-            .filter(|e| fresh(e.checked_at, e.failed, now))
+            .filter(|e| e.is_usable_stale(now))
+            .map(|e| e.pictures.clone())
     }
 
     /// Whether a GitHub API request may go now (and count it if so).
@@ -1035,13 +1095,29 @@ fn fetch_tree(
     }
 }
 
-/// The repository of a package base from its `.SRCINFO` (cached for a day).
+/// The repository of a package base from its `.SRCINFO` (cached).
 fn source_repo(f: &mut Fetchers, cache_path: &str, pkgbase: &str, now: i64) -> Option<Repo> {
+    Repo::from_spec(&source_entry(f, cache_path, pkgbase, now).spec)
+}
+
+/// The source archive of a wallpaper set whose sources name no repository
+/// (`ubuntu-wallpapers`: `archive.ubuntu.com/…orig.tar.gz`): `None` — there
+/// is a repository, or no archive. Only the `.SRCINFO` is asked (and kept,
+/// the same entry [`resolve`] uses) — the archive itself is downloaded only
+/// on the person's request (`archive_pictures`).
+pub fn archive_source(
+    f: &mut Fetchers,
+    cache_path: &str,
+    pkgbase: &str,
+    now: i64,
+) -> Option<String> {
+    let e = source_entry(f, cache_path, pkgbase, now);
+    (e.spec.is_empty() && !e.archive.is_empty()).then_some(e.archive)
+}
+
+fn source_entry(f: &mut Fetchers, cache_path: &str, pkgbase: &str, now: i64) -> SourceEntry {
     let known = with_cache(cache_path, now, false, |c| {
-        c.sources
-            .get(pkgbase)
-            .filter(|e| fresh(e.checked_at, e.failed, now))
-            .cloned()
+        c.sources.get(pkgbase).filter(|e| e.is_fresh(now)).cloned()
     });
     let entry = match known {
         Some(e) => e,
@@ -1053,16 +1129,25 @@ fn source_repo(f: &mut Fetchers, cache_path: &str, pkgbase: &str, now: i64) -> O
                 .ok()
                 .map(|b| String::from_utf8_lossy(&b).into_owned());
             let entry = match got.as_deref().map(parse_srcinfo) {
-                Some(Some(src)) => SourceEntry {
-                    checked_at: now,
-                    failed: false,
-                    spec: repo_of_srcinfo(&src).map(|r| r.spec()).unwrap_or_default(),
-                },
+                Some(Some(src)) => {
+                    let spec = repo_of_srcinfo(&src).map(|r| r.spec()).unwrap_or_default();
+                    let archive = if spec.is_empty() {
+                        crate::archive_pictures::archive_of_srcinfo(&src).unwrap_or_default()
+                    } else {
+                        String::new()
+                    };
+                    SourceEntry {
+                        checked_at: now,
+                        failed: false,
+                        spec,
+                        archive,
+                    }
+                }
                 // No answer, or the site's bot protection instead of the file.
                 _ => SourceEntry {
                     checked_at: now,
                     failed: true,
-                    spec: String::new(),
+                    ..SourceEntry::default()
                 },
             };
             with_cache(cache_path, now, true, |c| {
@@ -1071,7 +1156,7 @@ fn source_repo(f: &mut Fetchers, cache_path: &str, pkgbase: &str, now: i64) -> O
             entry
         }
     };
-    Repo::from_spec(&entry.spec)
+    entry
 }
 
 /// The wallpapers of a repository (cached for a day). When the repository
@@ -1090,6 +1175,8 @@ fn repo_pictures(
     }) {
         return e.pictures;
     }
+    let stale = with_cache(cache_path, now, false, |c| c.stale_pictures(&marker, now));
+    let pinned = is_pinned_ref(&repo.git_ref);
     let entry = match fetch_tree(f, repo, cache_path, now, purpose) {
         Ok(files) => {
             let mut pictures: Vec<String> = pick_wallpapers(&files, MAX_GALLERY)
@@ -1103,30 +1190,51 @@ fn repo_pictures(
             PicturesEntry {
                 checked_at: now,
                 failed: false,
+                pinned,
                 pictures,
             }
         }
         Err(TreeError::Missing) => PicturesEntry {
             checked_at: now,
             failed: false,
+            pinned,
             pictures: Vec::new(),
         },
         Err(TreeError::Budget) => {
-            // Not cached: the next hour has a new budget. The README picture is
-            // free (raw file), so the tile is not left empty meanwhile.
+            // Not cached: the next hour has a new budget. The list of the last
+            // time, or the README picture (a raw file, free) meanwhile.
+            if let Some(old) = stale {
+                return old;
+            }
             return readme_fallback(f, repo);
         }
         Err(TreeError::Blocked) => {
             with_cache(cache_path, now, true, |c| {
                 c.blocked_until.insert(repo.host.clone(), now + BLOCK_SECS);
             });
+            if let Some(old) = stale {
+                return old;
+            }
             return readme_fallback(f, repo);
         }
-        Err(TreeError::Failed) => PicturesEntry {
-            checked_at: now,
-            failed: true,
-            pictures: Vec::new(),
-        },
+        Err(TreeError::Failed) => {
+            if let Some(old) = stale {
+                // The old list serves; the hosting is asked again after
+                // FAIL_TTL_SECS, not on every tile showing.
+                with_cache(cache_path, now, true, |c| {
+                    if let Some(e) = c.pictures.get_mut(&marker) {
+                        e.checked_at = now - e.ttl() + FAIL_TTL_SECS;
+                    }
+                });
+                return old;
+            }
+            PicturesEntry {
+                checked_at: now,
+                failed: true,
+                pinned,
+                pictures: Vec::new(),
+            }
+        }
     };
     let out = entry.pictures.clone();
     with_cache(cache_path, now, true, |c| {
@@ -1173,9 +1281,198 @@ pub fn resolve(
     Vec::new()
 }
 
+/// The pictures already taken out of a wallpaper set's source archive
+/// (`archive_pictures`), the tile's first, for an `aur-source:pictures:`
+/// marker; `None` — not taken (yet), or not such a set. After "Show
+/// pictures" the tile shows them too, and after a restart without the
+/// network: the `.SRCINFO` the marker needs anyway is kept a day.
+pub fn kept_archive_pictures(
+    f: &mut Fetchers,
+    cache_path: &str,
+    archive_root: &str,
+    marker: &str,
+    now: i64,
+) -> Option<Vec<String>> {
+    let (SourceWant::Pictures, base) = parse_aur_source_marker(marker)? else {
+        return None;
+    };
+    let url = archive_source(f, cache_path, base, now)?;
+    crate::archive_pictures::cached_pictures(
+        &crate::archive_pictures::set_dir(archive_root, base, &url),
+        now,
+    )
+}
+
 /// Seconds since the epoch.
 pub fn now_secs() -> i64 {
     crate::aur_trust::now_secs()
+}
+
+// ── The card gallery of a wallpaper set: the collage ──────────────────────
+//
+// The tile keeps one large picture; in the card the FIRST frame is that
+// picture and the SECOND a 2×2 collage of other wallpapers of the set — the
+// set at a glance, before paging through it. The rest follow one by one.
+
+/// The collage size: a 16:9 frame, as the card shows it.
+pub const COLLAGE_WIDTH: u32 = 1920;
+pub const COLLAGE_HEIGHT: u32 = 1080;
+/// The gap between the cells, px (the background shows through).
+pub const COLLAGE_GAP: u32 = 8;
+/// The collage is made of at most this many pictures (2×2).
+pub const COLLAGE_CELLS: usize = 4;
+/// A collage needs at least this many pictures besides the first one.
+pub const COLLAGE_MIN: usize = 2;
+/// The file name prefix of a collage in the preview cache.
+pub const COLLAGE_PREFIX: &str = "collage-";
+
+/// The pictures that go into the collage (the frames after the first).
+pub fn collage_members(pictures: &[String]) -> &[String] {
+    let end = pictures.len().min(1 + COLLAGE_CELLS);
+    pictures.get(1..end).unwrap_or(&[])
+}
+
+/// The collage's file name for its pictures (the same pictures — the same
+/// file: made once, reused by the next opening).
+pub fn collage_name(members: &[String]) -> String {
+    use sha2::Digest;
+    let mut h = sha2::Sha256::new();
+    for m in members {
+        h.update(m.as_bytes());
+        h.update([0u8]);
+    }
+    let digest = h.finalize();
+    let mark: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    format!("{COLLAGE_PREFIX}{mark}.jpg")
+}
+
+/// All collages in the preview cache stay under this; the least recently
+/// shown go first (`archive_pictures::lru_victims`, the same rule as the
+/// archive pictures). A collage is ~0.3–0.6 MB.
+pub const COLLAGE_CACHE_MAX_BYTES: u64 = 64 * 1024 * 1024;
+/// A collage not shown for this long is removed.
+pub const COLLAGE_CACHE_MAX_AGE_SECS: i64 = crate::archive_pictures::CACHE_MAX_AGE_SECS;
+
+/// The collage of `members` in the preview folder `dir`: the one made
+/// before (marked as shown now, by its file time), otherwise made now, and
+/// the folder's collages kept within [`COLLAGE_CACHE_MAX_BYTES`] and
+/// [`COLLAGE_CACHE_MAX_AGE_SECS`]. Returns its path.
+pub fn collage_for(members: &[String], dir: &str, now: i64) -> std::io::Result<String> {
+    let out = format!("{dir}/{}", collage_name(members));
+    let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(now.max(0) as u64);
+    if std::path::Path::new(&out).is_file() {
+        // The file time is the collage's "last shown" for the cleaning.
+        let _ = std::fs::File::options()
+            .write(true)
+            .open(&out)
+            .and_then(|f| f.set_modified(at));
+        return Ok(out);
+    }
+    std::fs::create_dir_all(dir)?;
+    make_collage(members, &out)?;
+    let _ = std::fs::File::options()
+        .write(true)
+        .open(&out)
+        .and_then(|f| f.set_modified(at));
+    prune_collages(dir, now, &out);
+    Ok(out)
+}
+
+/// Keep the collages of the preview folder `dir` within their limits
+/// (`keep` — the one just made, never removed). Only `collage-…` files are
+/// looked at: the store previews next to them are not this rule's.
+pub fn prune_collages(dir: &str, now: i64, keep: &str) {
+    use crate::archive_pictures::{lru_victims, CacheEntry, CacheLimits};
+    let keep = std::path::Path::new(keep);
+    let mut kept_bytes = 0;
+    let mut entries = Vec::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = e.path();
+        let ours = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.starts_with(COLLAGE_PREFIX));
+        let Some(meta) = e.metadata().ok().filter(|m| ours && m.is_file()) else {
+            continue;
+        };
+        if path == keep {
+            kept_bytes = meta.len();
+            continue;
+        }
+        let used_at = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        entries.push(CacheEntry {
+            path,
+            used_at,
+            bytes: meta.len(),
+        });
+    }
+    let limits = CacheLimits {
+        max_bytes: COLLAGE_CACHE_MAX_BYTES,
+        max_age_secs: COLLAGE_CACHE_MAX_AGE_SECS,
+    };
+    for path in lru_victims(entries, kept_bytes, now, limits) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// Whether a gallery frame is a collage (by its file name).
+pub fn is_collage(path: &str) -> bool {
+    path.rsplit('/')
+        .next()
+        .is_some_and(|n| n.starts_with(COLLAGE_PREFIX))
+}
+
+/// The rectangle of cell `i` (0..4, row by row) in the collage.
+pub fn collage_cell(i: usize) -> (u32, u32, u32, u32) {
+    let w = (COLLAGE_WIDTH - COLLAGE_GAP) / 2;
+    let h = (COLLAGE_HEIGHT - COLLAGE_GAP) / 2;
+    let col = (i % 2) as u32;
+    let row = (i / 2) as u32;
+    (col * (w + COLLAGE_GAP), row * (h + COLLAGE_GAP), w, h)
+}
+
+/// Make the 2×2 collage of `members` (local picture files) into `out`
+/// (JPEG): each picture fills its cell, cut to the cell's proportions from
+/// the middle; a cell without a picture stays the dark background. A picture
+/// that cannot be read leaves its cell empty; none readable — an error.
+pub fn make_collage(members: &[String], out: &str) -> std::io::Result<()> {
+    use image::imageops::FilterType;
+    let mut canvas =
+        image::RgbImage::from_pixel(COLLAGE_WIDTH, COLLAGE_HEIGHT, image::Rgb([24, 26, 30]));
+    let mut placed = 0;
+    for (i, path) in members.iter().take(COLLAGE_CELLS).enumerate() {
+        let Ok(reader) = image::ImageReader::open(path).and_then(|r| r.with_guessed_format())
+        else {
+            continue;
+        };
+        let Ok(img) = reader.decode() else {
+            continue;
+        };
+        let (x, y, w, h) = collage_cell(i);
+        // A quick shrink first (wallpapers are 4K and more), then the fill.
+        let small = img.thumbnail(w * 2, h * 2);
+        let cell = small.resize_to_fill(w, h, FilterType::Triangle).to_rgb8();
+        image::imageops::replace(&mut canvas, &cell, i64::from(x), i64::from(y));
+        placed += 1;
+    }
+    if placed == 0 {
+        return Err(std::io::Error::other("no collage picture could be read"));
+    }
+    let tmp = format!("{out}.part");
+    {
+        let file = std::fs::File::create(&tmp)?;
+        let mut w = std::io::BufWriter::new(file);
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut w, 88)
+            .encode_image(&canvas)
+            .map_err(std::io::Error::other)?;
+        std::io::Write::flush(&mut w)?;
+    }
+    std::fs::rename(&tmp, out)
 }
 
 #[cfg(test)]

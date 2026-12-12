@@ -2,7 +2,7 @@
   "confirm": {
     "Ask": {
       "title": "Apply “Windows 7 style”?",
-      "text": "The look <b>Windows 7 style</b> will be applied to your desktop.<br><br>What will change: GTK theme, window frames, icons, panel layout, desktop behaviour.<br><br>Rexon builds these parts itself from what your desktop has, close to the original: panel layout, desktop behaviour.<br><br>Rexon will install the programs it needs: mate-menu. Your system will ask for your password.<br><br>You can put everything back at any time with the “Put Back as It Was” button.",
+      "text": "The look <b>Windows 7 style</b> will be applied to your desktop.<br><br>What will change: GTK theme, window frames, icons, panel layout, desktop behaviour.<br><br>Rexon builds these parts itself from what your desktop has, close to the original: panel layout, desktop behaviour.<br><br><i>Will be installed from your distribution&#39;s repositories: mate-menu.</i><br><br>You can put everything back at any time with the “Put Back as It Was” button.",
       "yes_text": "Apply",
       "no_text": "Cancel",
       "choices": [],

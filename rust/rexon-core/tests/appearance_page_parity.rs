@@ -1051,6 +1051,37 @@ fn a_removed_vsthemes_choice_falls_back_to_the_kde_store() {
     }
 }
 
+/// The AUR is Arch's: on Debian, Fedora and the rest there are no "AUR" and
+/// "All" chips at all (LMDE 7 check, 08.12.2026), and a choice of the AUR
+/// remembered on another system silently becomes KDE Store.
+#[test]
+fn aur_sources_only_in_the_arch_family() {
+    use rexon_core::system::PkgFamily;
+    assert!(rexon_core::aur::offered_for(PkgFamily::Arch));
+    for f in [
+        PkgFamily::Debian,
+        PkgFamily::Fedora,
+        PkgFamily::Suse,
+        PkgFamily::Unknown,
+    ] {
+        assert!(!rexon_core::aur::offered_for(f), "{f:?}");
+    }
+    assert!(ap::source_keys_in("icons", false, true).contains(&ap::SOURCE_AUR));
+    let keys = ap::source_keys_in("icons", false, false);
+    assert!(
+        !keys.contains(&ap::SOURCE_AUR) && !keys.contains(&ap::SOURCE_BOTH),
+        "{keys:?}"
+    );
+    assert!(ap::source_chips_in("icons", false, false)
+        .iter()
+        .all(|c| c.key != ap::SOURCE_AUR && c.key != ap::SOURCE_BOTH));
+    let mut v = view("icons");
+    v.aur = false;
+    v.source = ap::SOURCE_AUR.to_string();
+    assert!(!v.aur_mode());
+    assert_eq!(v.effective_source(), ap::SOURCE_OCS);
+}
+
 /// The «Razer Axon» source (14.11.2026): a chip of «Обои HD» next to KDE Store and
 /// Wallhaven — only if Axon is found; when chosen — its own library screen
 /// instead of the store grid, without the store's sorting and pager (the
@@ -1061,8 +1092,8 @@ fn a_removed_vsthemes_choice_falls_back_to_the_kde_store() {
 fn razer_axon_is_a_wallpaper_source_only_when_axon_is_found() {
     let _lang = i18n_pin::ru();
     let home = Path::new("/home/u");
-    assert!(!ap::source_keys_in("wallpapers", false).contains(&ap::SOURCE_AXON));
-    let keys = ap::source_keys_in("wallpapers", true);
+    assert!(!ap::source_keys_in("wallpapers", false, true).contains(&ap::SOURCE_AXON));
+    let keys = ap::source_keys_in("wallpapers", true, true);
     assert_eq!(keys.last(), Some(&ap::SOURCE_AXON), "последним чипом");
     assert_eq!(
         keys[..keys.len() - 1],
@@ -1070,13 +1101,13 @@ fn razer_axon_is_a_wallpaper_source_only_when_axon_is_found() {
     );
     for other in ["icons", "global", "cursor"] {
         assert!(
-            !ap::source_keys_in(other, true).contains(&ap::SOURCE_AXON),
+            !ap::source_keys_in(other, true, true).contains(&ap::SOURCE_AXON),
             "{other}"
         );
     }
     // Chip order (Wehrwolfmann, 30.11.2026): KDE Store, the section's own
     // stores (Wallhaven, Razer Axon), then AUR and All.
-    let chips = ap::source_chips_in("wallpapers", true);
+    let chips = ap::source_chips_in("wallpapers", true, true);
     let order: Vec<&str> = chips.iter().map(|c| c.key).collect();
     assert_eq!(
         order,
@@ -1708,6 +1739,294 @@ fn fixed_server_pages_serve_shifted_windows() {
     assert!(ap::slice_server_pages(17..37, 20, |_| Err::<(Vec<usize>, i64, bool), _>(7)).is_err());
 }
 
+/// "All" in "HD Wallpapers" is KDE Store, Wallhaven and the AUR
+/// (11.12.2026: "Beach Australia" said "nothing found" in "All" — only KDE
+/// Store and the AUR were asked, while Wallhaven had 74 pictures). In
+/// sections without Wallhaven "All" stays KDE Store + AUR.
+#[test]
+fn all_in_hd_wallpapers_takes_in_wallhaven() {
+    let _lang = i18n_pin::en();
+    let mut v = view("wallpapers");
+    v.source = ap::SOURCE_BOTH.to_string();
+    assert!(v.both_mode() && v.mixed_wallhaven());
+    assert!(!v.wallhaven_mode(), "not the Wallhaven store alone");
+    assert!(!v.own_site_store(), "the KDE Store suggestions stay");
+    // A key of its own: an "All" page is not a KDE Store page.
+    let key = v.request_key();
+    assert!(key.starts_with("mixed:ocs:"), "{key}");
+    let mut kde = v.clone();
+    kde.source = ap::SOURCE_OCS.to_string();
+    assert_ne!(key, kde.request_key());
+    // The KDE Store sorts in the list; Wallhaven goes by one it has.
+    assert_eq!(v.sorts(), ap::SORTS);
+    v.sort = "alpha".to_string();
+    assert_eq!(v.active_sort(), "alpha");
+    assert_eq!(v.wallhaven_sort(), "new");
+    v.sort = "high".to_string();
+    assert_eq!(v.wallhaven_sort(), "high");
+    // The header of "All" stays the one of a store with pages.
+    let c = v.chrome();
+    assert!(c.search && c.source_bar && c.sort_combo && c.pagination);
+    assert_eq!(c.search_placeholder, "🔍 Search themes…");
+    assert!(!v.orientation_bar(), "KDE Store cards carry no size");
+    // The "All" chip says what it holds.
+    let all = |key: &str| {
+        ap::source_chips_for(key)
+            .into_iter()
+            .find(|c| c.key == ap::SOURCE_BOTH)
+            .map(|c| c.tooltip)
+    };
+    assert_eq!(
+        all("wallpapers").as_deref(),
+        Some("KDE Store + Wallhaven + AUR in one list")
+    );
+    assert_eq!(all("icons").as_deref(), Some("KDE Store + AUR in one list"));
+    // Elsewhere "All" has no Wallhaven.
+    let mut icons = view("icons");
+    icons.source = ap::SOURCE_BOTH.to_string();
+    assert!(icons.both_mode() && !icons.mixed_wallhaven());
+    let key = icons.request_key();
+    assert!(key.contains("ocs:") && !key.contains("mixed:"), "{key}");
+    assert!(
+        v.aur_tail(),
+        "on Arch the AUR packages go under the first page"
+    );
+}
+
+/// Outside Arch (the owner's decision of 11.12.2026): "All" stays in "HD
+/// Wallpapers" as KDE Store + Wallhaven, without the AUR; in sections
+/// without Wallhaven there is no "All" (it would be KDE Store again).
+#[test]
+fn all_outside_arch_is_kde_store_and_wallhaven() {
+    let _lang = i18n_pin::en();
+    let keys = ap::source_keys_in("wallpapers", false, false);
+    assert_eq!(
+        keys,
+        [ap::SOURCE_OCS, ap::SOURCE_BOTH, ap::SOURCE_WALLHAVEN]
+    );
+    let chips = ap::source_chips_in("wallpapers", false, false);
+    let order: Vec<&str> = chips.iter().map(|c| c.key).collect();
+    assert_eq!(
+        order,
+        [ap::SOURCE_OCS, ap::SOURCE_WALLHAVEN, ap::SOURCE_BOTH]
+    );
+    let all = chips.iter().find(|c| c.key == ap::SOURCE_BOTH).unwrap();
+    assert_eq!(all.label, "All");
+    assert_eq!(all.tooltip, "KDE Store + Wallhaven in one list");
+    let mut v = view("wallpapers");
+    v.aur = false;
+    v.source = ap::SOURCE_BOTH.to_string();
+    assert_eq!(v.effective_source(), ap::SOURCE_BOTH);
+    assert!(v.both_mode() && v.mixed_wallhaven());
+    assert!(!v.aur_mode() && !v.aur_tail(), "the AUR is not asked");
+    assert!(v.request_key().starts_with("mixed:ocs:"));
+    // A remembered "AUR" is KDE Store here (b9186ba9 still holds).
+    v.source = ap::SOURCE_AUR.to_string();
+    assert_eq!(v.effective_source(), ap::SOURCE_OCS);
+    assert!(!v.aur_mode() && !v.both_mode() && !v.aur_tail());
+    // Sections without Wallhaven: no "All" outside Arch.
+    for key in ["icons", "global", "cursor", "gtk"] {
+        assert!(
+            !ap::source_keys_in(key, false, false).contains(&ap::SOURCE_BOTH),
+            "{key}"
+        );
+        let mut v = view(key);
+        v.aur = false;
+        v.source = ap::SOURCE_BOTH.to_string();
+        assert_eq!(v.effective_source(), ap::SOURCE_OCS, "{key}");
+        assert!(
+            !v.both_mode() && !v.mixed_wallhaven() && !v.aur_tail(),
+            "{key}"
+        );
+    }
+}
+
+/// How a page of "All" is shared between KDE Store and Wallhaven
+/// (`ap::mixed_ranges`): half of the rows each; a store that ran out or
+/// found nothing leaves its places to the other.
+#[test]
+fn all_pages_share_rows_between_two_stores() {
+    let layout = ap::StoreLayout::new(20, 5, 0);
+    // Counts not known yet: half each, whole rows.
+    assert_eq!(ap::mixed_ranges(0, layout, 5, None), (0..10, 0..10));
+    assert_eq!(ap::mixed_ranges(2, layout, 5, None), (20..30, 20..30));
+    // Three rows: KDE Store two, Wallhaven one.
+    let three = ap::StoreLayout::new(15, 5, 0);
+    assert_eq!(ap::mixed_ranges(0, three, 5, None), (0..10, 0..5));
+    // KDE Store found nothing ("Beach Australia"): the whole page is Wallhaven.
+    assert_eq!(ap::mixed_ranges(0, layout, 5, Some((0, 74))), (0..0, 0..20));
+    assert_eq!(
+        ap::mixed_ranges(3, layout, 5, Some((0, 74))),
+        (0..0, 60..74)
+    );
+    // KDE Store runs out in the middle of page 1: Wallhaven takes the rest.
+    assert_eq!(
+        ap::mixed_ranges(1, layout, 5, Some((13, 74))),
+        (10..13, 10..27)
+    );
+    assert_eq!(
+        ap::mixed_ranges(2, layout, 5, Some((13, 74))),
+        (13..13, 27..47)
+    );
+    // And the other way round.
+    assert_eq!(
+        ap::mixed_ranges(0, layout, 5, Some((100, 5))),
+        (0..15, 0..5)
+    );
+    assert_eq!(
+        ap::mixed_ranges(1, layout, 5, Some((100, 5))),
+        (15..35, 5..5)
+    );
+    // Both ran out: an empty window past the end.
+    assert_eq!(ap::mixed_ranges(9, layout, 5, Some((3, 4))), (3..3, 4..4));
+    // Installed tiles above the store: page 0 gives up their places from the
+    // KDE Store share, the next page goes on where it ended.
+    let shifted = ap::StoreLayout::new(20, 5, 3);
+    assert_eq!(ap::mixed_ranges(0, shifted, 5, None), (0..7, 0..10));
+    assert_eq!(ap::mixed_ranges(1, shifted, 5, None), (7..17, 10..20));
+    // Whatever the counts: every work of both stores on exactly one page,
+    // every page full but the last, as many pages as the pager counts.
+    for (cols, installed) in [(5u32, 0usize), (4, 0), (3, 2), (6, 5), (0, 0)] {
+        let size = if cols == 0 {
+            20
+        } else {
+            ap::grid_page_size(cols)
+        };
+        let layout = ap::StoreLayout::new(size, cols, installed);
+        for (a, b) in [
+            (0i64, 74i64),
+            (74, 0),
+            (13, 74),
+            (100, 5),
+            (37, 41),
+            (0, 0),
+            (1, 1),
+        ] {
+            let (mut next_a, mut next_b) = (0usize, 0usize);
+            let mut page = 0i64;
+            loop {
+                let (ra, rb) = ap::mixed_ranges(page, layout, cols, Some((a, b)));
+                assert_eq!(
+                    (ra.start, rb.start),
+                    (next_a, next_b),
+                    "{cols}/{a}/{b}/{page}"
+                );
+                next_a = ra.end;
+                next_b = rb.end;
+                let room = layout.range(page).len();
+                let shown = ra.len() + rb.len();
+                if next_a == a as usize && next_b == b as usize {
+                    assert!(shown <= room);
+                    assert_eq!(page + 1, layout.pages(a + b), "{cols}/{a}/{b}");
+                    break;
+                }
+                assert_eq!(shown, room, "page {page} is full: {cols}/{a}/{b}");
+                page += 1;
+                assert!(page < 100, "runaway {cols}/{a}/{b}");
+            }
+        }
+    }
+}
+
+/// A source of `total` works numbered from `base`, paged by `server` per
+/// server page; it counts the windows it was asked for.
+struct FakeSite {
+    base: usize,
+    total: i64,
+    fail: bool,
+    asked: Vec<std::ops::Range<usize>>,
+}
+
+impl FakeSite {
+    fn new(base: usize, total: i64) -> Self {
+        FakeSite {
+            base,
+            total,
+            fail: false,
+            asked: Vec::new(),
+        }
+    }
+    fn window(
+        &mut self,
+        range: std::ops::Range<usize>,
+    ) -> Result<ap::StreamPage<usize>, &'static str> {
+        self.asked.push(range.clone());
+        if self.fail {
+            return Err("down");
+        }
+        let total = self.total as usize;
+        let base = self.base;
+        Ok(ap::stream_range(range, 20, |k| {
+            let from = (k as usize) * 20;
+            let to = (from + 20).min(total);
+            ((from.min(to)..to).map(|i| base + i).collect(), total as i64)
+        }))
+    }
+}
+
+/// One "All" page from two stores (`ap::mixed_page`): the found count is
+/// the sum, "Forward" if either has more, a store that found nothing or
+/// failed leaves the page to the other, and an error is there only when
+/// both failed.
+#[test]
+fn all_page_is_built_from_both_stores() {
+    let layout = ap::StoreLayout::new(20, 5, 0);
+    let page = |n: i64, kde: &mut FakeSite, wh: &mut FakeSite| {
+        ap::mixed_page(n, layout, 5, |r| kde.window(r), |r| wh.window(r))
+    };
+    // Both have plenty: ten each, asked once each.
+    let (mut kde, mut wh) = (FakeSite::new(0, 318), FakeSite::new(1000, 74));
+    let p = page(0, &mut kde, &mut wh);
+    assert_eq!(p.first, (0..10).collect::<Vec<_>>());
+    assert_eq!(p.second, (1000..1010).collect::<Vec<_>>());
+    assert_eq!((p.total, p.has_more), (392, true));
+    assert_eq!((kde.asked.len(), wh.asked.len()), (1, 1));
+    // KDE Store found nothing: all twenty places are Wallhaven's — the
+    // second look moves only the Wallhaven window.
+    let (mut kde, mut wh) = (FakeSite::new(0, 0), FakeSite::new(1000, 74));
+    let p = page(0, &mut kde, &mut wh);
+    assert!(p.first.is_empty());
+    assert_eq!(p.second, (1000..1020).collect::<Vec<_>>());
+    assert_eq!((p.total, p.has_more), (74, true));
+    assert_eq!(wh.asked, [0..10, 0..20]);
+    assert_eq!(kde.asked.len(), 1, "an empty window is not asked again");
+    assert!(p.first_error.is_none() && p.second_error.is_none());
+    // The last page of it.
+    let p = page(3, &mut kde, &mut wh);
+    assert_eq!(p.second, (1060..1074).collect::<Vec<_>>());
+    assert!(!p.has_more);
+    // KDE Store does not answer: the page is still Wallhaven's, no error text.
+    let (mut kde, mut wh) = (FakeSite::new(0, 318), FakeSite::new(1000, 74));
+    kde.fail = true;
+    let p = page(0, &mut kde, &mut wh);
+    assert_eq!(p.second.len(), 20);
+    assert_eq!(p.first_error, Some("down"));
+    assert!(p.second_error.is_none());
+    assert_eq!(p.total, 74);
+    // Wallhaven does not answer: KDE Store fills the page.
+    let (mut kde, mut wh) = (FakeSite::new(0, 318), FakeSite::new(1000, 74));
+    wh.fail = true;
+    let p = page(0, &mut kde, &mut wh);
+    assert_eq!(p.first, (0..20).collect::<Vec<_>>());
+    assert_eq!((p.total, p.has_more), (318, true));
+    // Both down: nothing, and both reasons.
+    let (mut kde, mut wh) = (FakeSite::new(0, 318), FakeSite::new(1000, 74));
+    kde.fail = true;
+    wh.fail = true;
+    let p = page(0, &mut kde, &mut wh);
+    assert!(p.first.is_empty() && p.second.is_empty() && !p.has_more);
+    assert_eq!(
+        (p.first_error, p.second_error),
+        (Some("down"), Some("down"))
+    );
+    // Both stores found nothing: an honest zero, no error.
+    let (mut kde, mut wh) = (FakeSite::new(0, 0), FakeSite::new(1000, 0));
+    let p = page(0, &mut kde, &mut wh);
+    assert!(p.first.is_empty() && p.second.is_empty());
+    assert_eq!((p.total, p.has_more), (0, false));
+    assert!(p.first_error.is_none() && p.second_error.is_none());
+}
+
 #[test]
 fn store_page_with_a_fully_hidden_server_page_keeps_going() {
     // A whole server page is hidden (0 came with a live totalitems) —
@@ -1827,6 +2146,33 @@ fn aur_cache_key_separates_search_from_the_section() {
     );
 }
 
+/// A Wallhaven picture in «Все» carries the «Wallhaven» mark (the owner's
+/// decision of 12.12.2026, the same rule as the AUR mark); a KDE Store tile
+/// does not, and the «Wallhaven» chip alone has no mark (every tile there is
+/// from it). Outside Arch «Все» is KDE Store + Wallhaven, and the mark is
+/// there too.
+#[test]
+fn wallhaven_tiles_are_marked_only_in_all() {
+    let _lang = i18n_pin::ru();
+    let wh_id = rexon_core::wallhaven::item_id("21jelx");
+    let mut v = view("wallpapers");
+    v.source = ap::SOURCE_BOTH.to_string();
+    assert_eq!(ap::store_mix_badge(&v, &wh_id), "Wallhaven");
+    assert!(!ap::store_mix_badge_tooltip(&v, &wh_id).is_empty());
+    assert_eq!(ap::store_mix_badge(&v, "1234567"), "", "KDE Store");
+    assert_eq!(ap::store_mix_badge_tooltip(&v, "1234567"), "");
+    v.aur = false;
+    assert_eq!(ap::store_mix_badge(&v, &wh_id), "Wallhaven", "outside Arch");
+    v.aur = true;
+    v.source = ap::SOURCE_WALLHAVEN.to_string();
+    assert_eq!(ap::store_mix_badge(&v, &wh_id), "", "the Wallhaven chip");
+    v.source = ap::SOURCE_OCS.to_string();
+    assert_eq!(ap::store_mix_badge(&v, &wh_id), "");
+    let mut icons = view("icons");
+    icons.source = ap::SOURCE_BOTH.to_string();
+    assert_eq!(ap::store_mix_badge(&icons, "1234567"), "");
+}
+
 /// The mark of an AUR package where it comes mixed with single items («Все»):
 /// a set, a system package, a password. In «AUR» and in KDE Store it is absent.
 #[test]
@@ -1893,7 +2239,52 @@ fn search_runs_while_typing_and_says_so() {
     // The store (and the installed items above it) — not queried per character.
     let store = view("global");
     assert_eq!(store.search_delay_ms(), ap::SEARCH_DEBOUNCE_MS);
-    assert_eq!(ap::SEARCH_DEBOUNCE_MS, 300);
+    // 600 ms for every store on the network (12.12.2026).
+    assert_eq!(ap::SEARCH_DEBOUNCE_MS, 600);
+    for source in [
+        ap::SOURCE_OCS,
+        ap::SOURCE_WALLHAVEN,
+        ap::SOURCE_BOTH,
+        ap::SOURCE_AUR,
+    ] {
+        let mut v = view("wallpapers");
+        v.source = source.to_string();
+        assert_eq!(v.search_delay_ms(), 600, "{source}");
+    }
+    assert_eq!(
+        view("cinnamonapplets").search_delay_ms(),
+        600,
+        "Cinnamon Spices"
+    );
+    assert_eq!(view("gnomeext").search_delay_ms(), 600, "EGO");
+    // Suggestions (12.12.2026): where they ask KDE Store over the network
+    // (KDE Store, "All") — the same 600; where they filter what is already
+    // loaded (Wallhaven, AUR, Spices, EGO, disk) — quick, nothing is sent.
+    assert_eq!(ap::SUGGEST_NETWORK_DEBOUNCE_MS, 600);
+    assert_eq!(ap::SUGGEST_DEBOUNCE_MS, 220);
+    for (source, ms) in [
+        (ap::SOURCE_OCS, 600),
+        (ap::SOURCE_BOTH, 600),
+        (ap::SOURCE_WALLHAVEN, 220),
+        (ap::SOURCE_AUR, 220),
+    ] {
+        let mut v = view("wallpapers");
+        v.source = source.to_string();
+        assert_eq!(v.suggest_delay_ms(), ms, "{source}");
+        let network = ap::suggest_action("beach", true, &v) == ap::SuggestAction::Network;
+        assert_eq!(
+            network,
+            ms == 600,
+            "{source}: the pause follows the network"
+        );
+    }
+    assert_eq!(
+        view("cinnamonapplets").suggest_delay_ms(),
+        220,
+        "Cinnamon Spices"
+    );
+    assert_eq!(view("gnomeext").suggest_delay_ms(), 220, "EGO");
+    assert_eq!(local.suggest_delay_ms(), 220, "disk");
 
     assert_eq!(
         ap::search_status("MishMty", 1),
@@ -2677,8 +3068,16 @@ fn detail_labels_match_the_original() {
     assert_eq!(ap::detail_stars_label(None), "Оценок пока нет");
     assert!(ap::detail_downloads_label(1234).contains("скачиваний: 1,2K"));
     assert_eq!(
-        ap::detail_path_label("Глобальные темы", "~/.local/share/plasma"),
+        ap::detail_path_label("Глобальные темы", "~/.local/share/plasma", "/home/u"),
         "Категория: Глобальные темы\nПуть установки: ~/.local/share/plasma"
+    );
+    assert_eq!(
+        ap::detail_path_label("Шрифты", "/home/u/.local/share/fonts", "/home/u"),
+        "Категория: Шрифты\nПуть установки: ~/.local/share/fonts"
+    );
+    assert_eq!(
+        ap::detail_path_label("Шрифты", "/usr/share/fonts", "/home/u"),
+        "Категория: Шрифты\nПуть установки: /usr/share/fonts"
     );
 }
 
@@ -3046,8 +3445,8 @@ fn catalog_status_texts_match_the_original() {
     assert_eq!(ap::catalog_status(153, 0), "Ничего не найдено");
     assert_eq!(ap::favorites_status(3), "В избранном: 3");
     assert_eq!(
-        ap::local_category_status("Заставка KDE", 5),
-        "Заставка KDE: 5"
+        ap::local_category_status("Сплэш-экран KDE", 5),
+        "Сплэш-экран KDE: 5"
     );
     assert_eq!(ap::scan_busy_status("system"), "🖥️ Поиск системных тем…");
     assert_eq!(ap::scan_busy_status("downloaded"), "⏳ Загрузка…");
@@ -4015,9 +4414,11 @@ fn conky_section_warns_before_start_and_on_unreliable_wayland() {
     assert!(conky_wayland_note("kde", true).is_none());
     assert!(conky_wayland_note("sway", true).is_none());
     assert!(conky_section_note(true, true, "cinnamon", true).is_some());
-    for family in ["arch", "debian", "fedora", "suse"] {
+    for family in ["arch", "fedora", "suse"] {
         assert_eq!(conky_package(family), Some("conky"), "{family}");
     }
+    // Debian/Ubuntu: `conky` is virtual there, the Lua+Cairo build is `conky-all`.
+    assert_eq!(conky_package("debian"), Some("conky-all"));
     assert_eq!(conky_package("nix"), None);
 }
 
@@ -4071,9 +4472,10 @@ fn starting_a_conky_widget_installs_conky_first_without_question() {
 fn conky_manager_is_not_offered() {
     use rexon_core::de_apply::{conky_package, is_conky_program};
     use rexon_core::models::ThemeItem;
-    for f in ["arch", "debian", "fedora", "suse"] {
+    for f in ["arch", "fedora", "suse"] {
         assert_eq!(conky_package(f), Some("conky"), "{f}");
     }
+    assert_eq!(conky_package("debian"), Some("conky-all"));
     let program = ThemeItem {
         id: "1".into(),
         category_id: 124,
@@ -4405,4 +4807,23 @@ fn starting_or_stopping_restates_the_store_item() {
     for kind in [ap::ACTION_AUR, ap::ACTION_LOCAL, ""] {
         assert!(!ap::restate_item_after_action(kind, true), "{kind}");
     }
+}
+
+/// SteamOS (Steam Deck and Steam Machine) is Arch by ID_LIKE, but its `/usr`
+/// is read-only: no AUR there. Plain Arch keeps it.
+#[test]
+fn aur_is_not_offered_on_steamos() {
+    use rexon_core::system::{DistroDetector, PkgFamily};
+    let steamos = DistroDetector::from_os_release_files(
+        Some("NAME=\"SteamOS\"\nID=steamos\nID_LIKE=arch\nVERSION_ID=3.8.14\n"),
+        None,
+    );
+    assert!(!rexon_core::aur::offered_on(&steamos, PkgFamily::Arch));
+    let arch = DistroDetector::from_os_release_files(Some("NAME=\"Arch Linux\"\nID=arch\n"), None);
+    assert!(rexon_core::aur::offered_on(&arch, PkgFamily::Arch));
+    let cachy = DistroDetector::from_os_release_files(
+        Some("NAME=\"CachyOS Linux\"\nID=cachyos\nID_LIKE=arch\n"),
+        None,
+    );
+    assert!(rexon_core::aur::offered_on(&cachy, PkgFamily::Arch));
 }

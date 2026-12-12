@@ -493,7 +493,11 @@ pub fn icon_candidates(repo_root: &str) -> Vec<String> {
     // the fixed installs.
     out.extend(crate::self_locate::own_layout().map(|l| l.icon()));
     out.push(crate::installer_exec::InstallLayout::package().icon());
-    out.push(crate::installer_exec::InstallLayout::system().icon());
+    out.extend(
+        crate::installer::installed_layouts("")
+            .iter()
+            .map(|l| l.icon()),
+    );
     out.push("/usr/share/icons/hicolor/256x256/apps/rexon.png".to_string());
     out.push("/usr/share/pixmaps/rexon.png".to_string());
     out

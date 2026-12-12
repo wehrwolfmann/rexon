@@ -255,7 +255,9 @@ fn the_engine_only_ever_sees_prose_sentences() {
         vec![
             // Pass 1 — sentences BARE, as the person wrote them: a placeholder
             // itself throws off the decoder, and there is no point spending it needlessly.
-            "This global theme brings a warm, muted palette to the whole desktop.".to_string(),
+            // An appearance term goes under its carrier («global theme» →
+            // «theme», `translator_terms`), the engine declines the carrier.
+            "This theme brings a warm, muted palette to the whole desktop.".to_string(),
             "It ships matching Plasma, Aurorae and Kvantum styles.".to_string(),
             // «Installation:» is a ready label of the glossary since 28.11 and
             // does not reach the engine.
@@ -263,6 +265,10 @@ fn the_engine_only_ever_sees_prose_sentences() {
             // is still not visible to the engine at all).
             "Copy the folder to ~/.themes and pick it in Settings.".to_string(),
             "Preview: https://example.invalid/shot.png".to_string(),
+            // The stand-in echoes English, so the carrier «тема» is not in
+            // its answer: the sentence is asked again as written, never
+            // half substituted.
+            "This global theme brings a warm, muted palette to the whole desktop.".to_string(),
             // Pass 2 — only the sentences where a name or a path got lost.
             // `Plasma, Aurorae` is a chain of names separated by a comma, hence under ONE
             // placeholder; `Kvantum` after the word `and` — under its own.
@@ -272,8 +278,9 @@ fn the_engine_only_ever_sees_prose_sentences() {
         "движку досталось не то"
     );
     // The first pass is ONE block for all four sentences (the batch path, not
-    // one by one), the second is a block of the two damaged ones.
-    assert_eq!(engine.block_sizes(), vec![4, 2]);
+    // one by one), then the one sentence whose carrier did not come back,
+    // the second pass is a block of the two damaged ones.
+    assert_eq!(engine.block_sizes(), vec![4, 1, 2]);
 }
 
 /// ⭐ THE MAIN THING ABOUT NAMES: the engine lost (multiplied, nibbled) a placeholder — the

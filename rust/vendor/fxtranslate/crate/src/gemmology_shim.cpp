@@ -49,6 +49,9 @@ namespace {
 // to the scalar kernel), so the #error only fires on a build.rs/arch mismatch.
 #if defined(FXT_GEMM_I8MM)
 using Arch = xsimd::i8mm<xsimd::neon64>;
+#elif defined(FXT_GEMM_NEON64)
+// Plain NEON, for aarch64 CPUs without i8mm (picked at run time in gemm.rs).
+using Arch = xsimd::neon64;
 #elif defined(FXT_GEMM_AVX512VNNI)
 using Arch = xsimd::avx512vnni<xsimd::avx512bw>;
 #elif defined(FXT_GEMM_AVX512BW)

@@ -292,6 +292,27 @@ fn data_written_by_widget_does_not_ask_again() {
 }
 
 #[test]
+fn reading_the_kernels_live_state_does_not_void_the_permission() {
+    // `cat /proc/loadavg` in a widget (as "jon conky diagnostics" reads the
+    // machine): the file changes between two reads, and in the fingerprint
+    // it voided the permission at once — "Yes" never started the widget.
+    let _lang = i18n_pin::en();
+    let conf = format!("{ROOT}/diag/conky.conf");
+    let m = Machine::new(&[(
+        conf.as_str(),
+        "conky.text = [[${execi 60 cat /proc/loadavg} ${execi 60 cat /sys/class/thermal/thermal_zone0/temp}]]\n",
+    )]);
+    m.put("/proc/loadavg", "0.10 0.20 0.30 1/200 1000\n");
+    m.put("/sys/class/thermal/thermal_zone0/temp", "41000\n");
+    assert!(cs::start_question(&m, &ctx(), "diag").is_some());
+    assert!(cs::remember(&m, &ctx(), "diag"));
+    m.put("/proc/loadavg", "0.55 0.21 0.30 2/201 1001\n");
+    m.put("/sys/class/thermal/thermal_zone0/temp", "47000\n");
+    assert_eq!(cs::start_refusal(&m, &ctx(), "diag"), None);
+    assert_eq!(cs::start_question(&m, &ctx(), "diag"), None);
+}
+
+#[test]
 fn texts_are_russian_in_russian() {
     let _lang = i18n_pin::ru();
     let m = widget_machine();
@@ -948,7 +969,7 @@ fn question_says_in_words_what_each_skyrim_file_does() {
     };
     assert_eq!(
         line("start.sh"),
-        "• start.sh: stops running programs; runs scripts: scripts/*.sh; writes files in the temporary folder, in its own folder."
+        "• start.sh: stops running programs; runs scripts: scripts/*.sh; starts Conky windows: conky.conf; writes files in the temporary folder, in its own folder."
     );
     assert_eq!(
         line("scripts/skyrim_gpu.sh"),
@@ -1274,5 +1295,83 @@ fn find_xargs_and_eval_texts_are_russian_in_russian() {
     assert!(
         line.chars().any(|c| ('а'..='я').contains(&c)),
         "not translated: {line}"
+    );
+}
+
+/// Redirections are files, not programs (LMDE check 08.12.2026, CorePulse): the
+/// single-instance lock `exec 200>"$lock"` + `flock`, and a block written into a
+/// file `} > "$tmp"`, gave «runs scripts: 200>…/.fan_sensors.lock; starts
+/// programs: flock, >».
+#[test]
+fn redirections_are_neither_scripts_nor_programs() {
+    let _lang = i18n_pin::en();
+    let dir = "/home/u/.config/conky/pulse";
+    let m = Machine::new(&[
+        (
+            &format!("{dir}/conky.conf"),
+            "conky.config = {}\nconky.text = [[${time}]]\n",
+        ),
+        (
+            &format!("{dir}/start.sh"),
+            "#!/bin/bash\nDIR=\"$(cd \"$(dirname \"$0\")\" && pwd)\"\n\"${DIR}/scripts/fan.sh\" &\nexec conky -c \"${DIR}/conky.conf\"\n",
+        ),
+        (
+            &format!("{dir}/scripts/fan.sh"),
+            "#!/bin/bash\n\
+             CACHE_DIR=\"$HOME/.config/conky/pulse/.runtime-cache\"\n\
+             exec 200>\"${CACHE_DIR}/.fan_sensors.lock\"\n\
+             flock -w 5 200 || exit 0\n\
+             {\n  sensors\n} > \"${CACHE_DIR}/fans.txt\" 2>/dev/null\n\
+             > \"${CACHE_DIR}/empty\"\n",
+        ),
+    ]);
+    let q = cs::start_ask(&m, &ctx(), dir).expect("вопрос обязателен");
+    let line = q
+        .text
+        .lines()
+        .find(|l| l.starts_with("• scripts/fan.sh: "))
+        .unwrap_or_else(|| panic!("нет строки о fan.sh в:\n{}", q.text))
+        .to_string();
+    assert_eq!(
+        line,
+        "• scripts/fan.sh: starts programs: flock, sensors; writes files in its own folder."
+    );
+}
+
+/// A launch script of several windows: the question names every settings file
+/// it brings up — the person allows exactly what starts ("jon conky
+/// diagnostics", `startconky.sh`, LMDE check 08.12.2026).
+#[test]
+fn launcher_names_every_window_it_starts() {
+    let _lang = i18n_pin::en();
+    let dir = "/home/u/.config/conky/jon";
+    let mut files: Vec<(String, String)> = ["clocksys", "net", "cpu", "drive", "background"]
+        .iter()
+        .map(|n| {
+            (
+                format!("{dir}/{n}.rc"),
+                "conky.text = [[${time}]]\n".to_string(),
+            )
+        })
+        .collect();
+    files.push((
+        format!("{dir}/startconky.sh"),
+        "#!/bin/bash\n#execute this file to start conky\nconky -c ./clocksys.rc &\nsleep 3\n\
+         conky -c ./net.rc &\nsleep 3\nconky -c ./cpu.rc &\nsleep 3\nconky -c ./drive.rc &\nsleep 3\n\
+         conky -c ./background.rc &\n"
+            .to_string(),
+    ));
+    let refs: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(p, t)| (p.as_str(), t.as_str()))
+        .collect();
+    let m = Machine::new(&refs);
+    let q = cs::start_ask(&m, &ctx(), dir).expect("сценарий — это код: вопрос обязателен");
+    assert!(
+        q.text.contains(
+            "• startconky.sh: starts Conky windows: clocksys.rc, net.rc, cpu.rc, drive.rc, background.rc."
+        ),
+        "{}",
+        q.text
     );
 }

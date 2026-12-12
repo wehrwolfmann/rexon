@@ -761,7 +761,7 @@
     "enabled": false,
     "kind": "button",
     "text": "🎮\nМастерская Steam — скоро",
-    "tooltip": "Скоро — интеграция со Steam Workshop"
+    "tooltip": "Скоро — интеграция с Мастерской Steam"
    },
    {
     "enabled": true,
@@ -771,7 +771,7 @@
    },
    {
     "kind": "label",
-    "text": "🚧 Скоро здесь: Steam Workshop для .rxn-оформлений и расширений."
+    "text": "🚧 Скоро здесь: Мастерская Steam для .rxn-оформлений и расширений."
    }
   ]
  },
@@ -1398,7 +1398,7 @@
     "enabled": false,
     "kind": "button",
     "text": "🎮\nМастерская Steam — скоро",
-    "tooltip": "Скоро — интеграция со Steam Workshop"
+    "tooltip": "Скоро — интеграция с Мастерской Steam"
    },
    {
     "enabled": true,
@@ -1408,7 +1408,7 @@
    },
    {
     "kind": "label",
-    "text": "🚧 Скоро здесь: Steam Workshop для .rxn-оформлений и расширений."
+    "text": "🚧 Скоро здесь: Мастерская Steam для .rxn-оформлений и расширений."
    },
    {
     "kind": "label",
@@ -1935,7 +1935,7 @@
    "enabled": false,
    "kind": "button",
    "text": "🎮\nМастерская Steam — скоро",
-   "tooltip": "Скоро — интеграция со Steam Workshop"
+   "tooltip": "Скоро — интеграция с Мастерской Steam"
   },
   {
    "enabled": true,
@@ -1945,7 +1945,7 @@
   },
   {
    "kind": "label",
-   "text": "🚧 Скоро здесь: Steam Workshop для .rxn-оформлений и расширений."
+   "text": "🚧 Скоро здесь: Мастерская Steam для .rxn-оформлений и расширений."
   }
  ],
  "tree_list": [
@@ -2369,7 +2369,7 @@
    "enabled": false,
    "kind": "button",
    "text": "🎮\nМастерская Steam — скоро",
-   "tooltip": "Скоро — интеграция со Steam Workshop"
+   "tooltip": "Скоро — интеграция с Мастерской Steam"
   },
   {
    "enabled": true,
@@ -2379,7 +2379,7 @@
   },
   {
    "kind": "label",
-   "text": "🚧 Скоро здесь: Steam Workshop для .rxn-оформлений и расширений."
+   "text": "🚧 Скоро здесь: Мастерская Steam для .rxn-оформлений и расширений."
   },
   {
    "kind": "label",

@@ -161,7 +161,15 @@ impl UpdateEnv {
         UpdateEnv {
             home: we_env::home(),
             xdg_config_home: we_env::xdg_config_home(),
-            xdg_data_home: we_env::xdg_data_home(),
+            // A daemon in the Flatpak sandbox reads user plugins from the
+            // sandbox's own data folder, not the host's.
+            xdg_data_home: if we_env::daemon_binary()
+                .is_some_and(|b| rexon_core::we_client::is_flatpak_daemon(&b))
+            {
+                Some(rexon_core::we_client::flatpak_data_home(&we_env::home()))
+            } else {
+                we_env::xdg_data_home()
+            },
             engine_dir: rexon_core::we_client::bundled_engine_dir(),
             system_daemon: rexon_core::we_client::SYSTEM_DAEMON.to_string(),
             system_engine_dir: rexon_core::we_client::SYSTEM_ENGINE_DIR.to_string(),
@@ -177,7 +185,11 @@ impl UpdateEnv {
             &self.system_engine_dir,
         ));
         let system_owe = std::path::Path::new(&owe).is_file();
-        eu::system_update_refusal(key, system_engine, system_owe)
+        eu::system_update_refusal(key, system_engine, system_owe).or_else(|| {
+            let flatpak = we_env::daemon_binary()
+                .is_some_and(|b| rexon_core::we_client::is_flatpak_daemon(&b));
+            eu::flatpak_update_refusal(key, flatpak)
+        })
     }
 
     /// File of the dev updates state.
@@ -596,22 +608,29 @@ fn fetch_outcome(repo: &str, since_iso: &str, cancel: &net::CancelToken) -> eu::
 
 /// `GET` to the GitHub API — a port of `_api_json`. The body as is; the
 /// core parses it.
+///
+/// Through the program's shared GitHub cache and limit
+/// (`rexon_core::github_api`): without a token GitHub gives 60 requests an
+/// hour for everything, and the update check must neither spend them twice
+/// within half an hour nor knock while the wallpaper pictures have used them
+/// up. The `Accept` header is the same as `engine_update::api_headers`.
 fn api_json(url: &str, cancel: &net::CancelToken) -> Result<String, String> {
-    let mut net = api_net(cancel.clone());
-    let body = net
+    if cancel.is_cancelled() {
+        return Err(net::CANCELLED_DETAIL.to_string());
+    }
+    let mut gh = rexon_core::github_api::GithubApi::live_cancellable(cancel.clone());
+    let body = gh
         .get(url, eu::API_USER_AGENT, eu::API_TIMEOUT_SECS)
-        .map_err(|e| e.human())?;
+        .map_err(|e| {
+            // The hour's requests are used up: why and when, in plain words.
+            let now = rexon_core::aur_trust::now_secs();
+            let cache = rexon_core::github_api::live_cache_path();
+            match rexon_core::github_api::exhausted_until(&cache, now) {
+                Some(until) => rexon_core::github_api::limit_note(until),
+                None => e.human(),
+            }
+        })?;
     String::from_utf8(body).map_err(|e| e.to_string())
-}
-
-/// Transport for the GitHub API: exactly the headers the core named
-/// (`api_headers` — `Accept` and `User-Agent`).
-fn api_net(cancel: net::CancelToken) -> UreqNet {
-    let mut extra = eu::api_headers();
-    // The transport sets `User-Agent` itself as a separate argument of every
-    // request — only what it does not know remains here.
-    extra.retain(|(name, _)| !name.eq_ignore_ascii_case("user-agent"));
-    UreqNet::new().with_cancel(cancel).with_headers(extra)
 }
 
 // ============================================================================
@@ -693,6 +712,127 @@ pub fn owe_installed_version(env: &UpdateEnv) -> String {
             rexon_core::we_client::PluginSource::User => user,
         },
     }
+}
+
+// ============================================================================
+// A leftover home copy next to a system package
+// ============================================================================
+//
+// The decision is the core's (`engine_update::leftover_copy_action`, the
+// analysis is in its section header); here are only the observations —
+// versions from `plugin.toml` and `--version`, the install record, the size
+// on disk — and the removal itself. Who calls it and when: the engine package
+// watcher and the tab opening (`we_socket::sweep_leftover_copies`).
+
+/// Home copies of both targets that lie next to a package copy of the same
+/// target, with the core's decision for each. Copies to keep are not listed.
+pub fn find_leftover_copies(env: &UpdateEnv) -> Vec<eu::LeftoverCopy> {
+    use rexon_core::we_client::{engine_appimage_path, engine_plugins_path, DaemonFs};
+    let state = eu::load_state(read_state_text(&env.state_path()).as_deref());
+    let mut out = Vec::new();
+
+    // The OWE plugin: the home `plugin.toml` against the package ones.
+    let owe_paths = eu::leftover_copy_paths("owe", &env.plugins_dir(), &env.home);
+    if Path::new(&owe_paths[0]).is_dir() {
+        let manifest = |plugins: &str| {
+            std::fs::read_to_string(eu::owe_manifest_path(plugins))
+                .map(|text| eu::owe_version_from_manifest(&text))
+                .unwrap_or_default()
+        };
+        let copy = manifest(&env.plugins_dir());
+        let system = manifest(&engine_plugins_path(&env.system_engine_dir));
+        let bundled = manifest(&engine_plugins_path(&env.engine_dir));
+        let package = eu::newest_version(&[&system, &bundled]);
+        push_leftover(&mut out, "owe", copy, package, &state, &owe_paths);
+    }
+
+    // The engine: the managed AppImage against the package daemons. `--version`
+    // is asked only when the home AppImage is there at all.
+    let ww_paths = eu::leftover_copy_paths("waywallen", &env.plugins_dir(), &env.home);
+    if Path::new(&ww_paths[0]).is_file() {
+        let mut fs = we_env::FsProbe;
+        let mut version = |path: &str| {
+            if fs.is_exec_file(path) {
+                fs.binary_version(path).unwrap_or_default()
+            } else {
+                String::new()
+            }
+        };
+        let copy = version(&ww_paths[0]);
+        let system = version(&env.system_daemon);
+        let bundled = version(&engine_appimage_path(&env.engine_dir));
+        let package = eu::newest_version(&[&system, &bundled]);
+        push_leftover(&mut out, "waywallen", copy, package, &state, &ww_paths);
+    }
+    out
+}
+
+fn push_leftover(
+    out: &mut Vec<eu::LeftoverCopy>,
+    key: &str,
+    copy_version: String,
+    package_version: String,
+    state: &Map<String, Value>,
+    paths: &[String],
+) {
+    let action = eu::leftover_copy_action(
+        &package_version,
+        &copy_version,
+        eu::placed_by_rexon(state, key),
+    );
+    if action == eu::LeftoverAction::Keep {
+        return;
+    }
+    out.push(eu::LeftoverCopy {
+        key: key.to_string(),
+        copy_version,
+        package_version,
+        bytes: paths.iter().map(|p| disk_size(Path::new(p))).sum(),
+        action,
+    });
+}
+
+/// Bytes taken by a file or a whole tree; links are not followed.
+fn disk_size(path: &Path) -> u64 {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if !meta.is_dir() {
+        return meta.len();
+    }
+    std::fs::read_dir(path)
+        .map(|entries| entries.flatten().map(|e| disk_size(&e.path())).sum())
+        .unwrap_or(0)
+}
+
+/// Remove the home copy of `copy.key` (the copy and the leftovers of an
+/// interrupted update) and forget that Rexon installed it. `Err` — the
+/// reason the copy itself is still there.
+pub fn remove_leftover_copy(env: &UpdateEnv, copy: &eu::LeftoverCopy) -> Result<(), String> {
+    let paths = eu::leftover_copy_paths(&copy.key, &env.plugins_dir(), &env.home);
+    for (i, path) in paths.iter().enumerate() {
+        let Ok(meta) = std::fs::symlink_metadata(path) else {
+            continue;
+        };
+        let removed = if meta.is_dir() {
+            std::fs::remove_dir_all(path)
+        } else {
+            std::fs::remove_file(path)
+        };
+        // Only the copy itself decides the outcome; a stray leftover is not a
+        // reason to report a failure.
+        if let Err(e) = removed {
+            if i == 0 {
+                return Err(e.to_string());
+            }
+        }
+    }
+    // Only Rexon's own copy has a record to forget; for anybody else's the
+    // state file is not even created.
+    if copy.action == eu::LeftoverAction::Remove {
+        edit_state(&env.state_path(), |st| eu::forget_installed(st, &copy.key));
+    }
+    Ok(())
 }
 
 // ============================================================================

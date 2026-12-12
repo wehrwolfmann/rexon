@@ -23,7 +23,7 @@
       "expand": true,
       "items": [
         {"role": "menu", "prefer": "mate-menu",
-         "label": {"en": "Start", "ru": "Пуск", "de": "Start", "zh_CN": "开始", "fr": "Démarrer", "es": "Inicio", "uk": "Пуск"}},
+         "label": {"en": "Start", "ru": "Пуск", "de": "Start", "zh_CN": "开始", "fr": "Démarrer", "es": "Inicio", "uk": "Пуск", "pl": "Start", "pt_BR": "Iniciar"}},
         {"role": "show-desktop"},
         {"role": "windows"},
         {"role": "tray", "align": "end"},

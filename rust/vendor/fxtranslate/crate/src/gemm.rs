@@ -102,15 +102,24 @@ mod imp {
                 }
             };
         }
+        #[cfg(target_arch = "x86_64")]
         арка!(avx2, "_avx2");
+        #[cfg(target_arch = "x86_64")]
         арка!(avxvnni, "_avxvnni");
+        #[cfg(target_arch = "x86_64")]
         арка!(avx512bw, "_avx512bw");
+        #[cfg(target_arch = "x86_64")]
         арка!(avx512vnni, "_avx512vnni");
+        #[cfg(target_arch = "aarch64")]
+        арка!(i8mm, "_i8mm");
+        #[cfg(target_arch = "aarch64")]
+        арка!(neon64, "_neon64");
 
         /// Лучший набор, который умеет этот процессор. `None` — нет даже AVX2.
         /// Порядок: AVX512-VNNI → AVX512-BW → AVX-VNNI → AVX2.
         /// Переменная `FXT_GEMM_X86_ARCH` задаёт набор принудительно (для сверок);
         /// набор, которого процессор не умеет, она навязать не может.
+        #[cfg(target_arch = "x86_64")]
         fn выбрать() -> Option<&'static Table> {
             // Аварийный выход для поддержки: принудительно скалярное ядро, если
             // на машине покупателя SIMD-путь повёл себя не так.
@@ -130,7 +139,9 @@ mod imp {
                         && is_x86_feature_detected!("avx512vl")
                         && is_x86_feature_detected!("avx512dq")
                 }
-                "avxvnni" => is_x86_feature_detected!("avxvnni") && is_x86_feature_detected!("avx2"),
+                "avxvnni" => {
+                    is_x86_feature_detected!("avxvnni") && is_x86_feature_detected!("avx2")
+                }
                 "avx2" => is_x86_feature_detected!("avx2"),
                 _ => false,
             };
@@ -148,6 +159,23 @@ mod imp {
                 .into_iter()
                 .find(|н| умеет(н))
                 .and_then(таблица)
+        }
+
+        /// aarch64: i8mm when the CPU has it, plain NEON otherwise (every
+        /// aarch64 CPU has NEON, so there is always a table).
+        /// `FXT_GEMM_AARCH64_ARCH` (`i8mm` | `neon64`) forces one for
+        /// comparisons; it cannot force i8mm on a CPU without it.
+        #[cfg(target_arch = "aarch64")]
+        fn выбрать() -> Option<&'static Table> {
+            if std::env::var("FXT_GEMM_FORCE_SCALAR").as_deref() == Ok("1") {
+                return None;
+            }
+            let has_i8mm = std::arch::is_aarch64_feature_detected!("i8mm");
+            match std::env::var("FXT_GEMM_AARCH64_ARCH").as_deref() {
+                Ok("neon64") => Some(&neon64::TABLE),
+                _ if has_i8mm => Some(&i8mm::TABLE),
+                _ => Some(&neon64::TABLE),
+            }
         }
 
         pub fn table() -> Option<&'static Table> {
@@ -198,7 +226,11 @@ mod imp {
         pub unsafe fn gemmology_backend_name() -> *const c_char {
             match table() {
                 Some(t) => (t.backend_name)(),
+                #[cfg(target_arch = "x86_64")]
                 None => c"scalar (нет AVX2)".as_ptr(),
+                // aarch64 always has a table; only FXT_GEMM_FORCE_SCALAR gets here.
+                #[cfg(not(target_arch = "x86_64"))]
+                None => c"scalar".as_ptr(),
             }
         }
         pub unsafe fn gemmology_gemm_threads() -> usize {

@@ -97,6 +97,15 @@ pub mod qobject {
         fn palette(self: &MainWindowModel) -> QMap_QString_QVariant;
         #[cxx_name = "tabStyle"]
         fn tab_style(self: &MainWindowModel) -> QMap_QString_QVariant;
+
+        /// The size the window opens with on a screen whose work area (without
+        /// panels) is `avail_width`×`avail_height` (`qt_main::start_size`).
+        #[qinvokable]
+        #[cxx_name = "startWidth"]
+        fn start_width(self: &MainWindowModel, avail_width: i32, avail_height: i32) -> i32;
+        #[qinvokable]
+        #[cxx_name = "startHeight"]
+        fn start_height(self: &MainWindowModel, avail_width: i32, avail_height: i32) -> i32;
     }
 
     extern "RustQt" {
@@ -237,6 +246,14 @@ impl qobject::MainWindowModel {
         qt_main::WINDOW_MIN_SIZE.1
     }
 
+    fn start_width(&self, avail_width: i32, avail_height: i32) -> i32 {
+        qt_main::start_size(avail_width, avail_height).0
+    }
+
+    fn start_height(&self, avail_width: i32, avail_height: i32) -> i32 {
+        qt_main::start_size(avail_width, avail_height).1
+    }
+
     /// Tab bar contents: [{id, label, page, subsection}, …] in window order.
     fn sections(&self) -> QList<QVariant> {
         let mut out = QList::<QVariant>::default();
@@ -281,6 +298,9 @@ impl qobject::MainWindowModel {
             QString::from("modal_dim"),
             qstr(&ui_base::modal_dim_argb_hex()),
         );
+        // The irreversible-action button (`RexonDangerButton`) reads these keys:
+        // every page palette carries them, one helper (rule #12).
+        crate::extensions_page::insert_danger_tones(&mut out);
         crate::desktops_page::insert_operation_tones(&mut out);
         out
     }

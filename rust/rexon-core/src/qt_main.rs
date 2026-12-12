@@ -29,10 +29,46 @@ pub fn window_title() -> String {
 
 /// Minimum size of the main window (width, height).
 ///
-/// 1100×750 is not a number pulled out of thin air: at a smaller width the card
-/// grid of "Appearance" collapses into a single column and the tab bar of six
-/// sections spills into scroll arrows.
-pub const WINDOW_MIN_SIZE: (i32, i32) = (1100, 750);
+/// The width 1100 is not a number pulled out of thin air: at a smaller width the
+/// card grid of "Appearance" collapses into a single column and the tab bar of
+/// six sections spills into scroll arrows.
+///
+/// The height is what a maximized window gets on the smallest common laptop
+/// screen: 1366×768 (and 1280×800 of the Steam Deck) minus a 40-pixel panel and
+/// a title bar — about 690. With 750 (until 08.12.2026, LMDE check on 1366×768)
+/// the window was taller than the work area, the window manager refused to
+/// maximize it, and its bottom stayed under the panel. What does not fit in
+/// 640 scrolls inside its page.
+pub const WINDOW_MIN_SIZE: (i32, i32) = (1100, 640);
+
+/// The size the window opens with where the screen has room for it.
+pub const WINDOW_START_SIZE: (i32, i32) = (1100, 750);
+
+/// What a window frame takes from the work area: the title bar and the borders
+/// the window manager adds around the client area (Muffin, Marco, KWin: 30–40).
+pub const WINDOW_FRAME_ALLOWANCE: i32 = 48;
+
+/// The size the window opens with on a screen whose work area is
+/// `avail_width`×`avail_height`: [`WINDOW_START_SIZE`], but not larger than the
+/// work area minus the frame, and not smaller than [`WINDOW_MIN_SIZE`]. An
+/// unknown area (0 or less) gives the start size.
+pub fn start_size(avail_width: i32, avail_height: i32) -> (i32, i32) {
+    let fit = |start: i32, min: i32, avail: i32| {
+        if avail <= 0 {
+            start
+        } else {
+            start.min(avail).max(min)
+        }
+    };
+    (
+        fit(WINDOW_START_SIZE.0, WINDOW_MIN_SIZE.0, avail_width),
+        fit(
+            WINDOW_START_SIZE.1,
+            WINDOW_MIN_SIZE.1,
+            avail_height - WINDOW_FRAME_ALLOWANCE,
+        ),
+    )
+}
 
 // ============================================================================
 // Tab bar

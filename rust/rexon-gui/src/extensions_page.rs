@@ -96,8 +96,14 @@ pub mod qobject {
                     READ = view_list_tooltip, CONSTANT)]
         #[qproperty(QString, install_section_header, cxx_name = "installSectionHeader",
                     READ = install_section_header, CONSTANT)]
-        #[qproperty(QString, roadmap_note, cxx_name = "roadmapNote",
-                    READ = roadmap_note, CONSTANT)]
+        // The block is shown only when it has a source that works.
+        #[qproperty(bool, install_section_visible, cxx_name = "installSectionVisible",
+                    READ = install_section_visible, CONSTANT)]
+        // "✏️ Create Your Own" next to "+ Install from File" in the header.
+        #[qproperty(QString, create_button_text, cxx_name = "createButtonText",
+                    READ = create_button_text, CONSTANT)]
+        #[qproperty(QString, create_button_tooltip, cxx_name = "createButtonTooltip",
+                    READ = create_button_tooltip, CONSTANT)]
         #[qproperty(QString, uninstall_icon, cxx_name = "uninstallIcon",
                     READ = uninstall_icon, CONSTANT)]
         #[qproperty(QString, uninstall_text, cxx_name = "uninstallText",
@@ -170,6 +176,12 @@ pub mod qobject {
                     READ = my_header, NOTIFY = summary_changed)]
         #[qproperty(QString, empty_text, cxx_name = "emptyText",
                     READ = empty_text, NOTIFY = summary_changed)]
+        #[qproperty(QString, empty_icon, cxx_name = "emptyIcon",
+                    READ = empty_icon, NOTIFY = summary_changed)]
+        // Search, filter chips, the view switch and the counts: only with
+        // something installed (`qt_extensions::browse_controls_visible`).
+        #[qproperty(bool, browse_visible, cxx_name = "browseVisible",
+                    READ = browse_visible, NOTIFY = summary_changed)]
         #[qproperty(QList_QVariant, filters, READ = filters,
                     NOTIFY = summary_changed)]
         #[qproperty(QString, filter_type, cxx_name = "filterType",
@@ -274,8 +286,12 @@ pub mod qobject {
         fn view_list_tooltip(self: &ExtensionsModel) -> QString;
         #[cxx_name = "installSectionHeader"]
         fn install_section_header(self: &ExtensionsModel) -> QString;
-        #[cxx_name = "roadmapNote"]
-        fn roadmap_note(self: &ExtensionsModel) -> QString;
+        #[cxx_name = "installSectionVisible"]
+        fn install_section_visible(self: &ExtensionsModel) -> bool;
+        #[cxx_name = "createButtonText"]
+        fn create_button_text(self: &ExtensionsModel) -> QString;
+        #[cxx_name = "createButtonTooltip"]
+        fn create_button_tooltip(self: &ExtensionsModel) -> QString;
         #[cxx_name = "uninstallIcon"]
         fn uninstall_icon(self: &ExtensionsModel) -> QString;
         #[cxx_name = "uninstallText"]
@@ -336,6 +352,10 @@ pub mod qobject {
         fn my_header(self: &ExtensionsModel) -> QString;
         #[cxx_name = "emptyText"]
         fn empty_text(self: &ExtensionsModel) -> QString;
+        #[cxx_name = "emptyIcon"]
+        fn empty_icon(self: &ExtensionsModel) -> QString;
+        #[cxx_name = "browseVisible"]
+        fn browse_visible(self: &ExtensionsModel) -> bool;
         fn filters(self: &ExtensionsModel) -> QList_QVariant;
         #[cxx_name = "filterType"]
         fn filter_type(self: &ExtensionsModel) -> QString;
@@ -531,6 +551,23 @@ fn qstr(value: &str) -> QVariant {
     QVariant::from(&QString::from(value))
 }
 
+/// The colours of an irreversible action (`RexonDangerButton`): the hue and
+/// both fill opacities from the core of this tab. EVERY page palette carries
+/// them: a page without the keys gave the button `undefined` and Qt warnings
+/// (`Unable to assign [undefined] to double`, LMDE check 08.12.2026). The
+/// "Settings" tab overrides them with its own tone afterwards.
+pub(crate) fn insert_danger_tones(out: &mut QMap<QMapPair_QString_QVariant>) {
+    out.insert(QString::from("danger"), qstr(qe::DANGER_COLOR));
+    out.insert(
+        QString::from("danger_fill_alpha"),
+        QVariant::from(&qe::DANGER_FILL_ALPHA),
+    );
+    out.insert(
+        QString::from("danger_fill_hover_alpha"),
+        QVariant::from(&qe::DANGER_FILL_HOVER_ALPHA),
+    );
+}
+
 /// A path on disk → an address for `Image.source`. An empty path stays
 /// empty: the markup decides by it whether to draw a placeholder icon.
 fn file_url(path: &str) -> String {
@@ -705,8 +742,16 @@ impl qobject::ExtensionsModel {
         QString::from(&qe::install_section_header())
     }
 
-    fn roadmap_note(&self) -> QString {
-        QString::from(&qe::roadmap_note())
+    fn install_section_visible(&self) -> bool {
+        qe::install_section_visible()
+    }
+
+    fn create_button_text(&self) -> QString {
+        QString::from(&qe::create_button_text())
+    }
+
+    fn create_button_tooltip(&self) -> QString {
+        QString::from(&qe::create_button_tooltip())
     }
 
     fn uninstall_icon(&self) -> QString {
@@ -848,15 +893,7 @@ impl qobject::ExtensionsModel {
             QString::from("text_secondary_weight"),
             QVariant::from(&ui_base::SECONDARY_TEXT_WEIGHT),
         );
-        out.insert(QString::from("danger"), qstr(qe::DANGER_COLOR));
-        out.insert(
-            QString::from("danger_fill_alpha"),
-            QVariant::from(&qe::DANGER_FILL_ALPHA),
-        );
-        out.insert(
-            QString::from("danger_fill_hover_alpha"),
-            QVariant::from(&qe::DANGER_FILL_HOVER_ALPHA),
-        );
+        insert_danger_tones(&mut out);
         // Background dimming under a modal window is a product-wide decision
         // (`ui_base::MODAL_DIM_RGBA`); the tutorial dims the window with the same
         // colour.
@@ -884,6 +921,7 @@ impl qobject::ExtensionsModel {
             ("gridSpacing", num(qe::GRID_SPACING)),
             ("filterSpacing", num(qe::FILTER_SPACING)),
             ("emptyPadding", num(qe::EMPTY_PADDING)),
+            ("emptyIconPointSize", num(qe::EMPTY_ICON_POINT_SIZE)),
         ]);
 
         let view_button = vmap(vec![
@@ -947,6 +985,7 @@ impl qobject::ExtensionsModel {
             ("radius", num(qe::INSTALL_SOURCE_RADIUS)),
             ("padding", num(qe::INSTALL_SOURCE_PADDING)),
             ("spacing", num(qe::INSTALL_SOURCE_SPACING)),
+            ("iconPointSize", num(qe::INSTALL_SOURCE_ICON_POINT_SIZE)),
         ]);
 
         // Modal windows of the tab: the detailed view and the "Create your own"
@@ -996,6 +1035,17 @@ impl qobject::ExtensionsModel {
         )
     }
 
+    fn empty_icon(&self) -> QString {
+        QString::from(qe::empty_icon(
+            self.rust().visible.len(),
+            self.rust().all.len(),
+        ))
+    }
+
+    fn browse_visible(&self) -> bool {
+        qe::browse_controls_visible(self.rust().all.len())
+    }
+
     fn filters(&self) -> QList<QVariant> {
         let mut out = QList::<QVariant>::default();
         for item in qe::filter_items(&qe::installed_types(&self.rust().all)) {
@@ -1026,7 +1076,7 @@ impl qobject::ExtensionsModel {
     }
 
     fn status_text(&self) -> QString {
-        QString::from(&self.rust().status)
+        QString::from(&rexon_core::utils::shown_text(&self.rust().status))
     }
 
     // ── QAbstractListModel ────────────────────────────────────────────────

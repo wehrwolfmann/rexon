@@ -123,19 +123,19 @@
    ],
    [
     "text_editor",
-    "xed.desktop"
+    "org.x.editor.desktop"
    ],
    [
     "image_viewer",
-    "xviewer.desktop"
+    "org.x.viewer.desktop"
    ],
    [
     "video_player",
-    "xplayer.desktop"
+    "io.github.celluloid_player.Celluloid.desktop"
    ],
    [
     "pdf_viewer",
-    "xreader.desktop"
+    "org.x.reader.desktop"
    ]
   ],
   "xfce": [
@@ -742,7 +742,7 @@
    "outcome": {
     "kind": "write",
     "filename": "x-cinnamon-mimeapps.list",
-    "content": "[Default Applications]\napplication/javascript=xed.desktop\napplication/json=xed.desktop\napplication/pdf=xreader.desktop\napplication/toml=xed.desktop\napplication/x-pdf=xreader.desktop\napplication/x-yaml=xed.desktop\napplication/xml=xed.desktop\nimage/avif=xviewer.desktop\nimage/bmp=xviewer.desktop\nimage/gif=xviewer.desktop\nimage/heif=xviewer.desktop\nimage/jpeg=xviewer.desktop\nimage/jxl=xviewer.desktop\nimage/png=xviewer.desktop\nimage/svg+xml=xviewer.desktop\nimage/tiff=xviewer.desktop\nimage/vnd.microsoft.icon=xviewer.desktop\nimage/webp=xviewer.desktop\nimage/x-icon=xviewer.desktop\ninode/directory=nemo.desktop\ntext/css=xed.desktop\ntext/csv=xed.desktop\ntext/markdown=xed.desktop\ntext/plain=xed.desktop\ntext/x-csrc=xed.desktop\ntext/x-python=xed.desktop\ntext/x-shellscript=xed.desktop\ntext/xml=xed.desktop\nvideo/3gpp=xplayer.desktop\nvideo/mp2t=xplayer.desktop\nvideo/mp4=xplayer.desktop\nvideo/mpeg=xplayer.desktop\nvideo/ogg=xplayer.desktop\nvideo/quicktime=xplayer.desktop\nvideo/webm=xplayer.desktop\nvideo/x-flv=xplayer.desktop\nvideo/x-matroska=xplayer.desktop\nvideo/x-ms-wmv=xplayer.desktop\nvideo/x-msvideo=xplayer.desktop\n",
+    "content": "[Default Applications]\napplication/javascript=org.x.editor.desktop\napplication/json=org.x.editor.desktop\napplication/pdf=org.x.reader.desktop\napplication/toml=org.x.editor.desktop\napplication/x-pdf=org.x.reader.desktop\napplication/x-yaml=org.x.editor.desktop\napplication/xml=org.x.editor.desktop\nimage/avif=org.x.viewer.desktop\nimage/bmp=org.x.viewer.desktop\nimage/gif=org.x.viewer.desktop\nimage/heif=org.x.viewer.desktop\nimage/jpeg=org.x.viewer.desktop\nimage/jxl=org.x.viewer.desktop\nimage/png=org.x.viewer.desktop\nimage/svg+xml=org.x.viewer.desktop\nimage/tiff=org.x.viewer.desktop\nimage/vnd.microsoft.icon=org.x.viewer.desktop\nimage/webp=org.x.viewer.desktop\nimage/x-icon=org.x.viewer.desktop\ninode/directory=nemo.desktop\ntext/css=org.x.editor.desktop\ntext/csv=org.x.editor.desktop\ntext/markdown=org.x.editor.desktop\ntext/plain=org.x.editor.desktop\ntext/x-csrc=org.x.editor.desktop\ntext/x-python=org.x.editor.desktop\ntext/x-shellscript=org.x.editor.desktop\ntext/xml=org.x.editor.desktop\nvideo/3gpp=io.github.celluloid_player.Celluloid.desktop\nvideo/mp2t=io.github.celluloid_player.Celluloid.desktop\nvideo/mp4=io.github.celluloid_player.Celluloid.desktop\nvideo/mpeg=io.github.celluloid_player.Celluloid.desktop\nvideo/ogg=io.github.celluloid_player.Celluloid.desktop\nvideo/quicktime=io.github.celluloid_player.Celluloid.desktop\nvideo/webm=io.github.celluloid_player.Celluloid.desktop\nvideo/x-flv=io.github.celluloid_player.Celluloid.desktop\nvideo/x-matroska=io.github.celluloid_player.Celluloid.desktop\nvideo/x-ms-wmv=io.github.celluloid_player.Celluloid.desktop\nvideo/x-msvideo=io.github.celluloid_player.Celluloid.desktop\n",
     "count": 39
    }
   },

@@ -602,8 +602,11 @@ pub fn msg_snapshot_not_found(timestamp: &str) -> String {
 
 /// `restore_panel`: the snapshot directory has disappeared from disk.
 pub fn msg_snapshot_dir_missing(dir: &str) -> String {
-    // TRANSLATORS: %1 is a folder path.
-    trf("The copy's folder wasn't found: %1", &[&dir])
+    trf(
+        // TRANSLATORS: %1 is a folder path.
+        "The copy's folder wasn't found: %1",
+        &[&crate::utils::shown_path(dir)],
+    )
 }
 
 /// `restore_panel`: the transaction failed (the internal text comes from it).

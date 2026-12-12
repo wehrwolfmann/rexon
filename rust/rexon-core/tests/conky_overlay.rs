@@ -282,13 +282,38 @@ fn processes_tell_overlay_from_author_file() {
 #[test]
 fn autostart_follows_overlay() {
     let conf = "/h/.config/conky/My W/conky.conf";
-    let plain = rexon_core::ext_manager::conky_desktop_entry("My W", conf);
-    let via =
-        rexon_core::ext_manager::conky_desktop_entry_via("My W", conf, Some("/s/o.rexon.conf"));
-    assert!(via.contains(&format!(
-        "\nExec=sh -c \"x=; case \\\\\":\\\\$XDG_CURRENT_DESKTOP:\\\\\" in *:GNOME:*|*:X-Cinnamon:*|*:Cinnamon:*|*:Pantheon:*) x=1;; esac; case \\\\\"\\\\$(conky -v 2>/dev/null)\\\\\" in *\\\\\"conky 1.25.\\\\\"[012][!0-9]*) x=1;; esac; [ -n \\\\\"\\\\$x\\\\\" ] && [ -n \\\\\"\\\\$WAYLAND_DISPLAY\\\\\" ] && [ -n \\\\\"\\\\$DISPLAY\\\\\" ] && {{ unset WAYLAND_DISPLAY; export XDG_SESSION_TYPE=x11; }}; cd \\\\\"\\\\$(dirname \\\\\"\\\\$1\\\\\")\\\\\" && exec conky -c \\\\\"\\\\${{rexon_xw:-\\\\$0}}\\\\\"\" /s/o.rexon.conf \"{conf}\"\n"
-    )), "{via}");
-    assert!(via.contains("\nPath=/h/.config/conky/My W\n"), "{via}");
+    let script_file = "/h/.local/share/autostart-helpers/rexon-conky-My W.sh";
+    let plain = rexon_core::ext_manager::conky_desktop_entry("My W", conf, script_file);
+    let via = rexon_core::ext_manager::conky_desktop_entry_via(
+        "My W",
+        conf,
+        Some("/s/o.rexon.conf"),
+        script_file,
+    );
+    assert!(
+        via.desktop.contains(&format!(
+            "\nExec=sh \"{script_file}\" /s/o.rexon.conf \"{conf}\"\n"
+        )),
+        "{}",
+        via.desktop
+    );
+    let body = format!(
+        "{}cd \"$(dirname \"$1\")\" && exec conky -c \"${{rexon_xw:-$0}}\"",
+        ov::xwayland_shell(false, None)
+    );
+    assert!(
+        via.script.ends_with(&format!(
+            "exec sh -c {} \"$@\"\n",
+            rexon_core::compositor_autostart::shell_quote(&body)
+        )),
+        "{}",
+        via.script
+    );
+    assert!(
+        via.desktop.contains("\nPath=/h/.config/conky/My W\n"),
+        "{}",
+        via.desktop
+    );
 
     // An enabled autostart is rewritten on edit and on reset.
     let io = Fake {
@@ -297,7 +322,8 @@ fn autostart_follows_overlay() {
     };
     io.write(conf, AUTHOR);
     let entry = "/h/.config/autostart/rexon-conky-My W.desktop";
-    io.write(entry, &plain);
+    io.write(entry, &plain.desktop);
+    io.write(script_file, &plain.script);
     io.write(
         "/h/.config/autostart/rexon-conky-other.desktop",
         "[Desktop Entry]\nExec=sh -c x /h/o.conf\n",
@@ -316,6 +342,7 @@ fn autostart_follows_overlay() {
     );
     assert!(ok);
     assert!(io.read(entry).unwrap().contains(&p.overlay));
+    assert!(io.read(script_file).unwrap().contains("$(dirname \"$1\")"));
     assert_eq!(
         io.read("/h/.config/autostart/rexon-conky-other.desktop")
             .unwrap(),
@@ -325,11 +352,17 @@ fn autostart_follows_overlay() {
     assert!(ok);
     // After reset — the entry is as the author's, but with the launch file through XWayland.
     let xw = ov::xwayland_path(&p);
-    assert_eq!(
-        io.read(entry).unwrap(),
-        rexon_core::ext_manager::conky_desktop_entry_with("My W", conf, None, Some(&xw), 0, &[])
+    let want = rexon_core::ext_manager::conky_desktop_entry_with(
+        "My W",
+        conf,
+        None,
+        Some(&xw),
+        &Default::default(),
+        script_file,
     );
-    assert!(plain.contains(ov::XWAYLAND_LAUNCH_VAR) && !plain.contains(&xw));
+    assert_eq!(io.read(entry).unwrap(), want.desktop);
+    assert_eq!(io.read(script_file).unwrap(), want.script);
+    assert!(plain.script.contains(ov::XWAYLAND_LAUNCH_VAR) && !plain.script.contains(&xw));
     assert!(
         io.read(&xw).is_some_and(|t| !t.contains("gap_y")),
         "файл XWayland — вслед за сбросом"

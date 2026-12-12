@@ -698,7 +698,7 @@ fn section_names_tell_the_truth_outside_plasma() {
     assert_eq!(display_name(&by("colors"), "mate"), "Цвета Qt-программ");
     assert_eq!(display_name(&by("marco"), "mate"), "Рамки окон");
     assert_eq!(display_name(&by("xfwm4"), "xfce"), "Рамки окон");
-    assert_eq!(display_name(&by("sddm"), "mate"), "Экран входа в систему");
+    assert_eq!(display_name(&by("sddm"), "mate"), "Экран входа");
     assert_eq!(
         display_name(&by("plymouth"), "kde"),
         "Заставка загрузки (Plymouth)"

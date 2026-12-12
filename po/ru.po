@@ -765,21 +765,95 @@ msgstr ""
 "команды `rexon` в PATH. Запись автозапуска не создана — она указывала бы в "
 "пустоту."
 
+#. TRANSLATORS: %1 is a desktop environment name (GNOME, XFCE, sway…).
 #: rust/rexon-core/src/app.rs
-msgid "⚠️  Emergency appearance recovery only supports KDE Plasma for now."
-msgstr "⚠️  Аварийное восстановление оформления пока умеет только KDE Plasma."
-
-#: rust/rexon-core/src/app.rs
-msgid "Current desktop: %1. Nothing was changed."
-msgstr "Текущий рабочий стол: %1. Ничего не изменено."
+msgid "🛟 Restoring the standard look of %1"
+msgstr "🛟 Возвращаю стандартное оформление %1"
 
 #: rust/rexon-core/src/app.rs
 msgid ""
-"On this desktop, roll the appearance back with the desktop's own tools or on "
-"the Appearance tab in Rexon."
+"🎨 Theme, icons, cursor and light/dark mode returned to the standard ones."
 msgstr ""
-"Для него откат оформления делается средствами самого рабочего стола либо "
-"через вкладку «Оформление» в Rexon."
+"🎨 Тема, значки, курсор и светлый/тёмный режим возвращены к стандартным."
+
+#: rust/rexon-core/src/app.rs
+msgid "🔤 Fonts returned to the standard ones."
+msgstr "🔤 Шрифты возвращены к стандартным."
+
+#: rust/rexon-core/src/app.rs
+msgid "🪟 Window borders and title bar buttons returned to the standard ones."
+msgstr "🪟 Рамки окон и кнопки заголовка возвращены к стандартным."
+
+#: rust/rexon-core/src/app.rs
+msgid ""
+"⚠️ Couldn't reach the desktop settings (gsettings or xfconf-query didn't "
+"answer) — the theme, fonts and window borders weren't reset."
+msgstr ""
+"⚠️ Не удалось достучаться до настроек рабочего стола (gsettings или xfconf-"
+"query не ответили) — тема, шрифты и рамки окон не сброшены."
+
+#. TRANSLATORS: %1 is a desktop environment name (Deepin).
+#: rust/rexon-core/src/app.rs
+msgid ""
+"ℹ️ Rexon doesn't change the theme, fonts or window borders on %1 (only its "
+"Control Center does) — there is nothing to roll back there."
+msgstr ""
+"ℹ️ В %1 Rexon не меняет тему, шрифты и рамки окон (это делает только его "
+"Центр управления) — откатывать там нечего."
+
+#: rust/rexon-core/src/app.rs
+msgid "⚠️ Couldn't undo the look “%1”: %2"
+msgstr "⚠️ Не удалось отменить облик «%1»: %2"
+
+#: rust/rexon-core/src/app.rs
+msgid ""
+"🧱 Rexon has no saved copy of this desktop's panel — the panel stays as it "
+"is."
+msgstr ""
+"🧱 Сохранённой копии панели этого рабочего стола у Rexon нет — панель "
+"остаётся как есть."
+
+#. TRANSLATORS: %1 is the date and time of the panel copy; arrows ← → point the way they should in your language: in right-to-left languages swap them.
+#: rust/rexon-core/src/app.rs
+msgid ""
+"🧱 Panel returned to the earliest saved copy (%1). The panel you had a "
+"moment ago is saved too: Settings → Panel Protection."
+msgstr ""
+"🧱 Панель возвращена к самой ранней сохранённой копии (%1). Панель, что была "
+"минуту назад, тоже сохранена: Настройки → Защита панели."
+
+#: rust/rexon-core/src/app.rs
+msgid ""
+"⚠️ The panel stays as it is: couldn't save a copy of the current one first "
+"(%1)."
+msgstr ""
+"⚠️ Панель остаётся как есть: не удалось сначала сохранить копию текущей (%1)."
+
+#: rust/rexon-core/src/app.rs
+msgid "⚠️ Couldn't restore the panel: %1"
+msgstr "⚠️ Не удалось вернуть панель: %1"
+
+#: rust/rexon-core/src/app.rs
+msgid ""
+"🖥️ Login screen: removing the background Rexon set — the standard one comes "
+"back."
+msgstr "🖥️ Экран входа: убираю фон, поставленный Rexon, — вернётся стандартный."
+
+#: rust/rexon-core/src/app.rs
+msgid "Done."
+msgstr "Готово."
+
+#: rust/rexon-core/src/app.rs
+msgid "⚠️ The login screen background wasn't reset: %1"
+msgstr "⚠️ Фон экрана входа не сброшен: %1"
+
+#: rust/rexon-core/src/app.rs
+msgid ""
+"✅ Done. Programs that are already open pick up the look after a restart; "
+"some changes take effect after you log out and back in."
+msgstr ""
+"✅ Готово. Уже открытые программы подхватят оформление после перезапуска; "
+"часть изменений вступит в силу после выхода из системы и повторного входа."
 
 #: rust/rexon-core/src/app.rs
 msgid ""
@@ -830,12 +904,12 @@ msgstr "🎨 Тема Kvantum «%1» (Aero) → стиль Breeze."
 msgid ""
 "⚠️ Couldn't determine the distribution's default Plymouth theme — skipping."
 msgstr ""
-"⚠️ Не удалось узнать стандартную загрузочную заставку дистрибутива (Plymouth) "
-"— этот шаг пропущен."
+"⚠️ Не удалось узнать стандартную заставку загрузки дистрибутива (Plymouth) — "
+"этот шаг пропущен."
 
 #: rust/rexon-core/src/app.rs
 msgid "🐧 The boot splash is already the default one (%1)."
-msgstr "🐧 Загрузочная заставка уже стандартная (%1)."
+msgstr "🐧 Заставка загрузки уже стандартная (%1)."
 
 #. TRANSLATORS: arrows ← → point the way they should in your language: in right-to-left languages swap them.
 #: rust/rexon-core/src/app.rs
@@ -843,7 +917,7 @@ msgid ""
 "🐧 Boot splash: “%1” → “%2” (rebuilding the initramfs; takes effect after a "
 "reboot)."
 msgstr ""
-"🐧 Загрузочная заставка: «%1» → «%2» (пересобирается initramfs, заработает "
+"🐧 Заставка загрузки: «%1» → «%2» (пересобирается initramfs, заработает "
 "после перезагрузки)."
 
 #: rust/rexon-core/src/app.rs
@@ -1159,11 +1233,13 @@ msgstr ""
 msgid "The Plasma shell refused the change: %1"
 msgstr "Оболочка Plasma не приняла изменение: %1"
 
-#: rust/rexon-core/src/app_menu.rs rust/rexon-core/src/mate_applets.rs
+#: rust/rexon-core/src/app_menu.rs rust/rexon-core/src/aur_install.rs
+#: rust/rexon-core/src/mate_applets.rs rust/rexon-core/src/mate_panel.rs
 msgid "Will be installed from your distribution's repositories: %1."
 msgstr "Будет установлено из репозиториев вашего дистрибутива: %1."
 
-#: rust/rexon-core/src/app_menu.rs rust/rexon-core/src/mate_applets.rs
+#: rust/rexon-core/src/app_menu.rs rust/rexon-core/src/aur_install.rs
+#: rust/rexon-core/src/mate_applets.rs rust/rexon-core/src/mate_panel.rs
 msgid "Will be built from AUR: %1 — this takes a few minutes."
 msgstr "Будет собрано из AUR: %1 — это займёт несколько минут."
 
@@ -1295,7 +1371,9 @@ msgstr "Не удалось сохранить копию панели, поэт
 msgid ""
 "Couldn't remember the current menu (the file %1 wasn't written), so nothing "
 "was changed: “Restore previous menu” would have nothing to go back to."
-msgstr "Не удалось запомнить текущее меню (файл %1 не записан), поэтому ничего не изменено: «Вернуть прежнее меню» было бы не к чему возвращать."
+msgstr ""
+"Не удалось запомнить текущее меню (файл %1 не записан), поэтому ничего не "
+"изменено: «Вернуть прежнее меню» было бы не к чему возвращать."
 
 #: rust/rexon-core/src/app_menu.rs
 msgid "Couldn't change the application menu: %1"
@@ -1896,7 +1974,7 @@ msgstr "Не удалось применить Kvantum"
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid "Window decoration applied"
-msgstr "Декорация окон применена"
+msgstr "Рамки окон применены"
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid "Couldn't apply Aurorae"
@@ -1920,11 +1998,11 @@ msgstr "Не удалось применить стиль приложений"
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid "Splash screen selected — takes effect the next time you log in"
-msgstr "Заставка выбрана — применится при следующем входе"
+msgstr "Сплэш-экран выбран — применится при следующем входе"
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid "Couldn't apply the splash screen"
-msgstr "Не удалось применить заставку"
+msgstr "Не удалось применить сплэш-экран"
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid "Lock screen selected — takes effect the next time the screen locks"
@@ -1960,29 +2038,30 @@ msgstr "🛡️ Защита GTK: исправлено ссылок: %1"
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid "Installed. This pack has no images — nothing to apply."
-msgstr "Установлено. В этой пачке нет изображений — применять нечего."
+msgstr "Установлено. В этом наборе нет изображений — применять нечего."
 
 #. TRANSLATORS: button on a KDE splash screen tile: shows the splash screen full screen for a few seconds.
 #: rust/rexon-core/src/appearance_installer.rs
 msgid "Show Splash Screen"
-msgstr "Показать заставку"
+msgstr "Показать сплэш-экран"
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid ""
 "Shows the splash screen full screen for a few seconds. Click or press Esc to "
 "close it."
 msgstr ""
-"Показывает заставку во весь экран на несколько секунд. Чтобы закрыть — "
-"щёлкните или нажмите Esc."
+"Показывает сплэш-экран в полноэкранном режиме на несколько секунд. Чтобы "
+"закрыть — щёлкните или нажмите Esc."
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid "Failed to show the splash screen preview."
-msgstr "Не удалось показать заставку."
+msgstr "Не удалось показать сплэш-экран."
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid ""
 "Can't show the splash screen: ksplashqml (part of Plasma) isn't installed."
-msgstr "Не могу показать заставку: не установлен ksplashqml (входит в Plasma)."
+msgstr ""
+"Не могу показать сплэш-экран: не установлен ksplashqml (входит в Plasma)."
 
 #. TRANSLATORS: tile in the KDE splash screen section that turns the splash screen off.
 #: rust/rexon-core/src/appearance_installer.rs
@@ -1992,11 +2071,11 @@ msgstr "Нет"
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid "No splash screen will be shown"
-msgstr "Заставка показываться не будет"
+msgstr "Сплэш-экран показываться не будет"
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid "Splash screen turned off — takes effect the next time you log in"
-msgstr "Заставка выключена — сработает при следующем входе"
+msgstr "Сплэш-экран выключен — сработает при следующем входе"
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid ""
@@ -2289,11 +2368,11 @@ msgstr ""
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid "Wallpaper pack folder not found: %1"
-msgstr "Каталог пачки обоев не найден: %1"
+msgstr "Каталог набора обоев не найден: %1"
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid "🖼️ Picture chosen from the pack: %1"
-msgstr "🖼️ Из пачки выбрана картинка: %1"
+msgstr "🖼️ Из набора выбрана картинка: %1"
 
 #: rust/rexon-core/src/appearance_installer.rs
 msgid "🔐 Removing “%1” (an administrator password may be requested)…"
@@ -2571,6 +2650,10 @@ msgid "Detect automatically (%1)"
 msgstr "Определять автоматически (%1)"
 
 #: rust/rexon-core/src/appearance_page.rs
+msgid "Preparing a preview…"
+msgstr "Готовлю превью…"
+
+#: rust/rexon-core/src/appearance_page.rs
 msgid ""
 "🚫 The screenshot didn't load.\n"
 "Use the ◀️ ▶️ arrows to see the other ones."
@@ -2725,10 +2808,13 @@ msgstr "Поиск: «%1» — найдено %2"
 msgid "Clear search"
 msgstr "Очистить поиск"
 
-#: rust/rexon-core/src/appearance_page.rs rust/rexon-core/src/de_progress.rs
-#: rust/rexon-core/src/qt_app.rs rust/rexon-core/src/qt_compare.rs
-#: rust/rexon-core/src/qt_desktops.rs rust/rexon-core/src/qt_extensions.rs
-#: rust/rexon-core/src/window_buttons.rs rust/rexon-gui/src/axon_actions.rs
+#. TRANSLATORS: Button in the autostart notification.
+#: rust/rexon-core/src/appearance_page.rs
+#: rust/rexon-core/src/compositor_autostart.rs
+#: rust/rexon-core/src/de_progress.rs rust/rexon-core/src/qt_app.rs
+#: rust/rexon-core/src/qt_compare.rs rust/rexon-core/src/qt_desktops.rs
+#: rust/rexon-core/src/qt_extensions.rs rust/rexon-core/src/window_buttons.rs
+#: rust/rexon-gui/src/axon_actions.rs
 msgid "Close"
 msgstr "Закрыть"
 
@@ -3093,6 +3179,14 @@ msgid "KDE Store + AUR in one list"
 msgstr "KDE Store + AUR в одном списке"
 
 #: rust/rexon-core/src/appearance_page.rs
+msgid "KDE Store + Wallhaven + AUR in one list"
+msgstr "KDE Store + Wallhaven + AUR в одном списке"
+
+#: rust/rexon-core/src/appearance_page.rs
+msgid "KDE Store + Wallhaven in one list"
+msgstr "KDE Store + Wallhaven в одном списке"
+
+#: rust/rexon-core/src/appearance_page.rs
 msgid "🔒 Full Themes"
 msgstr "🔒 Полные темы"
 
@@ -3177,6 +3271,111 @@ msgstr "Обои шире, чем выше, — для обычного мони
 msgid ""
 "Wallpapers taller than wide — for a screen turned upright or for a phone"
 msgstr "Обои выше, чем шире, — для повёрнутого вертикально экрана или телефона"
+
+#: rust/rexon-core/src/appearance_page.rs
+msgid "⏳ Loading the original picture…"
+msgstr "⏳ Загружаю оригинал…"
+
+#. TRANSLATORS: large picture view; %1 is a file size ("6.4 MiB").
+#: rust/rexon-core/src/appearance_page.rs
+msgid "⏳ Loading the original picture (%1)…"
+msgstr "⏳ Загружаю оригинал (%1)…"
+
+#: rust/rexon-core/src/appearance_page.rs
+msgid "Store preview %1 × %2; the original — after installing"
+msgstr "Превью магазина %1 × %2; оригинал — после установки"
+
+#: rust/rexon-core/src/appearance_page.rs
+msgid "Store preview; the original — after installing"
+msgstr "Превью магазина; оригинал — после установки"
+
+#: rust/rexon-core/src/appearance_page.rs
+msgid "Original %1 × %2"
+msgstr "Оригинал %1 × %2"
+
+#: rust/rexon-core/src/archive_pictures.rs
+msgid "Rexon can't open this kind of archive, so it can't show the pictures."
+msgstr ""
+"Rexon не умеет открывать архивы такого вида, поэтому не может показать "
+"картинки."
+
+#: rust/rexon-core/src/archive_pictures.rs
+msgid "The archive is too large to download for a preview (%1)."
+msgstr "Архив слишком большой, чтобы скачивать его ради просмотра (%1)."
+
+#. TRANSLATORS: %1 and %2 are sizes ("890 MB", "300 MB").
+#: rust/rexon-core/src/archive_pictures.rs
+msgid "Not enough free disk space: the archive needs %1, %2 is free."
+msgstr "Мало места на диске: архиву нужно %1, свободно %2."
+
+#: rust/rexon-core/src/archive_pictures.rs
+msgid ""
+"Couldn't download the archive — check your internet connection and try again."
+msgstr ""
+"Не удалось скачать архив — проверьте подключение к интернету и попробуйте "
+"ещё раз."
+
+#: rust/rexon-core/src/archive_pictures.rs
+msgid "Download cancelled."
+msgstr "Скачивание отменено."
+
+#: rust/rexon-core/src/archive_pictures.rs
+msgid ""
+"The archive is damaged or incomplete — the pictures can't be taken out of it."
+msgstr "Архив повреждён или скачан не целиком — картинки из него не достать."
+
+#: rust/rexon-core/src/archive_pictures.rs
+msgid "There are no wallpapers in this archive."
+msgstr "В этом архиве нет обоев."
+
+#. TRANSLATORS: %1 and %2 are sizes, %3 a percentage.
+#: rust/rexon-core/src/archive_pictures.rs
+msgid "Downloading the archive: %1 of %2 (%3%)"
+msgstr "Скачиваю архив: %1 из %2 (%3%)"
+
+#: rust/rexon-core/src/archive_pictures.rs
+msgid "Downloading the archive: %1"
+msgstr "Скачиваю архив: %1"
+
+#: rust/rexon-core/src/archive_pictures.rs
+msgid "Taking the pictures out of the archive…"
+msgstr "Достаю картинки из архива…"
+
+#: rust/rexon-core/src/archive_pictures.rs
+msgid ""
+"This set's pictures are only inside its source archive. Nothing is "
+"downloaded until you ask."
+msgstr ""
+"Картинки этого набора есть только внутри его архива с исходниками. Ничего не "
+"скачивается, пока вы не попросите."
+
+#. TRANSLATORS: %1 is a download size ("890 MB").
+#: rust/rexon-core/src/archive_pictures.rs
+msgid "🖼 Show pictures (download %1)"
+msgstr "🖼 Показать картинки (скачать %1)"
+
+#: rust/rexon-core/src/archive_pictures.rs
+msgid "🖼 Show pictures"
+msgstr "🖼 Показать картинки"
+
+#: rust/rexon-core/src/archive_pictures.rs
+msgid ""
+"Rexon will download the package's source archive, take up to %1 wallpapers "
+"out of it into a temporary folder and delete the archive. Nothing is "
+"installed."
+msgstr ""
+"Rexon скачает архив с исходниками пакета, достанет из него до %1 обоев во "
+"временную папку и удалит архив. Ничего не устанавливается."
+
+#. TRANSLATORS: button that cancels a running desktop operation.
+#: rust/rexon-core/src/archive_pictures.rs
+#: rust/rexon-core/src/color_scheme_edit.rs rust/rexon-core/src/link_policy.rs
+#: rust/rexon-core/src/qt_settings.rs rust/rexon-core/src/system_de_exec.rs
+#: rust/rexon-core/src/translator_models.rs rust/rexon-core/src/widget_shot.rs
+#: rust/rexon-gui/src/axon_actions.rs
+#: rust/rexon-gui/qml/SteamShowcaseSection.qml
+msgid "Cancel"
+msgstr "Отменить"
 
 #: rust/rexon-core/src/aur.rs
 msgid "Font sample — after installation"
@@ -3695,7 +3894,8 @@ msgstr ""
 "Rexon ставит пакеты AUR по одному — этот начнётся, когда закончится "
 "предыдущий."
 
-#: rust/rexon-core/src/aur_install.rs rust/rexon-core/src/system_plan.rs
+#: rust/rexon-core/src/aur_install.rs rust/rexon-core/src/journal_lint.rs
+#: rust/rexon-core/src/system_plan.rs
 msgid "✅ already installed: %1"
 msgstr "✅ уже установлено: %1"
 
@@ -4413,7 +4613,8 @@ msgstr ""
 msgid "Resolution"
 msgstr "Разрешение"
 
-#: rust/rexon-core/src/axon_window.rs
+#. TRANSLATORS: "About Rexon" → credits; %1 is the author's name or nickname (hypengw), keep it as is.
+#: rust/rexon-core/src/axon_window.rs rust/rexon-core/src/window_menu.rs
 msgid "Author: %1"
 msgstr "Автор: %1"
 
@@ -4584,7 +4785,7 @@ msgstr "Цветовые схемы"
 #: rust/rexon-core/src/categories.rs
 msgctxt "appearance section"
 msgid "Window Decorations (Aurorae)"
-msgstr "Окна (Aurorae)"
+msgstr "Рамки окон (Aurorae)"
 
 #: rust/rexon-core/src/categories.rs rust/rexon-core/src/themes.rs
 msgctxt "appearance section"
@@ -4811,7 +5012,7 @@ msgid ""
 "that opens before applying says what carries over."
 msgstr ""
 "Темы %1 идут первыми и применяются целиком — так же, как их применяет сам "
-"%1. Ниже — пакеты Plasma: их Rexon применяет по частям — цвета, оформление "
+"%1. Ниже — пакеты Plasma: их Rexon применяет по частям — цвета, стиль "
 "приложений, значки, курсоры, шрифты и кнопки заголовка; окно перед "
 "применением говорит, что переносится."
 
@@ -4908,7 +5109,7 @@ msgstr ""
 #: rust/rexon-core/src/categories.rs
 msgctxt "appearance section"
 msgid "Login Screen"
-msgstr "Экран входа в систему"
+msgstr "Экран входа"
 
 #: rust/rexon-core/src/categories.rs
 msgctxt "appearance section"
@@ -5312,10 +5513,10 @@ msgstr "Без окна (работает и в текстовой консол�
 msgid "find out why the login screen doesn't start (changes nothing)"
 msgstr "узнать, почему не поднимается экран входа (ничего не меняет)"
 
-#. TRANSLATORS: `rexon --help`, explains the --recover-kde option.
+#. TRANSLATORS: `rexon --help`, explains the --recover option.
 #: rust/rexon-core/src/cli.rs
-msgid "roll back a broken Plasma look to the standard one"
-msgstr "вернуть сломанное оформление Plasma к стандартному"
+msgid "roll back a broken desktop look to the standard one"
+msgstr "вернуть сломанное оформление рабочего стола к стандартному"
 
 #. TRANSLATORS: `rexon --help`, explains the --session-guard-restore option.
 #: rust/rexon-core/src/cli.rs
@@ -5497,15 +5698,6 @@ msgstr "Текст"
 msgid "Save"
 msgstr "Сохранить"
 
-#. TRANSLATORS: button that cancels a running desktop operation.
-#: rust/rexon-core/src/color_scheme_edit.rs rust/rexon-core/src/link_policy.rs
-#: rust/rexon-core/src/qt_settings.rs rust/rexon-core/src/system_de_exec.rs
-#: rust/rexon-core/src/translator_models.rs rust/rexon-core/src/widget_shot.rs
-#: rust/rexon-gui/src/axon_actions.rs
-#: rust/rexon-gui/qml/SteamShowcaseSection.qml
-msgid "Cancel"
-msgstr "Отменить"
-
 #: rust/rexon-core/src/color_scheme_edit.rs
 msgid ""
 "The scheme is saved to your color schemes and appears in the list; apply it "
@@ -5580,7 +5772,7 @@ msgstr "шрифты Ubuntu"
 
 #: rust/rexon-core/src/compliance.rs
 msgid "MATE panel add-ons and system tray icons (from the AUR)"
-msgstr "дополнения панели MATE и значки области уведомлений (из AUR)"
+msgstr "дополнения панели MATE и значки в лотке (из AUR)"
 
 #: rust/rexon-core/src/compliance.rs
 msgid "MATE Menu in place of the Brisk menu (from the AUR)"
@@ -6030,14 +6222,55 @@ msgstr ""
 msgid "Add this line to %1 yourself: %2"
 msgstr "Добавьте эту строку в %1 вручную: %2"
 
-#. TRANSLATORS: %1 is a window manager name (Sway, Hyprland…).
-#: rust/rexon-core/src/conky_autostart.rs
-msgid ""
-"%1 doesn't start programs from the common startup list, and the path of this "
-"widget has characters its settings file can't hold."
-msgstr ""
-"%1 не запускает программы из общего списка автозапуска, а в пути к этому "
-"виджету есть знаки, которых его файл настроек не удержит."
+#. TRANSLATORS: Notification title after login; %1 is a program name (Rexon, "Conky — Clock"…).
+#: rust/rexon-core/src/compositor_autostart.rs
+msgid "Autostart of %1 isn't working correctly"
+msgstr "Автозапуск %1 работает неправильно"
+
+#. TRANSLATORS: Why — in the autostart notification; %1 is a program name.
+#: rust/rexon-core/src/compositor_autostart.rs
+msgid "%1 didn't start when you logged in."
+msgstr "%1 не запустился при входе в систему."
+
+#. TRANSLATORS: Why — in the autostart notification; %1 is a program name, %2 a number (2, 3…).
+#: rust/rexon-core/src/compositor_autostart.rs
+msgid "%1 started %2 times when you logged in instead of once."
+msgstr "При входе в систему %1 запустился несколько раз (%2) вместо одного."
+
+#. TRANSLATORS: In the autostart notification, after the reason.
+#: rust/rexon-core/src/compositor_autostart.rs
+msgid "Rexon tried to fix this by itself, but it didn't help."
+msgstr "Rexon пытался исправить это сам, но это не помогло."
+
+#. TRANSLATORS: In the autostart notification, after the reason.
+#: rust/rexon-core/src/compositor_autostart.rs
+msgid "Rexon couldn't fix this by itself."
+msgstr "Rexon не смог исправить это сам."
+
+#. TRANSLATORS: In the autostart notification: what to do next.
+#: rust/rexon-core/src/compositor_autostart.rs
+msgid "Copy the report and send it to the Rexon developer."
+msgstr "Скопируйте отчёт и отправьте его разработчику Rexon."
+
+#. TRANSLATORS: Button in the autostart notification.
+#: rust/rexon-core/src/compositor_autostart.rs
+msgid "Copy report"
+msgstr "Скопировать отчёт"
+
+#. TRANSLATORS: Shown when the notification can't have buttons; %1 is a file path.
+#: rust/rexon-core/src/compositor_autostart.rs
+msgid "The report is saved in %1."
+msgstr "Отчёт сохранён в %1."
+
+#. TRANSLATORS: Notification after pressing "Copy report".
+#: rust/rexon-core/src/compositor_autostart.rs
+msgid "The report is copied. Paste it into a message to the Rexon developer."
+msgstr "Отчёт скопирован. Вставьте его в сообщение разработчику Rexon."
+
+#. TRANSLATORS: Notification after pressing "Copy report" when copying failed; %1 is a file path.
+#: rust/rexon-core/src/compositor_autostart.rs
+msgid "Couldn't copy the report. It is saved in %1."
+msgstr "Не удалось скопировать отчёт. Он сохранён в %1."
 
 #: rust/rexon-core/src/conky_autostart.rs
 msgid "Wait before starting, seconds"
@@ -6734,8 +6967,8 @@ msgid ""
 msgstr ""
 "Чтобы видеть превью виджетов, установите пакет %1 средствами вашей системы."
 
-#: rust/rexon-core/src/conky_preview.rs rust/rexon-core/src/qt_compare.rs
-#: rust/rexon-core/src/qt_desktops.rs
+#: rust/rexon-core/src/conky_preview.rs rust/rexon-core/src/conky_safety.rs
+#: rust/rexon-core/src/qt_compare.rs rust/rexon-core/src/qt_desktops.rs
 msgid "📦 Install"
 msgstr "📦 Установить"
 
@@ -6816,6 +7049,14 @@ msgstr ""
 #: rust/rexon-core/src/conky_procs.rs
 msgid "Part %1 (%2)"
 msgstr "Часть %1 (%2)"
+
+#. TRANSLATORS: a Conky widget part named by what it shows (%1)
+#. and, to tell it from a twin, by its file (%2):
+#. "System overview (Skyrim Conky)".
+#: rust/rexon-core/src/conky_procs.rs
+msgctxt "conky part label"
+msgid "%1 (%2)"
+msgstr "%1 (%2)"
 
 #: rust/rexon-core/src/conky_procs.rs
 msgid "▶️ Running"
@@ -6937,6 +7178,11 @@ msgstr "останавливает запущенные программы"
 #: rust/rexon-core/src/conky_safety.rs
 msgid "runs scripts: %1"
 msgstr "запускает сценарии: %1"
+
+#. TRANSLATORS: %1 is a list of Conky settings files (clock.rc, net.rc) — each one a widget window.
+#: rust/rexon-core/src/conky_safety.rs
+msgid "starts Conky windows: %1"
+msgstr "запускает окна Conky: %1"
 
 #. TRANSLATORS: %1 is a list of program names (sensors, nvidia-smi).
 #: rust/rexon-core/src/conky_safety.rs
@@ -7112,15 +7358,42 @@ msgid "“%1” stays off: you didn't allow it to run commands."
 msgstr "«%1» не включено: вы не разрешили ему выполнять команды."
 
 #: rust/rexon-core/src/conky_safety.rs
+msgid "Needs the program %1 — not installed."
+msgid_plural "Needs the programs %1 — not installed."
+msgstr[0] "Нужна программа %1 — не установлена."
+msgstr[1] "Нужны программы %1 — не установлены."
+msgstr[2] "Нужны программы %1 — не установлены."
+
+#: rust/rexon-core/src/conky_safety.rs
+msgid "%1 is only in the AUR — install it yourself, for example: %2."
+msgid_plural "%1 are only in the AUR — install them yourself, for example: %2."
+msgstr[0] "%1 есть только в AUR — установите её сами, например: %2."
+msgstr[1] "%1 есть только в AUR — установите их сами, например: %2."
+msgstr[2] "%1 есть только в AUR — установите их сами, например: %2."
+
+#. TRANSLATORS: %1 is a list of programs.
+#: rust/rexon-core/src/conky_safety.rs
+msgid "Install %1 yourself and start the widget again."
+msgstr "Установите %1 сами и запустите виджет снова."
+
+#: rust/rexon-core/src/conky_safety.rs
+msgid "Rexon doesn't know which package has %1 — install it yourself."
+msgid_plural ""
+"Rexon doesn't know which packages have %1 — install them yourself."
+msgstr[0] "Rexon не знает, в каком пакете есть %1, — установите её сами."
+msgstr[1] "Rexon не знает, в каких пакетах есть %1, — установите их сами."
+msgstr[2] "Rexon не знает, в каких пакетах есть %1, — установите их сами."
+
+#: rust/rexon-core/src/conky_safety.rs
+msgid "Installation failed: %1."
+msgstr "Установка не удалась: %1."
+
+#: rust/rexon-core/src/conky_safety.rs
 msgid "⚠️ Without the program %2 the widget “%1” doesn't fully work."
 msgid_plural "⚠️ Without the programs %2 the widget “%1” doesn't fully work."
 msgstr[0] "⚠️ Без программы %2 виджет «%1» работает не полностью."
 msgstr[1] "⚠️ Без программ %2 виджет «%1» работает не полностью."
 msgstr[2] "⚠️ Без программ %2 виджет «%1» работает не полностью."
-
-#: rust/rexon-core/src/conky_safety.rs
-msgid "Installation failed: %1."
-msgstr "Установка не удалась: %1."
 
 #: rust/rexon-core/src/conky_safety.rs
 msgid ""
@@ -7135,11 +7408,6 @@ msgstr[1] ""
 "%1 есть только в AUR — установите их (например, %2) и запустите виджет снова."
 msgstr[2] ""
 "%1 есть только в AUR — установите их (например, %2) и запустите виджет снова."
-
-#. TRANSLATORS: %1 is a list of programs.
-#: rust/rexon-core/src/conky_safety.rs
-msgid "Install %1 yourself and start the widget again."
-msgstr "Установите %1 сами и запустите виджет снова."
 
 #: rust/rexon-core/src/conky_safety.rs
 msgid "Stop the widget, press “%1” again and enter the password to install it."
@@ -7188,6 +7456,17 @@ msgstr[2] "Включите «%1» ещё раз и введите пароль,
 #: rust/rexon-core/src/conky_safety.rs
 msgid "⚠️ The widget's files are missing: %1."
 msgstr "⚠️ Нет файлов виджета: %1."
+
+#. TRANSLATORS: %1 is a folder name the widget's files refer to
+#. (“skyrim”), %2 the list of folders with that name inside the widget.
+#: rust/rexon-core/src/conky_safety.rs
+msgid ""
+"The widget's files refer to the folder “%1”, and the widget has several of "
+"them (%2): Rexon can't tell which one the author meant, so it left those "
+"paths as they were."
+msgstr ""
+"Файлы виджета ссылаются на папку «%1», а в виджете их несколько (%2): Rexon "
+"не может понять, какую имел в виду автор, и оставил эти пути как есть."
 
 #: rust/rexon-core/src/conky_scan.rs
 msgid "🔎 Found on disk"
@@ -7533,6 +7812,198 @@ msgstr ""
 "✏️ Conky Studio запускается. Чтобы изменить «%1», откройте там проект темы "
 "(Проект → Открыть проект…) и перезапустите виджет."
 
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Time"
+msgstr "Время"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "System"
+msgstr "Система"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Processor"
+msgstr "Процессор"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Memory"
+msgstr "Память"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Disks"
+msgstr "Диски"
+
+#
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Network"
+msgstr "Сеть"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Battery"
+msgstr "Батарея"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Sensors"
+msgstr "Датчики"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Graphics card"
+msgstr "Видеокарта"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Weather"
+msgstr "Погода"
+
+#. TRANSLATORS: %1 is a music player program ("Exaile").
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Player %1"
+msgstr "Плеер %1"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Music"
+msgstr "Музыка"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Volume"
+msgstr "Громкость"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Mail"
+msgstr "Почта"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "Updates"
+msgstr "Обновления"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "News"
+msgstr "Новости"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "time"
+msgstr "время"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "system"
+msgstr "система"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "processor"
+msgstr "процессор"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "memory"
+msgstr "память"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "disks"
+msgstr "диски"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "network"
+msgstr "сеть"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "battery"
+msgstr "батарея"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "sensors"
+msgstr "датчики"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "graphics card"
+msgstr "видеокарта"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "weather"
+msgstr "погода"
+
+#. TRANSLATORS: %1 is a music player program ("Exaile").
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "player %1"
+msgstr "плеер %1"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "music"
+msgstr "музыка"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "volume"
+msgstr "громкость"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "mail"
+msgstr "почта"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "updates"
+msgstr "обновления"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label, not first"
+msgid "news"
+msgstr "новости"
+
+#. TRANSLATORS: a label of a Conky widget part from two topics:
+#. "Disks and Wi-Fi". %1 is a topic in its first form, %2 in the "not first" one.
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "%1 and %2"
+msgstr "%1 и %2"
+
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "System overview"
+msgstr "Обзор системы"
+
+#. TRANSLATORS: a label of a Conky widget part from three topics:
+#. "Memory, network and processor".
+#: rust/rexon-core/src/conky_topics.rs
+msgctxt "conky part label"
+msgid "%1, %2 and %3"
+msgstr "%1, %2 и %3"
+
 #: rust/rexon-core/src/constants.rs
 msgid "GTK Theme"
 msgstr "Тема GTK"
@@ -7555,7 +8026,7 @@ msgstr "KDE Цвета"
 
 #: rust/rexon-core/src/constants.rs rust/rexon-core/src/kdecoration.rs
 msgid "Window Decorations"
-msgstr "Декорации окон"
+msgstr "Рамки окон"
 
 #: rust/rexon-core/src/constants.rs
 msgid "Login Screen"
@@ -7563,7 +8034,7 @@ msgstr "Экран входа"
 
 #: rust/rexon-core/src/constants.rs
 msgid "Boot Splash"
-msgstr "Загрузочный экран"
+msgstr "Заставка загрузки"
 
 #: rust/rexon-core/src/constants.rs
 msgid "Conky Widget"
@@ -7607,7 +8078,7 @@ msgstr "Плагин обоев Plasma"
 
 #: rust/rexon-core/src/constants.rs
 msgid "KDE Splash Screen"
-msgstr "Заставка KDE"
+msgstr "Сплэш-экран KDE"
 
 #: rust/rexon-core/src/constants.rs
 msgid "Lock Screen"
@@ -7671,7 +8142,7 @@ msgstr "Плагин"
 
 #: rust/rexon-core/src/constants.rs
 msgid "Static"
-msgstr "Статические"
+msgstr "Статичные"
 
 #: rust/rexon-core/src/constants.rs
 msgid "Animated (GIF)"
@@ -8070,6 +8541,23 @@ msgstr "Cinnamon подхватит это после повторного вх�
 
 #: rust/rexon-core/src/de_apply.rs
 msgid ""
+"⚠️ The widget looked for its files in another folder; Rexon fixed the paths "
+"(%n place). Worth telling the widget's author."
+msgid_plural ""
+"⚠️ The widget looked for its files in another folder; Rexon fixed the paths "
+"(%n places). Worth telling the widget's author."
+msgstr[0] ""
+"⚠️ Виджет искал свои файлы в другой папке, Rexon поправил пути (%n место). "
+"Стоит сообщить автору виджета."
+msgstr[1] ""
+"⚠️ Виджет искал свои файлы в другой папке, Rexon поправил пути (%n места). "
+"Стоит сообщить автору виджета."
+msgstr[2] ""
+"⚠️ Виджет искал свои файлы в другой папке, Rexon поправил пути (%n мест). "
+"Стоит сообщить автору виджета."
+
+#: rust/rexon-core/src/de_apply.rs
+msgid ""
 "This Conky widget has no settings file (conky.conf) — there's nothing to "
 "start."
 msgstr ""
@@ -8222,8 +8710,8 @@ msgid ""
 "the window that opens before applying says what carries over."
 msgstr ""
 "Глобальная тема — пакет Plasma. Здесь Rexon применяет её по частям — цвета, "
-"оформление приложений, значки, курсоры, шрифты и кнопки заголовка; окно "
-"перед применением говорит, что переносится."
+"стиль приложений, значки, курсоры, шрифты и кнопки заголовка; окно перед "
+"применением говорит, что переносится."
 
 #. TRANSLATORS: Outside Plasma: the Color Schemes section note (GTK apps can't see KDE color schemes).
 #: rust/rexon-core/src/de_customization.rs
@@ -8677,7 +9165,7 @@ msgstr ""
 "ставится Treeland, но не включается: экран входа остаётся ваш. Deepin "
 "запускается только из DDM — под другим экраном входа пункт «Treeland User» "
 "показывает одни обои, без панели. Чтобы пользоваться Deepin, сделайте DDM "
-"основным в «Оформление» → «Экран входа в систему» → «Менеджер входа» и "
+"основным в «Оформление» → «Экран входа» → «Менеджер входа» и "
 "перезагрузитесь.\n"
 "\n"
 "Пароль спросят один раз; если сборка займёт больше нескольких минут, перед "
@@ -8745,8 +9233,8 @@ msgstr ""
 "пересобрать его можно одной кнопкой.\n"
 "• Deepin на Treeland запускается только из собственного экрана входа — DDM: "
 "под другим пункт «Treeland User» показывает одни обои. Чтобы пользоваться "
-"Deepin, сделайте DDM основным в «Оформление» → «Экран входа в систему» → "
-"«Менеджер входа» и перезагрузитесь.\n"
+"Deepin, сделайте DDM основным в «Оформление» → «Экран входа» → «Менеджер "
+"входа» и перезагрузитесь.\n"
 "\n"
 "Пароль спросят один раз; если сборка займёт больше нескольких минут, перед "
 "установкой его могут спросить ещё раз."
@@ -8759,8 +9247,8 @@ msgid ""
 "Treeland there."
 msgstr ""
 "Deepin запускается только из собственного экрана входа — DDM. Чтобы "
-"попробовать, сделайте DDM основным в «Оформление» → «Экран входа в систему» "
-"→ «Менеджер входа», перезагрузитесь и выберите в нём Treeland."
+"попробовать, сделайте DDM основным в «Оформление» → «Экран входа» → "
+"«Менеджер входа», перезагрузитесь и выберите в нём Treeland."
 
 #: rust/rexon-core/src/deepin_treeland.rs
 msgid "🛠 Update the Treeland build"
@@ -9348,7 +9836,7 @@ msgstr "эффекты окон KWin"
 
 #: rust/rexon-core/src/distro_looks.rs
 msgid "the Plasma splash screen after login"
-msgstr "заставку Plasma после входа"
+msgstr "сплэш-экран Plasma после входа"
 
 #: rust/rexon-core/src/distro_looks.rs
 msgid "the Plasma lock screen picture"
@@ -9455,19 +9943,56 @@ msgid "the programs it needs are not in this system's repositories"
 msgstr "нужных программ нет в репозиториях этой системы"
 
 #: rust/rexon-core/src/distro_looks.rs
+msgid "there is no AUR helper (yay or paru)"
+msgstr "нет помощника AUR (yay или paru)"
+
+#: rust/rexon-core/src/distro_looks.rs
+msgid "Compiz works only in an X11 session"
+msgstr "Compiz работает только в сеансе X11"
+
+#: rust/rexon-core/src/distro_looks.rs
+msgid ""
+"%1 has no maintainer in AUR: nobody keeps it up to date, and it may fail to "
+"build"
+msgstr ""
+"у %1 в AUR нет сопровождающего: пакет никто не обновляет, и сборка может не "
+"пройти"
+
+#: rust/rexon-core/src/distro_looks.rs
+msgid "Rexon has not checked the AUR package %1 yet, so it does not build it"
+msgstr "Rexon ещё не проверил пакет AUR %1, поэтому не собирает его"
+
+#: rust/rexon-core/src/distro_looks.rs
 msgid ""
 "“%1” can't be applied on this desktop: its required part “%2” is missing. %3"
 msgstr ""
 "«%1» нельзя применить на этом рабочем столе: нет обязательной части «%2». %3"
 
 #: rust/rexon-core/src/distro_looks.rs
-msgid ""
-"it needs %1 from the AUR, and Rexon does not build AUR packages by itself"
-msgstr "нужен %1 из AUR, а пакеты AUR Rexon сам не собирает"
+msgid "%1 is already provided by %2, and Rexon does not replace it"
+msgstr "%1 уже предоставляет %2, и Rexon его не заменяет"
+
+#: rust/rexon-core/src/distro_looks.rs
+msgid "it needs %1 from the AUR: %2"
+msgstr "нужен %1 из AUR: %2"
 
 #: rust/rexon-core/src/distro_looks.rs
 msgid "“%1” was not applied: %2 — %3."
 msgstr "«%1» не применён: %2 — %3."
+
+#. TRANSLATORS: %1 is a package name, %2 the reason it didn't install.
+#: rust/rexon-core/src/distro_looks.rs rust/rexon-core/src/mate_panel.rs
+msgid "%1 wasn't installed: %2."
+msgstr "%1 не установлен: %2."
+
+#: rust/rexon-core/src/distro_looks.rs rust/rexon-core/src/mate_panel.rs
+msgid ""
+"%1 is not installed — the standard MATE menu button will be used instead."
+msgstr "%1: не установлено — вместо этого будет обычная кнопка меню MATE."
+
+#: rust/rexon-core/src/distro_looks.rs
+msgid "%1 was not built from the AUR (%2), so what it gives is left out."
+msgstr "%1 не собран из AUR (%2), поэтому то, что он даёт, пропущено."
 
 #: rust/rexon-core/src/distro_looks.rs
 msgid "“%1” was not applied: %2"
@@ -9485,10 +10010,6 @@ msgstr "Rexon удалил то, что поставил: %1."
 #: rust/rexon-core/src/distro_looks.rs
 msgid "Rexon could not remove what it had installed (%1): %2"
 msgstr "Rexon не смог удалить то, что поставил (%1): %2"
-
-#: rust/rexon-core/src/distro_looks.rs
-msgid "%1 was not built from the AUR (%2), so what it gives is left out."
-msgstr "%1 не собран из AUR (%2), поэтому то, что он даёт, пропущено."
 
 #: rust/rexon-core/src/distro_looks.rs
 msgid "the look wants to write outside your home folder: %1"
@@ -9511,13 +10032,14 @@ msgstr "«%1» применён."
 msgid "Skipped: %1 — %2"
 msgstr "Пропущено: %1 — %2"
 
+#. TRANSLATORS: %1 is a list of AUR packages, %2 the reason they aren't built.
 #: rust/rexon-core/src/distro_looks.rs
 msgid ""
-"Rexon does not build AUR packages by itself. If you want the missing parts, "
-"install them yourself and apply the look again: %1"
+"Not built from AUR: %1 — %2. If you want what it gives, install it yourself "
+"and apply the look again."
 msgstr ""
-"Пакеты AUR Rexon сам не собирает. Если нужны недостающие части, поставьте их "
-"сами и примените образ ещё раз: %1"
+"Не собрано из AUR: %1 — %2. Если нужно то, что это даёт, поставьте сами и "
+"примените образ ещё раз."
 
 #: rust/rexon-core/src/distro_looks.rs
 msgid "unsafe path in the look: %1"
@@ -9591,10 +10113,6 @@ msgid ""
 msgstr ""
 "Программы, поставленные для него, остаются; если не нужны, удалите их сами: "
 "%1"
-
-#: rust/rexon-core/src/distro_looks.rs
-msgid "there is no AUR helper (yay or paru)"
-msgstr "нет помощника AUR (yay или paru)"
 
 #: rust/rexon-core/src/distro_looks.rs
 msgid "couldn't download %1"
@@ -9873,6 +10391,50 @@ msgstr ""
 
 #: rust/rexon-core/src/engine_update.rs
 msgid ""
+"The waywallen wallpaper engine on this computer is installed from Flathub "
+"(Flatpak). It is updated together with your other Flatpak apps (in Discover "
+"or GNOME Software), so Rexon does not download a second copy of it."
+msgstr ""
+"Движок обоев waywallen на этом компьютере установлен из Flathub (Flatpak). "
+"Он обновляется вместе с другими приложениями Flatpak (в Discover или GNOME "
+"Software), поэтому Rexon не скачивает вторую копию."
+
+#: rust/rexon-core/src/engine_update.rs
+msgid ""
+"An old copy of %1 (version %2, %3) is left in your home folder. The system "
+"already has version %4 and keeps it up to date, so this copy only takes up "
+"space. Rexon did not install it, so it asks before removing it."
+msgstr ""
+"В домашней папке осталась старая копия %1 (версия %2, %3). В системе уже "
+"есть версия %4, и система сама её обновляет, поэтому эта копия только "
+"занимает место. Её ставил не Rexon, поэтому перед удалением он спрашивает "
+"вас."
+
+#: rust/rexon-core/src/engine_update.rs
+msgid "Remove the old copy"
+msgid_plural "Remove the old copies"
+msgstr[0] "Удалить старую копию"
+msgstr[1] "Удалить старые копии"
+msgstr[2] "Удалить старые копии"
+
+#: rust/rexon-core/src/engine_update.rs
+msgid "Old copy removed"
+msgstr "Старая копия удалена"
+
+#: rust/rexon-core/src/engine_update.rs
+msgid ""
+"The old copy of %1 (version %2) was removed from your home folder: the "
+"system has version %3. Freed: %4."
+msgstr ""
+"Из домашней папки удалена старая копия %1 (версия %2): в системе есть версия "
+"%3. Освобождено: %4."
+
+#: rust/rexon-core/src/engine_update.rs
+msgid "Could not remove the old copy of %1: %2"
+msgstr "Не удалось удалить старую копию %1: %2"
+
+#: rust/rexon-core/src/engine_update.rs
+msgid ""
 "waywallen version unknown (the daemon is not running) — cannot check plugin "
 "compatibility"
 msgstr ""
@@ -9977,6 +10539,14 @@ msgid "File not found: %1"
 msgstr "Файл не найден: %1"
 
 #: rust/rexon-core/src/ext_exec.rs
+msgid "“%1” is damaged or isn't a Windows theme file"
+msgstr "«%1» повреждён или это не файл темы Windows"
+
+#: rust/rexon-core/src/ext_exec.rs
+msgid "The original files were not kept: %1"
+msgstr "Исходные файлы не сохранены: %1"
+
+#: rust/rexon-core/src/ext_exec.rs
 msgid "The file is damaged or is not an .rxn archive"
 msgstr "Файл повреждён или не является архивом .rxn"
 
@@ -10021,6 +10591,10 @@ msgstr ""
 #: rust/rexon-core/src/ext_exec.rs
 msgid "Cursors “%1” updated"
 msgstr "Курсоры «%1» обновлены"
+
+#: rust/rexon-core/src/ext_exec.rs
+msgid "Couldn't remove the extension's folder: %1"
+msgstr "Не удалось удалить папку расширения: %1"
 
 #. TRANSLATORS: shown in the status line after the "couldn't switch
 #. the extension" prefix; %1 is the extension id.
@@ -10314,6 +10888,23 @@ msgstr "Сторож игрового режима поставлен: %1"
 msgid "Game mode guard is removed."
 msgstr "Сторож игрового режима убран."
 
+#: rust/rexon-core/src/github_api.rs
+msgid ""
+"GitHub answers a program without an account at most %1 times an hour, and "
+"this hour's requests are used up. Try again in an hour."
+msgstr ""
+"Программе без учётной записи GitHub отвечает не больше %1 раз в час, и "
+"запросы этого часа закончились. Попробуйте через час."
+
+#. TRANSLATORS: %1 is a number of requests (60), %2 a time of day (14:35).
+#: rust/rexon-core/src/github_api.rs
+msgid ""
+"GitHub answers a program without an account at most %1 times an hour, and "
+"this hour's requests are used up. It will work again after %2."
+msgstr ""
+"Программе без учётной записи GitHub отвечает не больше %1 раз в час, и "
+"запросы этого часа закончились. Снова заработает после %2."
+
 #: rust/rexon-core/src/global_save.rs
 msgid "right: %1"
 msgstr "справа: %1"
@@ -10457,7 +11048,7 @@ msgstr "Plasma не отдала раскладку своих панелей"
 
 #: rust/rexon-core/src/global_save.rs
 msgid "the splash screen is turned off"
-msgstr "заставка отключена"
+msgstr "сплэш-экран отключён"
 
 #: rust/rexon-core/src/global_save.rs
 msgid "nothing is set on this desktop"
@@ -10916,6 +11507,14 @@ msgid "Unsupported format: %1"
 msgstr "Неподдерживаемый формат: %1"
 
 #: rust/rexon-core/src/importers.rs
+msgid ""
+"Couldn't unpack the .themepack: the file is damaged or incomplete. Download "
+"it again."
+msgstr ""
+"Не удалось распаковать .themepack: файл повреждён или скачан не полностью. "
+"Скачайте его заново."
+
+#: rust/rexon-core/src/importers.rs
 msgid "Couldn't unpack the .themepack. %1"
 msgstr "Не удалось распаковать .themepack. %1"
 
@@ -10970,6 +11569,14 @@ msgid "Imported from a .gadget"
 msgstr "Импорт из .gadget"
 
 #: rust/rexon-core/src/importers.rs
+msgid "Couldn't unpack the .themepack to keep its originals"
+msgstr "Не удалось распаковать .themepack, чтобы сохранить исходные файлы"
+
+#: rust/rexon-core/src/importers.rs
+msgid "This theme has no Windows originals to convert again"
+msgstr "У этой темы нет исходных файлов Windows для повторного преобразования"
+
+#: rust/rexon-core/src/importers.rs
 msgid "This cursor theme has no Windows originals to convert again"
 msgstr ""
 "В этой теме курсоров нет оригиналов Windows — переводить заново не из чего"
@@ -11002,6 +11609,14 @@ msgstr "wrestool не найден. %1"
 #: rust/rexon-core/src/importers.rs
 msgid "No .ico icons found"
 msgstr "Значки .ico не найдены"
+
+#. TRANSLATORS: %1 lists the icon files that could not be read.
+#: rust/rexon-core/src/importers.rs
+msgid ""
+"None of the icons could be read — the files are damaged or aren't Windows "
+"icons: %1"
+msgstr ""
+"Ни один значок не прочитан — файлы повреждены или это не значки Windows: %1"
 
 #: rust/rexon-core/src/importers.rs
 msgid "No bitmap resources found in the .msstyles. %1"
@@ -11173,7 +11788,7 @@ msgstr "Цветовая схема"
 #: rust/rexon-core/src/installed_scan.rs
 msgctxt "theme kind"
 msgid "Window Decorations (Aurorae)"
-msgstr "Окна (Aurorae)"
+msgstr "Рамки окон (Aurorae)"
 
 #: rust/rexon-core/src/installed_scan.rs
 msgctxt "theme kind"
@@ -11249,8 +11864,8 @@ msgstr "Менеджер рабочих столов"
 
 #. TRANSLATORS: Menu entry of Rexon: tooltip/description.
 #: rust/rexon-core/src/installer.rs
-msgid "Universal desktop environment manager for Linux"
-msgstr "Универсальный менеджер рабочих столов для Linux"
+msgid "Desktops, themes, wallpapers and widgets in one place"
+msgstr "Рабочие столы, темы, обои и виджеты в одном месте"
 
 #. TRANSLATORS: Search keywords of the menu entry: words separated by ";" and ending with ";". Translate or add words in your language; do not remove the separators.
 #: rust/rexon-core/src/installer.rs
@@ -11272,12 +11887,12 @@ msgstr "Управление резервными копиями"
 msgid "Compare Desktop Environments"
 msgstr "Сравнить рабочие столы"
 
-#. TRANSLATORS: Quick action in the right-click menu of the Rexon menu entry (KDE only).
+#. TRANSLATORS: Quick action in the right-click menu of the Rexon menu entry.
 #: rust/rexon-core/src/installer.rs
 msgid "🛟 Recover desktop appearance (emergency)"
 msgstr "🛟 Восстановить оформление рабочего стола (аварийно)"
 
-#. TRANSLATORS: Separate menu entry (KDE only) for the emergency appearance rollback.
+#. TRANSLATORS: Separate menu entry for the emergency appearance rollback.
 #: rust/rexon-core/src/installer.rs
 msgid "Rexon — Recover desktop appearance"
 msgstr "Rexon — Восстановить оформление рабочего стола"
@@ -11298,8 +11913,8 @@ msgstr ""
 
 #. TRANSLATORS: Search keywords of the emergency rollback entry, separated by ";" and ending with ";".
 #: rust/rexon-core/src/installer.rs
-msgid "rexon;recover;kde;plasma;theme;emergency;"
-msgstr "rexon;восстановить;kde;plasma;тема;аварийный;"
+msgid "rexon;recover;restore;theme;appearance;emergency;"
+msgstr "rexon;восстановить;вернуть;тема;оформление;аварийный;"
 
 #. TRANSLATORS: Name of the system action in the password dialog (polkit): installing an SDDM or Plymouth theme.
 #: rust/rexon-core/src/installer.rs
@@ -11313,13 +11928,14 @@ msgstr "Для установки системной темы требуется
 
 #: rust/rexon-core/src/installer.rs
 msgid ""
-"On this system (for example, Steam Deck) system folders are write-protected "
-"and wiped by every system update. Rexon will be installed into your home "
-"folder so that it survives updates."
+"On this system (for example, SteamOS on Steam Deck or Steam Machine) system "
+"folders are write-protected and wiped by every system update. Rexon will be "
+"installed into your home folder so that it survives updates."
 msgstr ""
-"На этой системе (например, Steam Deck) системные папки защищены от записи, а "
-"их содержимое стирается при обновлении системы. Rexon установится в вашу "
-"домашнюю папку — так он переживёт обновление."
+"На этой системе (например, SteamOS на Steam Deck или Steam Machine) "
+"системные папки защищены от записи, а их содержимое стирается при обновлении "
+"системы. Rexon установится в вашу домашнюю папку — так он переживёт "
+"обновление."
 
 #: rust/rexon-core/src/installer.rs
 msgid "For everyone on this computer"
@@ -11528,11 +12144,10 @@ msgstr ""
 #: rust/rexon-core/src/installer.rs
 msgid ""
 "Permission file: %1\n"
-"Administrators group: %2 (Debian and Ubuntu use their own administrators "
-"group)"
+"Administrators group: %2"
 msgstr ""
 "Файл разрешения: %1\n"
-"Группа администраторов: %2 (в Debian и Ubuntu — своя группа администраторов)"
+"Группа администраторов: %2"
 
 #: rust/rexon-core/src/installer.rs
 msgid ""
@@ -12128,7 +12743,7 @@ msgstr "тема экрана входа (SDDM)"
 #: rust/rexon-core/src/local_install.rs
 msgctxt "content kind"
 msgid "a Plasma splash screen shown after you log in"
-msgstr "заставка входа в Plasma"
+msgstr "сплэш-экран Plasma после входа"
 
 #: rust/rexon-core/src/local_install.rs
 msgctxt "content kind"
@@ -13351,34 +13966,6 @@ msgstr ""
 "индикаторы и кнопки окна."
 
 #: rust/rexon-core/src/mate_panel.rs
-msgid "The “%1” layout needs %2. Install them together with the layout?"
-msgstr "Для раскладки «%1» нужны: %2. Установить их вместе с раскладкой?"
-
-#: rust/rexon-core/src/mate_panel.rs rust/rexon-core/src/theme_watch.rs
-msgid "Packages: %1 (an administrator password may be requested)."
-msgstr "Пакеты: %1 (может понадобиться пароль администратора)."
-
-#: rust/rexon-core/src/mate_panel.rs
-msgid "Built from AUR: %1 — this takes a few minutes."
-msgstr "Собираются из AUR: %1 — это займёт несколько минут."
-
-#: rust/rexon-core/src/mate_panel.rs
-msgid ""
-"%1 has no maintainer in AUR: nobody keeps the package up to date, and it may "
-"fail to build."
-msgstr ""
-"У %1 в AUR нет сопровождающего: пакет никто не обновляет, и сборка может не "
-"пройти."
-
-#: rust/rexon-core/src/mate_panel.rs
-msgid "“No” — the parts from AUR are replaced, as described under the layout."
-msgstr "«Нет» — части из AUR заменятся, как написано под раскладкой."
-
-#: rust/rexon-core/src/mate_panel.rs
-msgid "Install the missing parts?"
-msgstr "Установить недостающие части?"
-
-#: rust/rexon-core/src/mate_panel.rs
 msgid ""
 "The “%1” layout wasn't applied: it needs %2, which isn't installed. Apply "
 "the layout again and enter the password to install it."
@@ -13406,16 +13993,6 @@ msgid ""
 "⚠️ MATE panel: layout “%1” applied, but not all of its parts were installed."
 msgstr ""
 "⚠️ Панель MATE: раскладка «%1» применена, но не все её части установились."
-
-#. TRANSLATORS: %1 is a package name, %2 the reason it didn't install.
-#: rust/rexon-core/src/mate_panel.rs
-msgid "%1 wasn't installed: %2."
-msgstr "%1 не установлен: %2."
-
-#: rust/rexon-core/src/mate_panel.rs
-msgid ""
-"%1 is not installed — the standard MATE menu button will be used instead."
-msgstr "%1: не установлено — вместо этого будет обычная кнопка меню MATE."
 
 #: rust/rexon-core/src/mate_panel.rs
 msgid "Indicators are not installed — a clock will be shown instead."
@@ -13676,8 +14253,8 @@ msgid ""
 "Only for Plasma: its panels and widgets, Plasma style, window decorations, "
 "splash and lock screens."
 msgstr ""
-"Только для Plasma: её панели и виджеты, стиль Plasma, оформление окон, "
-"заставка и экран блокировки."
+"Только для Plasma: её панели и виджеты, стиль Plasma, рамки окон, сплэш-"
+"экран и экран блокировки."
 
 #: rust/rexon-core/src/native_global.rs
 msgid "After installation the tile shows exactly what this theme brings."
@@ -13787,7 +14364,7 @@ msgid ""
 "Workshop is here too: wallpapers can be downloaded and set right from it."
 msgstr ""
 "Видео и анимированные обои — то же, что Wallpaper Engine на Windows. Здесь "
-"же мастерская: обои можно скачивать и ставить прямо из неё."
+"же Мастерская Steam: обои можно скачивать и ставить прямо из неё."
 
 #: rust/rexon-core/src/onboarding.rs rust/rexon-core/src/tray.rs
 msgid "Desktops"
@@ -13881,6 +14458,178 @@ msgstr "Обучение при первом запуске"
 #: rust/rexon-core/src/onboarding.rs
 msgid "Take the tour again"
 msgstr "Пройти обучение заново"
+
+#: rust/rexon-core/src/packagekit.rs
+msgid "🔑 Waiting for the administrator password…"
+msgstr "🔑 Ожидание пароля администратора…"
+
+#: rust/rexon-core/src/packagekit.rs
+msgid ""
+"⏳ Another program is using the package manager — waiting for it to finish…"
+msgstr ""
+"⏳ Менеджером пакетов сейчас пользуется другая программа — ожидание, пока "
+"она закончит…"
+
+#. TRANSLATORS: PackageKit is the name of a system service; keep it as is.
+#: rust/rexon-core/src/packagekit.rs
+msgid "Installing through the system service PackageKit."
+msgstr "Установка через системную службу PackageKit."
+
+#. TRANSLATORS: PackageKit is the name of a system service; keep it as is.
+#: rust/rexon-core/src/packagekit.rs
+msgid "Removing through the system service PackageKit."
+msgstr "Удаление через системную службу PackageKit."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid ""
+"The package lists couldn't be updated. Installing with the lists already on "
+"this computer."
+msgstr ""
+"Не удалось обновить списки пакетов. Установка идёт по спискам, которые уже "
+"есть на компьютере."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid "The package repositories of this system don't have this package: %1"
+msgid_plural ""
+"The package repositories of this system don't have these packages: %1"
+msgstr[0] "В репозиториях этой системы нет пакета: %1"
+msgstr[1] "В репозиториях этой системы нет пакетов: %1"
+msgstr[2] "В репозиториях этой системы нет пакетов: %1"
+
+#: rust/rexon-core/src/packagekit.rs
+msgid ""
+"This desktop is installed on this system as a package group (%1), and the "
+"PackageKit service can't install package groups. Install the desktop with "
+"the system's own tools (for example, the software center), then return to "
+"Rexon."
+msgstr ""
+"В этой системе рабочий стол ставится группой пакетов (%1), а служба "
+"PackageKit группы пакетов ставить не умеет. Установите рабочий стол "
+"средствами самой системы (например, центром приложений) и вернитесь в Rexon."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid ""
+"These packages come from the AUR, and the PackageKit service can't install "
+"them: %1. The desktop will be installed without them."
+msgstr ""
+"Эти пакеты берутся из AUR, а служба PackageKit их поставить не может: %1. "
+"Рабочий стол будет установлен без них."
+
+#. TRANSLATORS: keep the command in quotes exactly as is.
+#: rust/rexon-core/src/packagekit.rs
+msgid ""
+"Rexon doesn't have permission to install software yet. Allow it once: run "
+"“snap connect rexon:packagekit-control” in a terminal (or turn on this "
+"permission for Rexon in your app store), then try again."
+msgstr ""
+"У Rexon пока нет разрешения устанавливать программы. Разрешите один раз: "
+"выполните в терминале «snap connect rexon:packagekit-control» (или включите "
+"это разрешение для Rexon в магазине приложений) и повторите попытку."
+
+#. TRANSLATORS: PackageKit is the name of a system service; “packagekit” is a package name. Keep both as is.
+#: rust/rexon-core/src/packagekit.rs
+msgid ""
+"Rexon from the Snap Store installs desktops through the system service "
+"PackageKit, and it isn't available on this computer. Install the "
+"“packagekit” package with your system's tools, then try again."
+msgstr ""
+"Rexon из Snap Store устанавливает рабочие столы через системную службу "
+"PackageKit, а на этом компьютере её нет. Установите пакет «packagekit» "
+"средствами своей системы и повторите попытку."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid ""
+"Installing this desktop would remove other packages from the system: %1.\n"
+"\n"
+"The PackageKit service can't ask whether to replace them, so Rexon didn't "
+"start the installation. Nothing was changed."
+msgstr ""
+"Установка этого рабочего стола удалила бы из системы другие пакеты: %1.\n"
+"\n"
+"Служба PackageKit не умеет спрашивать, заменять ли их, поэтому Rexon не стал "
+"начинать установку. Ничего не изменено."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid "Together with the desktop these packages will be removed as well: %1"
+msgstr "Вместе с рабочим столом будут удалены и эти пакеты: %1"
+
+#: rust/rexon-core/src/packagekit.rs
+msgid ""
+"Removing this desktop would also remove packages the system needs: %1. Rexon "
+"didn't start the removal. Nothing was changed."
+msgstr ""
+"Удаление этого рабочего стола затронуло бы пакеты, без которых система не "
+"работает: %1. Rexon не стал начинать удаление. Ничего не изменено."
+
+#: rust/rexon-core/src/packagekit.rs rust/rexon-core/src/system_plan.rs
+msgid "No installed packages to remove"
+msgstr "Нет установленных пакетов для удаления"
+
+#: rust/rexon-core/src/packagekit.rs
+msgid "Rexon couldn't reach the PackageKit service."
+msgstr "Rexon не смог связаться со службой PackageKit."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid "The PackageKit service stopped in the middle of the operation."
+msgstr "Служба PackageKit остановилась посреди операции."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid ""
+"The packages couldn't be downloaded. Check the internet connection and try "
+"again."
+msgstr ""
+"Не удалось скачать пакеты. Проверьте подключение к интернету и попробуйте "
+"ещё раз."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid "There isn't enough free disk space. Free up some space and try again."
+msgstr ""
+"На диске не хватает свободного места. Освободите место и попробуйте ещё раз."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid ""
+"The packages conflict with ones already installed, and the PackageKit "
+"service can't resolve such a conflict by itself."
+msgstr ""
+"Пакеты конфликтуют с уже установленными, а служба PackageKit не умеет сама "
+"разрешать такие конфликты."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid ""
+"The package repositories of this system don't have some of the packages."
+msgstr "В репозиториях этой системы нет части пакетов."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid ""
+"Another program is using the package manager. Wait until it finishes and try "
+"again."
+msgstr ""
+"Менеджером пакетов сейчас пользуется другая программа. Дождитесь, пока она "
+"закончит, и попробуйте ещё раз."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid "The system refused the packages: their signature couldn't be verified."
+msgstr "Система отказалась ставить пакеты: не удалось проверить их подпись."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid "The operation was cancelled."
+msgstr "Операция отменена."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid "The system doesn't allow removing one of these packages."
+msgstr "Система не разрешает удалять один из этих пакетов."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid "The PackageKit service couldn't install the packages."
+msgstr "Службе PackageKit не удалось установить пакеты."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid "The PackageKit service couldn't remove the packages."
+msgstr "Службе PackageKit не удалось удалить пакеты."
+
+#: rust/rexon-core/src/packagekit.rs
+msgid "Details for the author (select, copy and send):"
+msgstr "Подробности для автора (выделите, скопируйте и отправьте):"
 
 #. TRANSLATORS: part of a sentence, %1 is a program name.
 #: rust/rexon-core/src/partial_install.rs
@@ -14435,7 +15184,7 @@ msgid ""
 "The “%1” window decoration doesn't load: it was built for a different "
 "version of the system."
 msgstr ""
-"Оформление окон «%1» не загружается: собрано под другую версию системы."
+"Тема рамок окон «%1» не загружается: собрана под другую версию системы."
 
 #: rust/rexon-core/src/plugin_journal.rs
 msgid "Remove it from the panel or install it again."
@@ -15066,9 +15815,10 @@ msgid "Processor"
 msgstr "Процессор"
 
 #. TRANSLATORS: memory use of a desktop, %1 is a number of megabytes.
+#. TRANSLATORS: a size in megabytes, %1 is the number.
 #. TRANSLATORS: %1 is a size in megabytes.
 #: rust/rexon-core/src/qt_compare.rs rust/rexon-core/src/qt_desktops.rs
-#: rust/rexon-core/src/steam_showcase.rs
+#: rust/rexon-core/src/steam_showcase.rs rust/rexon-core/src/system_plan.rs
 #: rust/rexon-core/src/translator_models.rs
 msgid "%1 MB"
 msgstr "%1 МБ"
@@ -15324,27 +16074,12 @@ msgstr ""
 "запустится, %1 вернётся сам."
 
 #: rust/rexon-core/src/qt_desktops.rs
-msgid ""
-"Compiz is built from the AUR: this takes several minutes, and your system "
-"will ask for your password."
-msgstr ""
-"Compiz собирается из AUR: это займёт несколько минут, система попросит "
-"пароль."
-
-#: rust/rexon-core/src/qt_desktops.rs
 msgid "Covered by the other parts: %1 — %2"
 msgstr "Входит в другие части: %1 — %2"
 
 #: rust/rexon-core/src/qt_desktops.rs
 msgid "Partly: %1 — %2"
 msgstr "Частично: %1 — %2"
-
-#: rust/rexon-core/src/qt_desktops.rs
-msgid ""
-"Rexon will install the programs it needs: %1. Your system will ask for your "
-"password."
-msgstr ""
-"Rexon поставит нужные для него программы: %1. Система спросит ваш пароль."
 
 #: rust/rexon-core/src/qt_desktops.rs
 msgid ""
@@ -16126,8 +16861,8 @@ msgid ""
 "The shell takes over notifications and tray icons: another panel (for "
 "example, waybar) may stop showing them."
 msgstr ""
-"Оболочка забирает себе уведомления и значки в трее: другая панель (например, "
-"waybar) может перестать их показывать."
+"Оболочка забирает себе уведомления и значки в лотке: другая панель "
+"(например, waybar) может перестать их показывать."
 
 #: rust/rexon-core/src/qt_desktops.rs
 msgid ""
@@ -16252,23 +16987,26 @@ msgid "⬇️ Install"
 msgstr "⬇️ Установить"
 
 #: rust/rexon-core/src/qt_extensions.rs
-msgid ""
-"🚧 Coming soon: Steam Workshop for .rxn appearance packs and extensions."
-msgstr "🚧 Скоро здесь: Steam Workshop для .rxn-оформлений и расширений."
+msgid "Create Your Own"
+msgstr "Создать своё"
+
+#: rust/rexon-core/src/qt_extensions.rs
+msgid "How to make your own .rxn extension"
+msgstr "Инструкция по созданию своего .rxn-расширения"
 
 #: rust/rexon-core/src/qt_extensions.rs
 msgid ""
-"📭 No extensions yet. Drag an .rxn file into the window or click <b>“+ "
-"Install from File”</b>. Windows .themepack, .deskthemepack and .msstyles "
-"files work too."
+"No extensions yet. Drag an .rxn file into the window or install one with the "
+"button at the top. Windows .themepack, .deskthemepack and .msstyles files "
+"work too."
 msgstr ""
-"📭 Расширений ещё нет. Перетащите .rxn-файл в окно или нажмите <b>«+ "
-"Установить из файла»</b>. Поддерживаются "
-"также .themepack / .deskthemepack / .msstyles (Windows)."
+"Расширений ещё нет. Перетащите .rxn-файл в окно или установите его кнопкой "
+"вверху. Поддерживаются также .themepack / .deskthemepack / .msstyles "
+"(Windows)."
 
 #: rust/rexon-core/src/qt_extensions.rs
-msgid "🔍 Nothing matches the current filters."
-msgstr "🔍 По текущим фильтрам ничего не найдено."
+msgid "Nothing matches the current filters."
+msgstr "По текущим фильтрам ничего не найдено."
 
 #: rust/rexon-core/src/qt_extensions.rs
 msgctxt "extension action"
@@ -16296,18 +17034,17 @@ msgid "⏸️ Disabled"
 msgstr "⏸️ Выключено"
 
 #: rust/rexon-core/src/qt_extensions.rs
-msgid "Choose an .rxn file"
-msgstr "Выберите .rxn файл"
+msgid "Choose an extension or a Windows theme"
+msgstr "Выберите расширение или тему Windows"
 
-#. TRANSLATORS: file filter of a file dialog; keep the ";;" separators
-#. and the patterns in parentheses exactly as they are.
+#. TRANSLATORS: file dialog filter; %1 is the list of file masks.
 #: rust/rexon-core/src/qt_extensions.rs
-msgid ""
-"Rexon extensions (*.rxn);;Windows themes (*.themepack *.deskthemepack "
-"*.theme *.msstyles);;All files (*)"
-msgstr ""
-"Rexon-расширения (*.rxn);;Windows темы (*.themepack *.deskthemepack *.theme "
-"*.msstyles);;Все файлы (*)"
+msgid "Extensions and Windows themes (%1)"
+msgstr "Расширения и темы Windows (%1)"
+
+#: rust/rexon-core/src/qt_extensions.rs
+msgid "Rexon extensions (*.rxn)"
+msgstr "Rexon-расширения (*.rxn)"
 
 #: rust/rexon-core/src/qt_extensions.rs
 msgid "Installed: <b>%1</b>"
@@ -16317,29 +17054,9 @@ msgstr "Установлено: <b>%1</b>"
 msgid "Active: <b>%1</b>"
 msgstr "Активных: <b>%1</b>"
 
-#: rust/rexon-core/src/qt_extensions.rs
-msgid "From File"
-msgstr "Из файла"
-
-#: rust/rexon-core/src/qt_extensions.rs
-msgid "Open an .rxn, .themepack or Windows theme"
-msgstr "Открыть .rxn / .themepack / Windows-темы"
-
-#: rust/rexon-core/src/qt_extensions.rs
-msgid "Steam Workshop — coming soon"
-msgstr "Мастерская Steam — скоро"
-
-#: rust/rexon-core/src/qt_extensions.rs
-msgid "Coming soon — Steam Workshop integration"
-msgstr "Скоро — интеграция со Steam Workshop"
-
-#: rust/rexon-core/src/qt_extensions.rs
-msgid "Create Your Own"
-msgstr "Создать своё"
-
-#: rust/rexon-core/src/qt_extensions.rs
-msgid "How to make your own .rxn extension"
-msgstr "Инструкция по созданию своего .rxn-расширения"
+#: rust/rexon-core/src/qt_extensions.rs rust/rexon-core/src/remote_l10n.rs
+msgid "Steam Workshop"
+msgstr "Мастерская Steam"
 
 #: rust/rexon-core/src/qt_extensions.rs
 msgid "⚠️ An installation is already running"
@@ -16462,7 +17179,8 @@ msgid ""
 "<code>theme-gtk, theme-icons, theme-cursors, theme-sounds,\n"
 "theme-kde-global, theme-kde-colors, theme-kde-plasma, theme-kvantum,\n"
 "theme-window-decoration, theme-login-screen, theme-plymouth, theme-conky,\n"
-"theme-bundle, theme-plasmoid, wallpaper-pack, font-pack</code></p>\n"
+"theme-bundle, theme-plasmoid, wallpaper-pack, wallpaper-video-adaptive,\n"
+"font-pack</code></p>\n"
 "\n"
 "<p><b>Desktop customization</b> — Rexon puts it into that desktop's own\n"
 "folder and turns it on with the desktop's own tools:<br>\n"
@@ -16471,9 +17189,10 @@ msgid ""
 "gnome-shell-extension, theme-gnome-shell, cinnamon-applet, cinnamon-"
 "desklet,\n"
 "cinnamon-extension, theme-cinnamon, nemo-action, theme-xfwm4, theme-marco,\n"
-"theme-lxqt</code></p>\n"
+"caja-action, theme-lxqt, theme-openbox</code></p>\n"
 "\n"
-"<p><b>Extensions</b> (you get a warning on install — they run code):<br>\n"
+"<p><b>Extensions</b> (they run code: install them only from authors you\n"
+"trust):<br>\n"
 "<code>desktop-tool</code>, <code>plugin</code></p>\n"
 "\n"
 "<h3>📦 Packing</h3>\n"
@@ -16483,12 +17202,7 @@ msgid ""
 "</pre>\n"
 "\n"
 "<p>Drag the finished <code>.rxn</code> into the Rexon window or click\n"
-"<b>「📦 From File」</b>.</p>\n"
-"\n"
-"<h3>🔗 Full documentation</h3>\n"
-"<p>In the Rexon sources: <code>extensions/constants.py</code> has the full "
-"list\n"
-"of types and install paths.</p>\n"
+"<b>「＋ Install from File」</b>.</p>\n"
 msgstr ""
 "<p>Расширение Rexon — это обычный <b>ZIP-архив</b> с расширением <code>.rxn</"
 "code>.\n"
@@ -16528,7 +17242,8 @@ msgstr ""
 "<code>theme-gtk, theme-icons, theme-cursors, theme-sounds,\n"
 "theme-kde-global, theme-kde-colors, theme-kde-plasma, theme-kvantum,\n"
 "theme-window-decoration, theme-login-screen, theme-plymouth, theme-conky,\n"
-"theme-bundle, theme-plasmoid, wallpaper-pack, font-pack</code></p>\n"
+"theme-bundle, theme-plasmoid, wallpaper-pack, wallpaper-video-adaptive,\n"
+"font-pack</code></p>\n"
 "\n"
 "<p><b>Кастомизация окружений</b> — Rexon кладёт в каталог этого рабочего\n"
 "стола и включает его же средствами:<br>\n"
@@ -16537,9 +17252,10 @@ msgstr ""
 "gnome-shell-extension, theme-gnome-shell, cinnamon-applet, cinnamon-"
 "desklet,\n"
 "cinnamon-extension, theme-cinnamon, nemo-action, theme-xfwm4, theme-marco,\n"
-"theme-lxqt</code></p>\n"
+"caja-action, theme-lxqt, theme-openbox</code></p>\n"
 "\n"
-"<p><b>Расширения</b> (предупреждение при установке — выполняется код):<br>\n"
+"<p><b>Расширения</b> (выполняют код — ставьте их только от авторов,\n"
+"которым доверяете):<br>\n"
 "<code>desktop-tool</code>, <code>plugin</code></p>\n"
 "\n"
 "<h3>📦 Сборка</h3>\n"
@@ -16549,11 +17265,19 @@ msgstr ""
 "</pre>\n"
 "\n"
 "<p>Готовый <code>.rxn</code> можно перетащить в окно Rexon или нажать\n"
-"<b>「📦 Из файла」</b>.</p>\n"
-"\n"
+"<b>「＋ Установить из файла」</b>.</p>\n"
+
+#. TRANSLATORS: the last section of the "Create Your Own" help, in
+#. HTML. Keep the tags and %1 (the address of the page) as they are.
+#: rust/rexon-core/src/qt_extensions.rs
+msgid ""
+"<h3>🔗 Full documentation</h3>\n"
+"<p>Every type, every manifest field and where Rexon installs each type:\n"
+"<a href=\"%1\">the .rxn format reference</a>.</p>\n"
+msgstr ""
 "<h3>🔗 Полная документация</h3>\n"
-"<p>В исходниках Rexon: <code>extensions/constants.py</code> — полный список\n"
-"типов и путей установки.</p>\n"
+"<p>Все типы, все поля манифеста и куда Rexon ставит каждый тип —\n"
+"<a href=\"%1\">описание формата .rxn</a>.</p>\n"
 
 #: rust/rexon-core/src/qt_main.rs
 msgid "Rexon — Desktop Environment Manager"
@@ -18510,6 +19234,11 @@ msgstr "автоматически, перед сменой меню прило�
 msgid "automatically, before adding or removing a panel applet"
 msgstr "автоматически, перед добавлением или удалением апплета панели"
 
+#. TRANSLATORS: why a copy of the panel was made: the emergency appearance recovery restored an older one.
+#: rust/rexon-core/src/qt_settings.rs
+msgid "automatically, before the emergency appearance recovery"
+msgstr "автоматически, перед аварийным восстановлением оформления"
+
 #. TRANSLATORS: why a copy of the panel was made: an earlier Rexon version took it.
 #: rust/rexon-core/src/qt_settings.rs
 msgid "by an earlier version of Rexon"
@@ -19196,7 +19925,7 @@ msgstr "🔉 Громкость обоев: %1%"
 
 #: rust/rexon-core/src/qt_settings.rs
 msgid "Mute when another app is playing sound"
-msgstr "Приглушать, когда звук идёт из другой программы"
+msgstr "Выключать звук, когда играет другая программа"
 
 #: rust/rexon-core/src/qt_settings.rs
 msgid "Pause the wallpaper when windows hide it"
@@ -20015,7 +20744,8 @@ msgstr "Найден: "
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "Steam not found — install Steam to use startup movies and backgrounds"
-msgstr "Steam не найден — установите Steam, чтобы использовать заставки и фоны"
+msgstr ""
+"Steam не найден — установите Steam, чтобы использовать видеозаставки и фоны"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "🎬 Startup Movie"
@@ -20046,8 +20776,8 @@ msgid ""
 "through."
 msgstr ""
 "Ролик при входе — фишка Steam Deck. Rexon приносит её на обычный компьютер: "
-"встроенные заставки Valve и те, что вы уже купили в Points Shop, — с полным "
-"звуком и без мелькания стола."
+"встроенные видеозаставки Valve и те, что вы уже купили в Points Shop, — с "
+"полным звуком и без мелькания стола."
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "🖼️ Steam Profile Backgrounds"
@@ -20060,7 +20790,7 @@ msgid ""
 "be public in Steam's privacy settings."
 msgstr ""
 "Фоны профиля Steam из вашего инвентаря — как обои рабочего стола: статичные "
-"— картинкой, анимированные — видео-обоями. Нужен публичный инвентарь в "
+"— картинкой, анимированные — видеообоями. Нужен публичный инвентарь в "
 "настройках приватности Steam."
 
 #: rust/rexon-core/src/qt_steam.rs
@@ -20138,7 +20868,7 @@ msgid ""
 "The startup movie changes by itself. If at least two movies are starred, "
 "only those take turns; otherwise all found ones do."
 msgstr ""
-"Заставка меняется сама. Если отмечено звёздочкой хотя бы два ролика — "
+"Видеозаставка меняется сама. Если отмечено звёздочкой хотя бы два ролика — "
 "крутятся только они, иначе все найденные."
 
 #: rust/rexon-core/src/qt_steam.rs
@@ -20160,11 +20890,11 @@ msgstr "не получилось"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "❌ Couldn't turn on the startup movie at login"
-msgstr "❌ Не удалось включить заставку при входе"
+msgstr "❌ Не удалось включить видеозаставку при входе"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "❌ Couldn't fully turn off the startup movie at login"
-msgstr "❌ Не удалось до конца выключить заставку при входе"
+msgstr "❌ Не удалось до конца выключить видеозаставку при входе"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "Please try again."
@@ -20213,17 +20943,17 @@ msgid ""
 "downloaded yet — you can add your own video with the “Add Your Own Movie…” "
 "button."
 msgstr ""
-"Заставок не найдено. Steam не установлен или ролики ещё не скачаны — можно "
-"добавить свой ролик кнопкой «Добавить свой ролик…»."
+"Видеозаставок не найдено. Steam не установлен или ролики ещё не скачаны — "
+"можно добавить свой ролик кнопкой «Добавить свой ролик…»."
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "No startup movie selected"
-msgstr "Заставка не выбрана"
+msgstr "Видеозаставка не выбрана"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "Preview — click the card to use this movie at login"
 msgstr ""
-"Предпросмотр — нажмите на карточку, чтобы выбрать эту заставку для входа"
+"Предпросмотр — нажмите на карточку, чтобы выбрать эту видеозаставку для входа"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "Taking turns needs at least two videos"
@@ -20236,7 +20966,7 @@ msgstr "Видеозаставка из %1"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "Built-in Steam startup movie"
-msgstr "Встроенная заставка Steam"
+msgstr "Встроенная видеозаставка Steam"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "Your own video from disk"
@@ -20248,7 +20978,7 @@ msgstr "Видеозаставка из Points Shop"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "Startup movies available: %1"
-msgstr "Доступно заставок: %1"
+msgstr "Доступно видеозаставок: %1"
 
 #. TRANSLATORS: search result counter: %1 shown out of %2 in total.
 #: rust/rexon-core/src/qt_steam.rs
@@ -20268,7 +20998,7 @@ msgstr "Событие: %1"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "⚪ No startup movie selected"
-msgstr "⚪ Заставка не выбрана"
+msgstr "⚪ Видеозаставка не выбрана"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "⚪ Off — nothing plays at login"
@@ -20301,7 +21031,7 @@ msgstr "🔍 Поиск по названию или игре…"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "🔊 Live wallpaper sound"
-msgstr "🔊 Звук видео-обоев"
+msgstr "🔊 Звук видеообоев"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "⏳ Loading your Steam inventory…"
@@ -20325,7 +21055,7 @@ msgstr "🎮 надет в профиле"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "Animated background (webm) — applies as a live wallpaper"
-msgstr "Анимированный фон (webm) — применится как видео-обои"
+msgstr "Анимированный фон (webm) — применится как видеообои"
 
 #: rust/rexon-core/src/qt_steam.rs
 msgid "Steam not found."
@@ -20441,10 +21171,6 @@ msgstr "Нельзя обменять"
 #: rust/rexon-core/src/qt_steam.rs
 msgid "Not Marketable"
 msgstr "Нельзя продать"
-
-#: rust/rexon-core/src/remote_l10n.rs
-msgid "Steam Workshop"
-msgstr "Мастерская Steam"
 
 #: rust/rexon-core/src/remote_l10n.rs
 msgid "Wallhaven"
@@ -22684,6 +23410,16 @@ msgstr "Не удалось загрузить скриншот: %1"
 msgid "Write error: %1"
 msgstr "Ошибка записи: %1"
 
+#: rust/rexon-core/src/self_locate.rs
+msgid ""
+"This step needs administrator rights, and Rexon installed from the Snap "
+"Store can't get them. Do it with your system's own tools, or install Rexon "
+"from your distribution's packages."
+msgstr ""
+"Для этого шага нужны права администратора, а Rexon, установленный из Snap "
+"Store, получить их не может. Сделайте это средствами своей системы или "
+"установите Rexon из пакетов своего дистрибутива."
+
 #: rust/rexon-core/src/session_guard.rs
 msgid "AeroThemePlasma Is Turned Off for Now"
 msgstr "AeroThemePlasma пока выключена"
@@ -22834,7 +23570,7 @@ msgid ""
 "The video is longer than a minute — a startup movie should be short. Trim it "
 "or choose another one."
 msgstr ""
-"Ролик длиннее минуты — заставка должна быть короткой. Обрежьте его или "
+"Ролик длиннее минуты — видеозаставка должна быть короткой. Обрежьте его или "
 "выберите другой."
 
 #. TRANSLATORS: a startup movie the user picked can't be used: its picture is too small; %1 and %2 are its width and height in pixels.
@@ -22852,8 +23588,8 @@ msgid ""
 "The video is longer than 30 seconds — it's a startup movie, not a film: "
 "you'll wait for it at every login."
 msgstr ""
-"Ролик длиннее 30 секунд — это заставка, а не фильм: ждать её придётся при "
-"каждом входе."
+"Ролик длиннее 30 секунд — это видеозаставка, а не фильм: ждать её придётся "
+"при каждом входе."
 
 #. TRANSLATORS: shown when adding a startup movie that Steam can't play as is; the original file stays untouched.
 #: rust/rexon-core/src/session_splash.rs
@@ -22968,8 +23704,8 @@ msgid ""
 "Rexon startup movie poster (Steam style) — seamless handover from the KDE "
 "splash screen to the movie"
 msgstr ""
-"Постер видеозаставки Rexon (в стиле Steam) — бесшовный переход от заставки "
-"KDE к ролику"
+"Постер видеозаставки Rexon (в стиле Steam) — бесшовный переход от сплэш-"
+"экрана KDE к ролику"
 
 #. TRANSLATORS: Description of the startup movie autostart entry (shown in the desktop's autostart settings).
 #: rust/rexon-core/src/session_splash.rs
@@ -22979,7 +23715,7 @@ msgstr "Видеозаставка при входе (в стиле Steam)"
 #. TRANSLATORS: dialog title: the KDE splash screen and the Rexon startup movie compete for one slot.
 #: rust/rexon-core/src/session_splash.rs
 msgid "One Splash Screen at a Time"
-msgstr "Заставка при входе — место одно"
+msgstr "Сплэш-экран и видеозаставка — место одно"
 
 #: rust/rexon-core/src/session_splash.rs
 msgid ""
@@ -22995,16 +23731,16 @@ msgid ""
 "“No” — apply the global theme but leave the splash screen alone: the video "
 "stays."
 msgstr ""
-"В оформление «%1» входит и своя заставка KDE — тот экран, который показывают "
-"при входе в систему. Место для него одно, и сейчас его занимает "
+"В оформление «%1» входит и свой сплэш-экран KDE — тот экран, который "
+"показывают при входе в систему. Место для него одно, и сейчас его занимает "
 "видеозаставка Rexon: ролик, который играет сразу после входа. Вместе они не "
 "работают.\n"
 "\n"
-"«Да» — поставить оформление целиком, вместе с его заставкой. Видеозаставка "
-"Rexon выключится, ролик при входе играть перестанет.\n"
+"«Да» — поставить оформление целиком, вместе с его сплэш-экраном. "
+"Видеозаставка Rexon выключится, ролик при входе играть перестанет.\n"
 "\n"
-"«Нет» — поставить оформление, но заставку входа не трогать: ролик останется "
-"на месте."
+"«Нет» — поставить оформление, но сплэш-экран не трогать: ролик останется на "
+"месте."
 
 #: rust/rexon-core/src/session_splash.rs
 msgid ""
@@ -23016,18 +23752,18 @@ msgid ""
 "\n"
 "“No” — keep the Rexon startup movie."
 msgstr ""
-"Сейчас при входе играет стартовый ролик Rexon — видео сразу после входа в "
-"систему. Он работает через место заставки KDE, поэтому если выключить "
-"заставку, выключится и ролик.\n"
+"Сейчас при входе играет видеозаставка Rexon — видео сразу после входа в "
+"систему. Она работает через место сплэш-экрана KDE, поэтому если выключить "
+"сплэш-экран, выключится и ролик.\n"
 "\n"
-"«Да» — выключить заставку и стартовый ролик Rexon.\n"
+"«Да» — выключить сплэш-экран и видеозаставку Rexon.\n"
 "\n"
-"«Нет» — оставить стартовый ролик Rexon."
+"«Нет» — оставить видеозаставку Rexon."
 
 #: rust/rexon-core/src/session_splash.rs
 msgid ""
 "The splash screen wasn't turned off — the Rexon startup movie stays at login."
-msgstr "Заставка не выключена — стартовый ролик Rexon остаётся при входе."
+msgstr "Сплэш-экран не выключен — видеозаставка Rexon остаётся при входе."
 
 #: rust/rexon-core/src/session_splash.rs
 msgid ""
@@ -23042,43 +23778,44 @@ msgid ""
 "\n"
 "“No” — keep the Rexon startup movie and don't apply the “%1” splash screen."
 msgstr ""
-"Заставка KDE и видеозаставка Rexon — это одно и то же место: при входе в "
+"Сплэш-экран KDE и видеозаставка Rexon — это одно и то же место: при входе в "
 "систему показывается что-то одно.\n"
 "\n"
 "Сейчас место занято видеозаставкой Rexon — роликом, который играет сразу "
 "после входа.\n"
 "\n"
-"«Да» — поставить заставку «%1». Видеозаставка Rexon выключится, ролик при "
+"«Да» — поставить сплэш-экран «%1». Видеозаставка Rexon выключится, ролик при "
 "входе играть перестанет.\n"
 "\n"
-"«Нет» — оставить видеозаставку Rexon, заставку «%1» не применять."
+"«Нет» — оставить видеозаставку Rexon, сплэш-экран «%1» не применять."
 
 #: rust/rexon-core/src/session_splash.rs
 msgid ""
 "The splash screen was left alone — the Rexon startup movie still plays at "
 "login."
 msgstr ""
-"Заставку входа не трогали — при входе по-прежнему играет видеозаставка Rexon."
+"Сплэш-экран не трогали — при входе по-прежнему играет видеозаставка Rexon."
 
 #: rust/rexon-core/src/session_splash.rs
 msgid ""
 "The “%1” splash screen wasn't applied — the Rexon startup movie stays at "
 "login."
-msgstr "Заставка «%1» не применена — при входе остаётся видеозаставка Rexon."
+msgstr "Сплэш-экран «%1» не применён — при входе остаётся видеозаставка Rexon."
 
 #: rust/rexon-core/src/session_splash.rs
 msgid ""
 "The Rexon startup movie is off — the chosen splash screen now shows at login."
 msgstr ""
-"Видеозаставка Rexon выключена — место при входе занимает выбранная заставка."
+"Видеозаставка Rexon выключена — место при входе занимает выбранный сплэш-"
+"экран."
 
 #: rust/rexon-core/src/session_splash.rs
 msgid ""
 "Couldn't turn off the Rexon startup movie: %1. The chosen splash screen "
 "wasn't applied — otherwise Rexon would bring its own back at the next login."
 msgstr ""
-"Не удалось выключить видеозаставку Rexon: %1. Выбранная заставка не "
-"применена — иначе при следующем входе Rexon вернул бы свою."
+"Не удалось выключить видеозаставку Rexon: %1. Выбранный сплэш-экран не "
+"применён — иначе при следующем входе Rexon вернул бы свою."
 
 #. TRANSLATORS: name of a KDE window rule that keeps Rexon's startup movie
 #. above the panel; people see it in System Settings → Window Rules.
@@ -23088,7 +23825,7 @@ msgstr "Rexon: заставка входа поверх всего"
 
 #: rust/rexon-core/src/session_splash.rs
 msgid "The startup movie file isn't set or can't be found"
-msgstr "Файл заставки не задан или не найден"
+msgstr "Файл видеозаставки не задан или не найден"
 
 #: rust/rexon-core/src/session_splash.rs
 msgid "mpv isn't installed (it's needed for playback)"
@@ -23096,7 +23833,7 @@ msgstr "mpv не установлен (нужен для проигрывани�
 
 #: rust/rexon-core/src/session_splash.rs
 msgid "The startup movie is already playing (second launch skipped)"
-msgstr "Заставка уже проигрывается (второй запуск пропущен)"
+msgstr "Видеозаставка уже проигрывается (второй запуск пропущен)"
 
 #: rust/rexon-core/src/session_splash.rs
 msgid "Played"
@@ -23112,19 +23849,19 @@ msgstr "mpv не завершился за 120 с — остановлен"
 
 #: rust/rexon-core/src/session_splash.rs
 msgid "The startup movie didn't finish within 120 s — stopped"
-msgstr "Заставка не завершилась за 120 с — остановлена"
+msgstr "Видеозаставка не завершилась за 120 с — остановлена"
 
 #: rust/rexon-core/src/session_splash.rs
 msgid "Choose a startup movie first"
-msgstr "Сначала выберите заставку"
+msgstr "Сначала выберите видеозаставку"
 
 #: rust/rexon-core/src/session_splash.rs
 msgid "Startup movie at login is on"
-msgstr "Заставка при входе включена"
+msgstr "Видеозаставка при входе включена"
 
 #: rust/rexon-core/src/session_splash.rs
 msgid "Startup movie at login is off"
-msgstr "Заставка при входе отключена"
+msgstr "Видеозаставка при входе отключена"
 
 #: rust/rexon-core/src/session_splash.rs
 msgid "Turned on (KSplash hybrid — no desktop flash)"
@@ -23206,7 +23943,7 @@ msgstr "Не удалось включить: %1"
 
 #: rust/rexon-core/src/session_splash.rs
 msgid "Couldn't save the startup movie settings: %1"
-msgstr "Не сохранить настройки заставки: %1"
+msgstr "Не сохранить настройки видеозаставки: %1"
 
 #: rust/rexon-core/src/session_splash.rs
 msgid "Couldn't start mpv: %1"
@@ -23231,7 +23968,7 @@ msgstr "не запустился"
 
 #: rust/rexon-core/src/session_splash.rs
 msgid "The Rexon startup movie is off."
-msgstr "Стартовый ролик Rexon выключен."
+msgstr "Видеозаставка Rexon выключена."
 
 #. TRANSLATORS: %1 is the name of an AeroThemePlasma module.
 #: rust/rexon-core/src/session_watch.rs
@@ -23526,7 +24263,7 @@ msgstr "↑ Rexon уже запущен — поднял его окно."
 
 #: rust/rexon-core/src/single_instance.rs
 msgid "⚠️  Rexon is already running — not adding a second tray icon."
-msgstr "⚠️  Rexon уже запущен — второй значок в трее не создаю."
+msgstr "⚠️  Rexon уже запущен — второй значок в лотке не создаю."
 
 #: rust/rexon-core/src/single_instance.rs
 msgid "Lock: %1"
@@ -24152,7 +24889,8 @@ msgstr ""
 "нужные страницы Steam, и с проверкой результата — есть в Rexon: Steam → "
 "«Витрины профиля»."
 
-#: rust/rexon-core/src/steam_showcase.rs
+#. TRANSLATORS: a size in kilobytes, %1 is the number.
+#: rust/rexon-core/src/steam_showcase.rs rust/rexon-core/src/system_plan.rs
 msgid "%1 KB"
 msgstr "%1 КБ"
 
@@ -24318,9 +25056,16 @@ msgid "sign in to Steam on this computer"
 msgstr "войдите в Steam на этом компьютере"
 
 #. TRANSLATORS: why Steam items can't be loaded; starts in lower case.
+#. "Sign-in" is the login the Steam client keeps on this computer.
 #: rust/rexon-core/src/steam_token.rs
-msgid "the Steam client didn't provide an access key"
-msgstr "клиент Steam не выдал ключ доступа"
+msgid "Steam didn't accept the sign-in saved by the Steam client"
+msgstr "Steam не принял вход, сохранённый клиентом Steam"
+
+#. TRANSLATORS: why Steam items can't be loaded; starts in lower case.
+#. "Sign-in" is the login the Steam client keeps on this computer.
+#: rust/rexon-core/src/steam_token.rs
+msgid "the sign-in saved by the Steam client has expired"
+msgstr "вход, сохранённый клиентом Steam, истёк"
 
 #. TRANSLATORS: used as %1 in "the administrator password of %1" when the device is neither a recognised Steam Deck nor a Steam Machine.
 #: rust/rexon-core/src/steamos_sysext.rs
@@ -24412,6 +25157,28 @@ msgstr ""
 "Когда всё будет готово, режим рабочего стола запустит %1. KDE Plasma "
 "остаётся доступной."
 
+#. TRANSLATORS: %1 is a desktop name (Xfce), %2 the SteamOS version (3.9.5).
+#: rust/rexon-core/src/steamos_sysext.rs
+msgid ""
+"Rexon will check %1 and rebuild it for SteamOS %2 from Valve's package "
+"sources if it is out of date. You need the internet and the administrator "
+"password.\n"
+"\n"
+"The desktop Desktop Mode starts stays as it is."
+msgstr ""
+"Rexon проверит %1 и, если нужно, пересоберёт его под SteamOS %2 из "
+"источников пакетов Valve. Нужны интернет и пароль администратора.\n"
+"\n"
+"Рабочий стол, который запускает режим рабочего стола, не изменится."
+
+#. TRANSLATORS: %1 is a desktop name.
+#: rust/rexon-core/src/steamos_sysext.rs
+msgid ""
+"%1 is checked and ready. The desktop Desktop Mode starts did not change."
+msgstr ""
+"%1 проверен и готов. Рабочий стол, который запускает режим рабочего стола, "
+"не изменился."
+
 #. TRANSLATORS: %1 is a desktop name.
 #: rust/rexon-core/src/steamos_sysext.rs
 msgid ""
@@ -24462,15 +25229,17 @@ msgstr ""
 msgid "SteamOS didn't accept the password: %1"
 msgstr "SteamOS не принял пароль: %1"
 
-#. TRANSLATORS: %1 is a desktop name.
+#. TRANSLATORS: %1 is a desktop name. On SteamOS a plain logout goes to
+#. Game Mode, so the text names "Switch" (or Game Mode → Desktop Mode).
 #: rust/rexon-core/src/steamos_sysext.rs
 msgid ""
-"%1 is installed. Log out (or switch to Desktop Mode from Game Mode) — %1 "
-"starts. To go back to KDE Plasma, press “Switch” on the KDE Plasma card."
+"%1 is installed. Press “Switch” on the %1 card, or enter Desktop Mode from "
+"Game Mode — %1 starts. To go back to KDE Plasma, press “Switch” on the KDE "
+"Plasma card."
 msgstr ""
-"%1 установлен. Выйдите из сеанса (или войдите в режим рабочего стола из "
-"игрового режима) — запустится %1. Чтобы вернуться к KDE Plasma, нажмите "
-"«Переключиться» на карточке KDE Plasma."
+"%1 установлен. Нажмите «Переключиться» на карточке %1 или войдите в режим "
+"рабочего стола из игрового режима — запустится %1. Чтобы вернуться к KDE "
+"Plasma, нажмите «Переключиться» на карточке KDE Plasma."
 
 #. TRANSLATORS: %1 is a desktop name.
 #: rust/rexon-core/src/steamos_sysext.rs
@@ -24754,6 +25523,30 @@ msgstr ""
 "✅ Основные пакеты установлены — в наборе: %1, вместе с группами и "
 "зависимостями поставлено пакетов: %2"
 
+#. TRANSLATORS: %1 how many packages the desktop's set has, %2 how many
+#. of them were missing, %3 how many pacman installed, %4 how many of
+#. those are dependencies.
+#: rust/rexon-core/src/system_de_exec.rs
+msgid "✅ Checked %1, missing %2, installed %3 (%4 of them dependencies)"
+msgstr ""
+"✅ Проверено %1, не хватало %2, поставлено %3 (из них %4 — зависимости)"
+
+#: rust/rexon-core/src/system_de_exec.rs
+msgid "✅ Checked %1, missing %2, installed %3"
+msgstr "✅ Проверено %1, не хватало %2, поставлено %3"
+
+#. TRANSLATORS: %1 how many packages of the desktop's set were installed,
+#. %2 how many with dependencies.
+#: rust/rexon-core/src/system_de_exec.rs
+msgid "✅ Main packages installed: %1 of the set, %2 with dependencies"
+msgstr ""
+"✅ Основные пакеты установлены: из набора %1, вместе с зависимостями %2"
+
+#. TRANSLATORS: %1 how many packages of the desktop's set were installed.
+#: rust/rexon-core/src/system_de_exec.rs
+msgid "✅ Main packages installed: %1"
+msgstr "✅ Основные пакеты установлены: %1"
+
 #. TRANSLATORS: %1 is a desktop environment name.
 #: rust/rexon-core/src/system_de_exec.rs
 msgid "✅ %1 checked — everything is in place"
@@ -24783,10 +25576,17 @@ msgstr "✅ Ваши программы по умолчанию на месте"
 msgid "%1: your choice is back"
 msgstr "%1: ваш выбор возвращён"
 
-#. TRANSLATORS: %1 is a comma-separated list of desktop environment names.
 #: rust/rexon-core/src/system_de_exec.rs
-msgid "✅ File associations saved for: %1"
-msgstr "✅ Какими программами открывать файлы — записано для: %1"
+msgid "✅ Desktops with their own apps open files with them: %1"
+msgstr ""
+"✅ Окружения со своим набором программ открывают файлы своими программами: %1"
+
+#: rust/rexon-core/src/system_de_exec.rs
+msgid ""
+"ℹ️ No apps of their own: %1 — files open there with your common default apps"
+msgstr ""
+"ℹ️ Без своего набора программ: %1 — там файлы открываются общими программами "
+"по умолчанию"
 
 #: rust/rexon-core/src/system_de_exec.rs
 msgid "Post-install setup didn't fully finish: %1"
@@ -24803,6 +25603,24 @@ msgstr "✅ Экран входа %1 включён"
 #: rust/rexon-core/src/system_de_exec.rs
 msgid "Couldn't enable login screen %1: %2"
 msgstr "Не удалось включить экран входа %1: %2"
+
+#: rust/rexon-core/src/system_de_exec.rs
+msgid ""
+"Rexon installed from the Snap Store can't turn on the login screen. To "
+"choose the new desktop when you sign in, turn on the login screen with your "
+"system's tools (in a terminal: “sudo systemctl enable %1”)."
+msgstr ""
+"Rexon, установленный из Snap Store, не может включить экран входа. Чтобы "
+"выбирать новый рабочий стол при входе, включите экран входа средствами своей "
+"системы (в терминале: «sudo systemctl enable %1»)."
+
+#: rust/rexon-core/src/system_de_exec.rs
+msgid ""
+"Rexon installed from the Snap Store can't turn on a login screen. If this "
+"computer starts without one, turn one on with your system's tools."
+msgstr ""
+"Rexon, установленный из Snap Store, не может включить экран входа. Если "
+"компьютер загружается без него, включите его средствами своей системы."
 
 #: rust/rexon-core/src/system_de_exec.rs
 msgid "🔄 Default apps for %1"
@@ -24933,6 +25751,13 @@ msgstr[2] "✅ Копия сохранена: %1 (%n файлов)"
 msgid "The settings copy wasn't saved: %1"
 msgstr "Копия настроек не сохранилась: %1"
 
+#: rust/rexon-core/src/system_de_exec.rs
+msgid ""
+"SteamOS didn't make %1 the Desktop Mode desktop, so Rexon didn't log out: %2"
+msgstr ""
+"SteamOS не сделала %1 столом режима рабочего стола, поэтому Rexon не стал "
+"выходить из сеанса: %2"
+
 #. TRANSLATORS: %1 is a command name.
 #: rust/rexon-core/src/system_de_exec.rs
 msgid "%1: didn't respond in time"
@@ -24966,6 +25791,26 @@ msgstr "⚠️ Пакеты могут быть удалены при обнов
 #: rust/rexon-core/src/system_de_exec.rs
 msgid "📥 Updating the package database…"
 msgstr "📥 Обновление базы пакетов…"
+
+#: rust/rexon-core/src/system_de_exec.rs rust/rexon-core/src/system_plan.rs
+msgid "%1 (required by: %2)"
+msgstr "%1 (требуется: %2)"
+
+#: rust/rexon-core/src/system_de_exec.rs rust/rexon-core/src/system_plan.rs
+msgid ""
+"All of this desktop's packages are needed by other installed programs:\n"
+"%1"
+msgstr ""
+"Все пакеты этого рабочего стола нужны другим установленным программам:\n"
+"%1"
+
+#: rust/rexon-core/src/system_de_exec.rs rust/rexon-core/src/system_plan.rs
+msgid ""
+"Skipped (needed by other desktops):\n"
+"%1"
+msgstr ""
+"Пропущено (нужно другим рабочим столам):\n"
+"%1"
 
 #: rust/rexon-core/src/system_de_exec.rs
 msgid "Reason: %1"
@@ -25828,8 +26673,8 @@ msgid ""
 "couldn't rebuild the boot image, so the new boot splash can't be shown — the "
 "previous theme is kept"
 msgstr ""
-"не удалось пересобрать образ загрузки, поэтому новая заставка не покажется — "
-"оставлена прежняя тема"
+"не удалось пересобрать образ загрузки, поэтому новая заставка загрузки не "
+"покажется — оставлена прежняя тема"
 
 #. TRANSLATORS: Root helper message: the login screen theme is set in a file Rexon must not change (for example a link). %1 is the theme name.
 #: rust/rexon-core/src/system_l10n.rs
@@ -26000,10 +26845,15 @@ msgstr "собирать нечего: столов нет"
 msgid "%1 is up to date"
 msgstr "%1 актуален"
 
-#. TRANSLATORS: SteamOS script message. %1 is a desktop name, %2 the old image file (may be empty).
+#. TRANSLATORS: SteamOS script message. %1 is a desktop name, %2 the old image file.
 #: rust/rexon-core/src/system_l10n.rs
 msgid "%1: the image is for another SteamOS version (%2), rebuilding"
 msgstr "%1: образ собран для другой версии SteamOS (%2), пересобираю"
+
+#. TRANSLATORS: SteamOS script message, the first build of a desktop. %1 is a desktop name, %2 the SteamOS version.
+#: rust/rexon-core/src/system_l10n.rs
+msgid "%1: building the image for SteamOS %2"
+msgstr "%1: собираю образ для SteamOS %2"
 
 #. TRANSLATORS: SteamOS script message. %1 is a desktop name.
 #: rust/rexon-core/src/system_l10n.rs
@@ -26110,32 +26960,8 @@ msgid "No packages to install"
 msgstr "Нет пакетов для установки"
 
 #: rust/rexon-core/src/system_plan.rs
-msgid "No installed packages to remove"
-msgstr "Нет установленных пакетов для удаления"
-
-#: rust/rexon-core/src/system_plan.rs
-msgid "%1 (required by: %2)"
-msgstr "%1 (требуется: %2)"
-
-#: rust/rexon-core/src/system_plan.rs
 msgid "%1 (needed by another skipped package)"
 msgstr "%1 (нужен другому пропущенному пакету)"
-
-#: rust/rexon-core/src/system_plan.rs
-msgid ""
-"All of this desktop's packages are needed by other installed programs:\n"
-"%1"
-msgstr ""
-"Все пакеты этого рабочего стола нужны другим установленным программам:\n"
-"%1"
-
-#: rust/rexon-core/src/system_plan.rs
-msgid ""
-"Skipped (needed by other desktops):\n"
-"%1"
-msgstr ""
-"Пропущено (нужно другим рабочим столам):\n"
-"%1"
 
 #: rust/rexon-core/src/system_plan.rs
 msgid "set up waybar, wofi, kitty, etc."
@@ -26473,6 +27299,32 @@ msgid ""
 msgstr ""
 "⏳ Ждём, пока освободится менеджер пакетов (соседняя операция с пакетами ещё "
 "не закончила свои завершающие шаги)…"
+
+#. TRANSLATORS: %1 names the programs that may be busy, e.g. "the Update
+#. Manager or apt in a terminal".
+#: rust/rexon-core/src/system_plan.rs
+msgid ""
+"⏳ Another program is installing or updating software right now (%1). Rexon "
+"will go on as soon as it finishes…"
+msgstr ""
+"⏳ Сейчас идёт другая установка или обновление программ (%1). Rexon "
+"продолжит, как только она закончится…"
+
+#: rust/rexon-core/src/system_plan.rs
+msgid "the Update Manager or apt in a terminal"
+msgstr "Менеджер обновлений или apt в терминале"
+
+#: rust/rexon-core/src/system_plan.rs
+msgid "the software center or dnf in a terminal"
+msgstr "центр приложений или dnf в терминале"
+
+#: rust/rexon-core/src/system_plan.rs
+msgid "YaST, the software center or zypper in a terminal"
+msgstr "YaST, центр приложений или zypper в терминале"
+
+#: rust/rexon-core/src/system_plan.rs
+msgid "the software center or the package manager in a terminal"
+msgstr "центр приложений или менеджер пакетов в терминале"
 
 #: rust/rexon-core/src/system_plan.rs
 msgid ""
@@ -27024,6 +27876,39 @@ msgstr "её собственная система инициализации"
 msgid "Here the login screen is switched by %1, and Rexon can't do it yet."
 msgstr "Здесь экран входа переключает %1, а Rexon пока так не умеет."
 
+#. TRANSLATORS: a size in gigabytes, %1 is the number.
+#: rust/rexon-core/src/system_plan.rs
+msgid "%1 GB"
+msgstr "%1 ГБ"
+
+#. TRANSLATORS: a package being removed: %1 its name, %2 its version, %3 the space freed.
+#: rust/rexon-core/src/system_plan.rs
+msgid "🗑️ %1 %2 — frees %3"
+msgstr "🗑️ %1 %2 — освободится %3"
+
+#. TRANSLATORS: arrows ← → point the way they should in your language: in right-to-left languages swap them. A package being updated: %1 its name, %2 the old version, %3 the new one, %4 how much to download.
+#: rust/rexon-core/src/system_plan.rs
+msgid "📦 %1 %2 → %3 — %4 to download"
+msgstr "📦 %1 %2 → %3 — %4 скачать"
+
+#
+#. TRANSLATORS: arrows ← → point the way they should in your language: in right-to-left languages swap them. A package being updated: %1 its name, %2 the old version, %3 the new one.
+#: rust/rexon-core/src/system_plan.rs
+msgid "📦 %1 %2 → %3"
+msgstr "📦 %1 %2 → %3"
+
+#. TRANSLATORS: a package being installed: %1 its name, %2 its
+#. version, %3 how much to download, %4 the space it takes.
+#: rust/rexon-core/src/system_plan.rs
+msgid "📦 %1 %2 — %3 to download, %4 on disk"
+msgstr "📦 %1 %2 — %3 скачать, %4 на диске"
+
+#. TRANSLATORS: a package being installed from the cache: %1 its
+#. name, %2 its version, %3 the space it takes.
+#: rust/rexon-core/src/system_plan.rs
+msgid "📦 %1 %2 — %3 on disk"
+msgstr "📦 %1 %2 — %3 на диске"
+
 #: rust/rexon-core/src/system_plan.rs
 msgid ""
 "Couldn't download the packages: the package servers didn't respond. The "
@@ -27036,20 +27921,22 @@ msgstr ""
 
 #: rust/rexon-core/src/system_plan.rs
 msgid "⬇️  Download size: %1"
-msgstr "⬇️  Загрузка: %1"
+msgstr "⬇️  Скачать: %1"
 
 #: rust/rexon-core/src/system_plan.rs
 msgid "💾 Installed size: %1"
-msgstr "💾 Установка: %1"
+msgstr "💾 На диске: %1"
 
-#. TRANSLATORS: %1 is a package group name.
+#. TRANSLATORS: %1 is a package group name. Said both on a
+#. fresh install and on a check of an installed desktop.
 #: rust/rexon-core/src/system_plan.rs
-msgid "🧩 Group %1 (%n package) — installing all of it, nothing to answer"
+msgid ""
+"🧩 Group %1 (%n package) — checking all of it, installing what's missing"
 msgid_plural ""
-"🧩 Group %1 (%n packages) — installing all of it, nothing to answer"
-msgstr[0] "🧩 Группа %1 (%n пакет) — ставим целиком, вопрос не задаётся"
-msgstr[1] "🧩 Группа %1 (%n пакета) — ставим целиком, вопрос не задаётся"
-msgstr[2] "🧩 Группа %1 (%n пакетов) — ставим целиком, вопрос не задаётся"
+"🧩 Group %1 (%n packages) — checking all of it, installing what's missing"
+msgstr[0] "🧩 Группа %1 (%n пакет) — проверяю всю, недостающее ставлю"
+msgstr[1] "🧩 Группа %1 (%n пакета) — проверяю всю, недостающее ставлю"
+msgstr[2] "🧩 Группа %1 (%n пакетов) — проверяю всю, недостающее ставлю"
 
 #. TRANSLATORS: %1 is what is being provided, %2 how many
 #. packages can provide it.
@@ -27082,8 +27969,39 @@ msgid "⬇️  Downloading: %1"
 msgstr "⬇️  Скачивание: %1"
 
 #: rust/rexon-core/src/system_plan.rs
-msgid "📋 Total packages: %1"
-msgstr "📋 Всего пакетов: %1"
+msgid "📋 In this operation: %n package"
+msgid_plural "📋 In this operation: %n packages"
+msgstr[0] "📋 В операции: %n пакет"
+msgstr[1] "📋 В операции: %n пакета"
+msgstr[2] "📋 В операции: %n пакетов"
+
+#: rust/rexon-core/src/system_plan.rs
+msgid "🔧 Preparing the system (%n step)"
+msgid_plural "🔧 Preparing the system (%n steps)"
+msgstr[0] "🔧 Готовлю систему (%n шаг)"
+msgstr[1] "🔧 Готовлю систему (%n шага)"
+msgstr[2] "🔧 Готовлю систему (%n шагов)"
+
+#: rust/rexon-core/src/system_plan.rs
+msgid "🔧 Setting up the system after the installation (%n step)"
+msgid_plural "🔧 Setting up the system after the installation (%n steps)"
+msgstr[0] "🔧 Настраиваю систему после установки (%n шаг)"
+msgstr[1] "🔧 Настраиваю систему после установки (%n шага)"
+msgstr[2] "🔧 Настраиваю систему после установки (%n шагов)"
+
+#: rust/rexon-core/src/system_plan.rs
+msgid "🔧 Setting up the system after the update (%n step)"
+msgid_plural "🔧 Setting up the system after the update (%n steps)"
+msgstr[0] "🔧 Настраиваю систему после обновления (%n шаг)"
+msgstr[1] "🔧 Настраиваю систему после обновления (%n шага)"
+msgstr[2] "🔧 Настраиваю систему после обновления (%n шагов)"
+
+#: rust/rexon-core/src/system_plan.rs
+msgid "🔧 Finishing the removal (%n step)"
+msgid_plural "🔧 Finishing the removal (%n steps)"
+msgstr[0] "🔧 Завершаю удаление (%n шаг)"
+msgstr[1] "🔧 Завершаю удаление (%n шага)"
+msgstr[2] "🔧 Завершаю удаление (%n шагов)"
 
 #: rust/rexon-core/src/system_plan.rs
 msgctxt "pacman action"
@@ -27137,6 +28055,16 @@ msgstr ""
 "с пакетами или снимок snapper. Проверьте: pgrep -af 'pacman|yay|paru|snap-"
 "pac|snapper'"
 
+#. TRANSLATORS: %1 is a number of seconds; %2 names the programs, e.g.
+#. "the Update Manager or apt in a terminal".
+#: rust/rexon-core/src/system_plan.rs
+msgid ""
+"Another program has been installing or updating software for more than %1 s. "
+"Let it finish or close it (%2), then try again."
+msgstr ""
+"Другая установка или обновление программ идёт уже больше %1 с. Дождитесь "
+"окончания или закройте её (%2), затем попробуйте снова."
+
 #: rust/rexon-core/src/system_plan.rs
 msgid ""
 "The service that shows the password window isn't running.\n"
@@ -27147,18 +28075,18 @@ msgstr ""
 "\n"
 "Выйдите из сеанса и войдите снова: она запускается вместе с сеансом."
 
-#. TRANSLATORS: polkit-gnome is a package name.
+#. TRANSLATORS: mate-polkit is a package name.
 #: rust/rexon-core/src/system_plan.rs
 msgid ""
 "The service that shows the password window isn't running.\n"
 "\n"
 "No such service is installed here. Install one for your desktop (for "
-"example, polkit-gnome), then log out and log back in."
+"example, mate-polkit), then log out and log back in."
 msgstr ""
 "Не запущена служба, которая показывает окно ввода пароля.\n"
 "\n"
 "Такой службы здесь не установлено. Установите её для своего рабочего стола "
-"(например, polkit-gnome), затем выйдите из сеанса и войдите снова."
+"(например, mate-polkit), затем выйдите из сеанса и войдите снова."
 
 #: rust/rexon-core/src/system_plan.rs
 msgid ""
@@ -27210,9 +28138,9 @@ msgstr "🎨 Установка AUR (%1)..."
 #: rust/rexon-core/src/system_plan.rs
 msgid "🎨 Installing %n package from the AUR…"
 msgid_plural "🎨 Installing %n packages from the AUR…"
-msgstr[0] "🎨 Установка %n пакета из AUR…"
-msgstr[1] "🎨 Установка %n пакетов из AUR…"
-msgstr[2] "🎨 Установка %n пакетов из AUR…"
+msgstr[0] "🎨 Ставлю из AUR %n пакет…"
+msgstr[1] "🎨 Ставлю из AUR %n пакета…"
+msgstr[2] "🎨 Ставлю из AUR %n пакетов…"
 
 #: rust/rexon-core/src/system_plan.rs
 msgid "✅ AUR packages installed"
@@ -27254,18 +28182,32 @@ msgstr[2] ""
 "установки. Доставить вручную: yay -S --needed <пакеты>"
 
 #: rust/rexon-core/src/system_plan.rs
+msgid "✅ %n package is in place"
+msgid_plural "✅ All %n packages are in place"
+msgstr[0] "✅ Все %n на месте"
+msgstr[1] "✅ Все %n на месте"
+msgstr[2] "✅ Все %n на месте"
+
+#: rust/rexon-core/src/system_plan.rs
+msgid "📦 %n of %1 packages is missing — installing it"
+msgid_plural "📦 %n of %1 packages are missing — installing them"
+msgstr[0] "📦 Не хватает %n из %1 — ставлю"
+msgstr[1] "📦 Не хватает %n из %1 — ставлю"
+msgstr[2] "📦 Не хватает %n из %1 — ставлю"
+
+#: rust/rexon-core/src/system_plan.rs
 msgid "📦 SteamOS: installing %n package…"
 msgid_plural "📦 SteamOS: installing %n packages…"
-msgstr[0] "📦 SteamOS: установка %n пакета…"
-msgstr[1] "📦 SteamOS: установка %n пакетов…"
-msgstr[2] "📦 SteamOS: установка %n пакетов…"
+msgstr[0] "📦 SteamOS: ставлю %n пакет…"
+msgstr[1] "📦 SteamOS: ставлю %n пакета…"
+msgstr[2] "📦 SteamOS: ставлю %n пакетов…"
 
 #: rust/rexon-core/src/system_plan.rs
 msgid "📦 Installing %n package…"
 msgid_plural "📦 Installing %n packages…"
-msgstr[0] "📦 Установка %n пакета…"
-msgstr[1] "📦 Установка %n пакетов…"
-msgstr[2] "📦 Установка %n пакетов…"
+msgstr[0] "📦 Ставлю %n пакет…"
+msgstr[1] "📦 Ставлю %n пакета…"
+msgstr[2] "📦 Ставлю %n пакетов…"
 
 #. TRANSLATORS: %1 is a part of the look (theme, icons…),
 #. %2 the wanted theme, %3 the one kept instead.
@@ -27462,6 +28404,47 @@ msgstr ""
 
 #: rust/rexon-core/src/system_plan.rs
 msgid ""
+"🔐 %1: the administrator password window now starts with the session (%2)"
+msgstr ""
+"🔐 %1: окно пароля администратора теперь запускается вместе с сеансом (%2)"
+
+#: rust/rexon-core/src/system_plan.rs
+msgid ""
+"ℹ️ %1: the administrator password window already starts in your settings (%2) "
+"— left as is"
+msgstr ""
+"ℹ️ %1: окно пароля администратора у вас уже запускается (%2) — оставлено как "
+"есть"
+
+#: rust/rexon-core/src/system_plan.rs
+msgid ""
+"⚠️ %1: no program for the administrator password window is installed (mate-"
+"polkit). Run “Check / Repair”: without it, actions that need the password "
+"won't work."
+msgstr ""
+"⚠️ %1: не установлена программа окна пароля администратора (mate-polkit). "
+"Нажмите «Проверить / Восстановить»: без неё не будет работать ничего, что "
+"требует пароля."
+
+#: rust/rexon-core/src/system_plan.rs
+msgid ""
+"ℹ️ %1: there is no settings file yet (%2). Log in once, then run “Check / "
+"Repair” and Rexon will set up the administrator password window."
+msgstr ""
+"ℹ️ %1: файла настроек ещё нет (%2). Войдите в этот стол один раз, затем "
+"нажмите «Проверить / Восстановить» — и Rexon настроит окно пароля "
+"администратора."
+
+#: rust/rexon-core/src/system_plan.rs
+msgid ""
+"⚠️ %1: couldn't set up the administrator password window in %2: %3. Actions "
+"that need the password may not work."
+msgstr ""
+"⚠️ %1: не удалось настроить окно пароля администратора в %2: %3. Действия, "
+"которым нужен пароль, могут не работать."
+
+#: rust/rexon-core/src/system_plan.rs
+msgid ""
 "ℹ️ These add-ons are only built for Arch/CachyOS for now — skipping this step "
 "on this system"
 msgstr ""
@@ -27624,6 +28607,10 @@ msgstr "В настройках окружения выбраны %1, но в с
 msgid "It is downloaded into your home folder, no password needed."
 msgstr "Набор скачивается в домашнюю папку, пароль не нужен."
 
+#: rust/rexon-core/src/theme_watch.rs
+msgid "Packages: %1 (an administrator password may be requested)."
+msgstr "Пакеты: %1 (может понадобиться пароль администратора)."
+
 #. TRANSLATORS: %1 a package (paru).
 #: rust/rexon-core/src/theme_watch.rs rust/rexon-core/src/themes.rs
 msgid ""
@@ -27784,17 +28771,17 @@ msgstr "Цвета"
 #: rust/rexon-core/src/themes.rs
 msgctxt "global theme part"
 msgid "Application Style"
-msgstr "Оформление приложений"
+msgstr "Стиль приложений"
 
 #: rust/rexon-core/src/themes.rs
 msgctxt "global theme part"
 msgid "Window Decoration Style"
-msgstr "Оформление окон"
+msgstr "Рамки окон"
 
 #: rust/rexon-core/src/themes.rs
 msgctxt "global theme part"
 msgid "Window Decoration Size"
-msgstr "Размер оформления"
+msgstr "Размер рамок окон"
 
 #: rust/rexon-core/src/themes.rs
 msgctxt "global theme part"
@@ -27824,7 +28811,7 @@ msgstr "Переключение окон"
 #: rust/rexon-core/src/themes.rs
 msgctxt "global theme part"
 msgid "Splash Screen"
-msgstr "Заставка"
+msgstr "Сплэш-экран"
 
 #: rust/rexon-core/src/themes.rs
 msgctxt "global theme part"
@@ -27868,7 +28855,7 @@ msgstr ""
 
 #: rust/rexon-core/src/themes.rs
 msgid "this splash screen is shown only when Plasma starts"
-msgstr "эту заставку показывает только Plasma при запуске"
+msgstr "этот сплэш-экран показывает только Plasma при запуске"
 
 #: rust/rexon-core/src/themes.rs
 msgid "Plasma does not apply the wallpaper of a global theme either"
@@ -27979,7 +28966,9 @@ msgstr "курсор «%1»"
 msgid ""
 "%1 — downloaded into your home folder; if the download fails, package %2 "
 "from the AUR (built from community sources)"
-msgstr "%1 — загружается в домашнюю папку; если загрузка не удастся — пакет %2 из AUR (собирается из исходников сообщества)"
+msgstr ""
+"%1 — загружается в домашнюю папку; если загрузка не удастся — пакет %2 из "
+"AUR (собирается из исходников сообщества)"
 
 #. TRANSLATORS: a line of the theme parts window: %1 is e.g. “the cursor “Yaru””.
 #: rust/rexon-core/src/themes.rs
@@ -28035,7 +29024,12 @@ msgid ""
 "not checked by your distribution, which may take a few minutes and asks for "
 "the administrator password. Install everything? If you cancel, the theme "
 "isn't installed."
-msgstr "Чтобы тема «%1» работала полностью, Rexon установит и то, на что она рассчитана. Это загружается в домашнюю папку; если загрузка не удастся, Rexon соберёт тот же набор из AUR — это пакеты сообщества, ваш дистрибутив их не проверяет; сборка может занять несколько минут и попросит пароль администратора. Установить всё? Если отменить, тема не установится."
+msgstr ""
+"Чтобы тема «%1» работала полностью, Rexon установит и то, на что она "
+"рассчитана. Это загружается в домашнюю папку; если загрузка не удастся, "
+"Rexon соберёт тот же набор из AUR — это пакеты сообщества, ваш дистрибутив "
+"их не проверяет; сборка может занять несколько минут и попросит пароль "
+"администратора. Установить всё? Если отменить, тема не установится."
 
 #. TRANSLATORS: %1 the theme name. The parts are listed below the text.
 #: rust/rexon-core/src/themes.rs
@@ -28079,7 +29073,8 @@ msgstr ""
 msgid "couldn't install it: %1"
 msgstr "не удалось установить: %1"
 
-#: rust/rexon-core/src/themes.rs
+#. TRANSLATORS: a wallpaper in the playlist: %1 — its title, %2 — its author.
+#: rust/rexon-core/src/themes.rs rust/rexon-core/src/wallpaper_playlist.rs
 msgid "%1 — %2"
 msgstr "%1 — %2"
 
@@ -29088,6 +30083,62 @@ msgid "Wallhaven sent an answer Rexon can't read. Try again later."
 msgstr ""
 "Wallhaven прислал ответ, который Rexon не может прочитать. Попробуйте позже."
 
+#: rust/rexon-core/src/wallhaven_comments.rs
+msgid "Sign in to Wallhaven"
+msgstr "Войти в Wallhaven"
+
+#: rust/rexon-core/src/wallhaven_comments.rs
+msgid ""
+"This is the real wallhaven.cc page. Your password goes only to the site — "
+"Rexon never sees it. Once you are signed in, the window closes by itself."
+msgstr ""
+"Это настоящая страница wallhaven.cc. Пароль уходит только сайту — Rexon его "
+"не видит. Как только вы войдёте, окно закроется само."
+
+#: rust/rexon-core/src/wallhaven_comments.rs
+msgid "Signed in. Closing…"
+msgstr "Вход выполнен. Закрываю…"
+
+#: rust/rexon-core/src/wallhaven_comments.rs
+msgid ""
+"Wallhaven shows comments only to signed-in members. Read them on the site, "
+"or sign in to Wallhaven here to see them in the card."
+msgstr ""
+"Wallhaven показывает комментарии только вошедшим участникам. Прочитайте их "
+"на сайте или войдите в Wallhaven здесь — и они появятся в карточке."
+
+#: rust/rexon-core/src/wallhaven_comments.rs
+msgid "Sign out of Wallhaven"
+msgstr "Выйти из Wallhaven"
+
+#: rust/rexon-core/src/wallhaven_comments.rs
+msgid "Comments on wallhaven.cc"
+msgstr "Комментарии на wallhaven.cc"
+
+#: rust/rexon-core/src/wallhaven_comments.rs
+msgid "Signed in to Wallhaven. Rexon keeps the sign-in in the system keyring."
+msgstr "Вы вошли в Wallhaven. Rexon хранит вход в системной связке ключей."
+
+#: rust/rexon-core/src/wallhaven_comments.rs
+msgid ""
+"Signed in to Wallhaven until Rexon closes: there is no system keyring to "
+"keep the sign-in safely, and Rexon does not write it to disk."
+msgstr ""
+"Вы вошли в Wallhaven до закрытия Rexon: системной связки ключей, где вход "
+"хранился бы надёжно, нет, а на диск Rexon его не записывает."
+
+#: rust/rexon-core/src/wallhaven_comments.rs
+msgid "Couldn't sign in to Wallhaven. Try again."
+msgstr "Не удалось войти в Wallhaven. Попробуйте ещё раз."
+
+#: rust/rexon-core/src/wallhaven_comments.rs
+msgid "Signed out of Wallhaven."
+msgstr "Вы вышли из Wallhaven."
+
+#: rust/rexon-core/src/wallhaven_comments.rs
+msgid "Rexon: Wallhaven sign-in"
+msgstr "Rexon: вход в Wallhaven"
+
 #. TRANSLATORS: name of the wallpaper's audio stream in the system volume mixer
 #: rust/rexon-core/src/wallpaper_audio.rs
 msgid "Rexon Wallpaper"
@@ -29188,8 +30239,7 @@ msgid ""
 "The mpvpaper program wasn't found; video wallpapers can't run on Wayland "
 "without it. %1"
 msgstr ""
-"Не найдена программа mpvpaper, без неё видео-обои под Wayland не запустить. "
-"%1"
+"Не найдена программа mpvpaper, без неё видеообои под Wayland не запустить. %1"
 
 #. TRANSLATORS: %1 is a hint on how to install xwinwrap.
 #: rust/rexon-core/src/wallpaper_engine.rs
@@ -29197,7 +30247,7 @@ msgid ""
 "The xwinwrap program wasn't found; video wallpapers can't run on X11 without "
 "it. %1"
 msgstr ""
-"Не найдена программа xwinwrap, без неё видео-обои под X11 не запустить. %1"
+"Не найдена программа xwinwrap, без неё видеообои под X11 не запустить. %1"
 
 #: rust/rexon-core/src/wallpaper_engine.rs
 msgid "Video wallpaper started"
@@ -29260,7 +30310,7 @@ msgstr ""
 #. TRANSLATORS: %1 is the desktop name (GNOME, Cinnamon).
 #: rust/rexon-core/src/wallpaper_engine.rs
 msgid "Video wallpaper started (%1, shell extension)"
-msgstr "Видео-обои запущены (%1, расширение оболочки)"
+msgstr "Видеообои запущены (%1, расширение оболочки)"
 
 #: rust/rexon-core/src/wallpaper_engine.rs
 msgid "Flash wallpaper started (%1, shell extension)"
@@ -29309,7 +30359,7 @@ msgstr ""
 #. TRANSLATORS: %1 is a file name.
 #: rust/rexon-core/src/wallpaper_engine.rs
 msgid "Video wallpaper started: %1"
-msgstr "Видео-обои запущены: %1"
+msgstr "Видеообои запущены: %1"
 
 #. TRANSLATORS: keep {stderr} as is: the program replaces it with the error output.
 #: rust/rexon-core/src/wallpaper_engine.rs
@@ -29597,7 +30647,7 @@ msgid ""
 "Playlist” in the Rexon tray icon menu to continue."
 msgstr ""
 "Плейлист на паузе: вы поставили другие обои. Чтобы продолжить, выберите "
-"«Продолжить плейлист» в меню значка Rexon в трее."
+"«Продолжить плейлист» в меню значка Rexon в лотке."
 
 #. TRANSLATORS: wallpaper playlist interval: change only by hand (tray or buttons).
 #: rust/rexon-core/src/wallpaper_playlist.rs
@@ -29699,6 +30749,11 @@ msgid ""
 "queue."
 msgstr "Плейлист пуст. Добавьте файлы, все «Обои HD» или очередь Razer Axon."
 
+#. TRANSLATORS: a mark on the wallpaper playlist row shown on the desktop now.
+#: rust/rexon-core/src/wallpaper_playlist.rs
+msgid "On screen now"
+msgstr "Сейчас на экране"
+
 #: rust/rexon-core/src/wallpaper_playlist.rs
 msgid ""
 "While the playlist plays, the “Light and dark” schedule does not change the "
@@ -29764,6 +30819,11 @@ msgstr "Очередь Razer Axon пуста."
 #: rust/rexon-core/src/wallpaper_playlist.rs
 msgid "Nothing new in the Razer Axon queue."
 msgstr "В очереди Razer Axon нет ничего нового."
+
+#. TRANSLATORS: the accessible name of a playlist row thumbnail; %1 — the wallpaper.
+#: rust/rexon-core/src/wallpaper_playlist.rs
+msgid "Open large view: %1"
+msgstr "Открыть крупно: %1"
 
 #: rust/rexon-core/src/wallpaper_screens.rs
 msgctxt "wallpaper orientation"
@@ -29981,6 +31041,17 @@ msgstr "Поставить версию Rexon"
 msgid "Could not install the Plasma wallpaper plugin: %1"
 msgstr "Не удалось поставить плагин обоев Plasma: %1"
 
+#: rust/rexon-core/src/we_client.rs
+msgid ""
+"The wallpaper engine is installed from Flathub (Flatpak), and its sandbox "
+"cannot open the folder %1. It can read your Pictures and Videos folders and "
+"the Steam library: put the wallpapers in one of them and add that folder "
+"instead."
+msgstr ""
+"Движок обоев установлен из Flathub (Flatpak), и его песочница не может "
+"открыть папку %1. Ему доступны ваши папки «Изображения» и «Видео» и "
+"библиотека Steam: положите обои в одну из них и добавьте эту папку."
+
 #. TRANSLATORS: Body of the "The wallpaper engine was restarted" notification. %1 is the old engine version, %2 the new one from the Rexon update.
 #: rust/rexon-core/src/we_client.rs
 msgid "It was still running version %1; the Rexon update brought version %2."
@@ -29992,6 +31063,12 @@ msgstr ""
 msgid "It was still running version %1; a system update installed version %2."
 msgstr ""
 "Он всё ещё работал в версии %1, а обновление системы установило версию %2."
+
+#. TRANSLATORS: Body of the "The wallpaper engine was restarted" notification. %1 is the old engine version, %2 the new one that a Flatpak (Flathub) update installed.
+#: rust/rexon-core/src/we_client.rs
+msgid "It was still running version %1; a Flatpak update installed version %2."
+msgstr ""
+"Он всё ещё работал в версии %1, а обновление Flatpak установило версию %2."
 
 #: rust/rexon-core/src/we_client.rs
 msgid "The wallpaper engine was restarted"
@@ -30007,6 +31084,12 @@ msgid ""
 "It was still running an older plugin; a system update installed a newer one:"
 msgstr ""
 "Он всё ещё работал со старым плагином, а обновление системы установило новее:"
+
+#: rust/rexon-core/src/we_client.rs
+msgid ""
+"It was still running an older plugin; a Flatpak update installed a newer one:"
+msgstr ""
+"Он всё ещё работал со старым плагином, а обновление Flatpak установило новее:"
 
 #: rust/rexon-core/src/we_client.rs
 msgid "%1 %2 (was not loaded)"
@@ -30123,27 +31206,22 @@ msgstr ""
 msgid "no connection to the daemon"
 msgstr "нет соединения с демоном"
 
-#: rust/rexon-core/src/we_util.rs
-msgid "built into Rexon"
-msgstr "встроено в Rexon"
-
-#: rust/rexon-core/src/we_util.rs
+#: rust/rexon-core/src/we_query.rs
 msgid ""
-"This Rexon tab is built on waywallen, a live wallpaper manager by hypengw."
+"The web wallpaper did not start: the web wallpaper engine does not work in "
+"this X11 session. Scene, video and picture wallpapers are not affected."
 msgstr ""
-"Эта вкладка Rexon построена на waywallen — менеджере живых обоев от hypengw."
+"Веб-обои не запустились: движок веб-обоев не работает в этом сеансе X11. "
+"Сцены, видео и картинки это не затрагивает."
 
-#: rust/rexon-core/src/we_util.rs
-msgid "Report a Rexon bug"
-msgstr "Сообщить об ошибке Rexon"
-
-#: rust/rexon-core/src/we_util.rs
+#: rust/rexon-core/src/we_query.rs
 msgid ""
-"You can suggest improvements or support the author of waywallen on the "
-"project page:"
+"The wallpaper did not start: its engine quit while starting. Try another "
+"wallpaper; if every wallpaper of this kind fails, update the wallpaper "
+"engine."
 msgstr ""
-"Предложить улучшения или поддержать автора waywallen можно на странице "
-"проекта:"
+"Обои не запустились: их движок завершился при запуске. Попробуйте другие "
+"обои; если не запускаются все обои этого вида — обновите движок обоев."
 
 #: rust/rexon-core/src/we_window.rs
 msgid "Discover"
@@ -30156,10 +31234,6 @@ msgstr "Мониторы"
 #: rust/rexon-core/src/we_window.rs
 msgid "Plugins"
 msgstr "Плагины"
-
-#: rust/rexon-core/src/we_window.rs
-msgid "About waywallen"
-msgstr "О waywallen"
 
 #. TRANSLATORS: label of the wallpapers page in a narrow 96 px side rail — keep it short
 #: rust/rexon-core/src/we_window.rs
@@ -30897,6 +31971,11 @@ msgstr "У %1 нет настройки рамки окон."
 msgid "Title bar settings applied."
 msgstr "Настройки заголовка окна применены."
 
+#: rust/rexon-core/src/window_menu.rs
+msgctxt "main window"
+msgid "Menu"
+msgstr "Меню"
+
 #. TRANSLATORS: item of the main window menu; the dialog it opens
 #. is titled "About Rexon" without this context.
 #: rust/rexon-core/src/window_menu.rs
@@ -30938,8 +32017,8 @@ msgid ""
 "boot splash (SDDM/Plymouth), widgets and extensions — all in one place."
 msgstr ""
 "Установка, удаление и настройка рабочих столов, тем, значков, курсоров, "
-"шрифтов, обоев (включая Wallpaper&nbsp;Engine), экрана входа и загрузочной "
-"заставки (SDDM/Plymouth), виджетов и расширений — всё в одном окне."
+"шрифтов, обоев (включая Wallpaper&nbsp;Engine), экрана входа и заставки "
+"загрузки (SDDM/Plymouth), виджетов и расширений — всё в одном окне."
 
 #: rust/rexon-core/src/window_menu.rs
 msgid ""
@@ -30970,11 +32049,11 @@ msgstr "Исходный код компонентов под LGPL/GPL: %1"
 #. TRANSLATORS: what this third-party program does in Rexon ("About Rexon" → credits).
 #: rust/rexon-core/src/window_menu.rs
 msgid ""
-"The live wallpaper engine: it plays wallpapers on your desktop. The Live "
-"wallpapers page is built on its interface."
+"The live wallpaper engine: it plays wallpapers on your desktop. The "
+"Wallpaper Engine tab is built on its interface."
 msgstr ""
-"Движок живых обоев: показывает обои на рабочем столе. Страница «Живые обои» "
-"построена на его интерфейсе."
+"Движок живых обоев: показывает обои на рабочем столе. Вкладка «Wallpaper "
+"Engine» построена на его интерфейсе."
 
 #. TRANSLATORS: what this third-party program does in Rexon ("About Rexon" → credits).
 #: rust/rexon-core/src/window_menu.rs
@@ -30993,15 +32072,16 @@ msgstr "Показывает Flash-обои."
 
 #. TRANSLATORS: what this third-party program does in Rexon ("About Rexon" → credits).
 #: rust/rexon-core/src/window_menu.rs
-msgid "Gives the Live wallpapers page its look: buttons, lists and icons."
-msgstr "Даёт странице «Живые обои» её вид: кнопки, списки и значки."
+msgid "Gives the Wallpaper Engine tab its look: buttons, lists and icons."
+msgstr "Даёт вкладке «Wallpaper Engine» её вид: кнопки, списки и значки."
 
 #. TRANSLATORS: what this third-party program does in Rexon ("About Rexon" → credits).
 #: rust/rexon-core/src/window_menu.rs
 msgid ""
-"Shows wallpaper previews and animated pictures on the Live wallpapers page."
+"Shows wallpaper previews and animated pictures in the Wallpaper Engine tab."
 msgstr ""
-"Показывает превью обоев и анимированные картинки на странице «Живые обои»."
+"Показывает превью обоев и анимированные картинки во вкладке «Wallpaper "
+"Engine»."
 
 #. TRANSLATORS: what this third-party program does in Rexon ("About Rexon" → credits).
 #: rust/rexon-core/src/window_menu.rs
@@ -31201,6 +32281,10 @@ msgstr "Удалить Rexon"
 #: rust/rexon-core/src/window_menu.rs
 msgid "Rexon's files and folders will be removed"
 msgstr "Будут удалены файлы и директории Rexon"
+
+#: rust/rexon-core/src/window_menu.rs
+msgid "Checking what Rexon has installed on this computer…"
+msgstr "Проверяю, что Rexon установил на этом компьютере…"
 
 #. TRANSLATORS: last line of a cut list of files: "… 3 more".
 #: rust/rexon-core/src/window_menu.rs
@@ -31527,6 +32611,14 @@ msgstr "не создать каталог-стейджинг"
 msgid "no reason given"
 msgstr "причина не названа"
 
+#: rust/rexon-gui/src/web_host.rs
+msgid ""
+"This copy of Rexon brings its own Qt without QtWebEngine, and the system's "
+"QtWebEngine does not work with that Qt: web pages cannot be shown."
+msgstr ""
+"Эта копия Rexon несёт свой Qt без QtWebEngine, а системный QtWebEngine с "
+"этим Qt не работает: веб-страницы показать нечем."
+
 #. TRANSLATORS: printed to the terminal. %1 — the loader's error,
 #. %2 — the library file name.
 #: rust/rexon-gui/src/web_host.rs
@@ -31535,6 +32627,12 @@ msgid ""
 "webengine package"
 msgstr ""
 "QtWebEngine не загрузился (%1): веб-обоям нужна %2 из пакета qt6-webengine"
+
+#. TRANSLATORS: printed to the terminal. %1 — the library file
+#. inside this copy of Rexon, %2 — the loader's error.
+#: rust/rexon-gui/src/web_host.rs
+msgid "The QtWebEngine of this copy of Rexon failed to load (%1: %2)"
+msgstr "QtWebEngine этой копии Rexon не загрузился (%1: %2)"
 
 #. TRANSLATORS: printed to the terminal. %1 — the library file name,
 #. %2 — the loader's error.
@@ -31640,6 +32738,10 @@ msgstr "Подписи на панелях инструментов:"
 #: rust/rexon-gui/qml/AppWidgetsSection.qml
 msgid "Secondary toolbar labels:"
 msgstr "Подписи дополнительных панелей:"
+
+#: rust/rexon-gui/qml/AppearancePage.qml
+msgid "A collage of other wallpapers of this set"
+msgstr "Коллаж из других обоев этого набора"
 
 #: rust/rexon-gui/qml/DdeLookSection.qml
 msgid "Deepin windows"
@@ -31799,6 +32901,10 @@ msgid "Large view: %1"
 msgstr "Крупный просмотр: %1"
 
 #: rust/rexon-gui/qml/RexonImageViewer.qml
+msgid "Picture %1 × %2"
+msgstr "Картинка %1 × %2"
+
+#: rust/rexon-gui/qml/RexonImageViewer.qml
 msgid "Exit full screen (F)"
 msgstr "Выйти из полноэкранного режима (F)"
 
@@ -31931,8 +33037,8 @@ msgstr ""
 "Steam и те, что Rexon может для него сделать."
 
 #: rust/rexon-gui/qml/SteamScreensaverSection.qml
-msgid "Collects fresh artwork and screenshots and applies the settings above."
-msgstr "Заново собирает арт и скриншоты и применяет настройки выше."
+msgid "Collects fresh artwork and screenshots and applies these settings."
+msgstr "Заново собирает арт и скриншоты и применяет эти настройки."
 
 #: rust/rexon-gui/qml/SteamScreensaverSection.qml
 msgid "Click again to remove"
@@ -32083,22 +33189,6 @@ msgstr ""
 "опускается ниже по странице."
 
 #: rust/rexon-gui/qml/SteamShowcaseSection.qml
-msgid ""
-"Preview (approximate: the exact place of the showcase on the background is "
-"still to be checked against a live profile)."
-msgstr ""
-"Предпросмотр (приблизительный: точное место витрины на фоне ещё предстоит "
-"сверить с живым профилем)."
-
-#: rust/rexon-gui/qml/SteamShowcaseSection.qml
-msgid "Your profile"
-msgstr "Ваш профиль"
-
-#: rust/rexon-gui/qml/SteamShowcaseSection.qml
-msgid "Level %1"
-msgstr "Уровень %1"
-
-#: rust/rexon-gui/qml/SteamShowcaseSection.qml
 msgid "Save Parts"
 msgstr "Сохранить части"
 
@@ -32117,6 +33207,22 @@ msgstr "кадров: %1"
 #: rust/rexon-gui/qml/SteamShowcaseSection.qml
 msgid "Continue the upload of an earlier set:"
 msgstr "Продолжить загрузку прежнего набора:"
+
+#: rust/rexon-gui/qml/SteamShowcaseSection.qml
+msgid ""
+"Preview (approximate: the exact place of the showcase on the background is "
+"still to be checked against a live profile)."
+msgstr ""
+"Предпросмотр (приблизительный: точное место витрины на фоне ещё предстоит "
+"сверить с живым профилем)."
+
+#: rust/rexon-gui/qml/SteamShowcaseSection.qml
+msgid "Your profile"
+msgstr "Ваш профиль"
+
+#: rust/rexon-gui/qml/SteamShowcaseSection.qml
+msgid "Level %1"
+msgstr "Уровень %1"
 
 #: rust/rexon-gui/qml/SteamShowcaseSection.qml
 msgid "Upload to Steam: %1 — %2"
@@ -32186,7 +33292,7 @@ msgstr "Расчёт"
 
 #: rust/rexon-gui/qml/WallpaperVideo.qml
 msgid "Rexon — video wallpaper"
-msgstr "Rexon — видео-обои"
+msgstr "Rexon — видеообои"
 
 #: rust/rexon-gui/qml/WallpaperWeb.qml
 msgid "Rexon — web wallpaper"
@@ -32265,6 +33371,79 @@ msgstr ""
 #: rust/rexon-gui/qml/WindowButtonsSection.qml
 msgid "Window border size:"
 msgstr "Размер рамки окна:"
+
+#~ msgid "Flatpak package"
+#~ msgstr "пакет Flatpak"
+
+#~ msgid "built into Rexon"
+#~ msgstr "встроено в Rexon"
+
+#~ msgid ""
+#~ "This Rexon tab is built on waywallen, a live wallpaper manager by hypengw."
+#~ msgstr ""
+#~ "Эта вкладка Rexon построена на waywallen — менеджере живых обоев от "
+#~ "hypengw."
+
+#~ msgid "Report a Rexon bug"
+#~ msgstr "Сообщить об ошибке Rexon"
+
+#~ msgid ""
+#~ "You can suggest improvements or support the author of waywallen on the "
+#~ "project page:"
+#~ msgstr ""
+#~ "Предложить улучшения или поддержать автора waywallen можно на странице "
+#~ "проекта:"
+
+#~ msgid "system package"
+#~ msgstr "системный пакет"
+
+#~ msgid "from your home folder"
+#~ msgstr "из домашней папки"
+
+#~ msgid "About waywallen"
+#~ msgstr "О waywallen"
+
+#~ msgid ""
+#~ "🚧 Coming soon: Steam Workshop for .rxn appearance packs and extensions."
+#~ msgstr "🚧 Скоро здесь: Мастерская Steam для .rxn-оформлений и расширений."
+
+#~ msgid "From File"
+#~ msgstr "Из файла"
+
+#~ msgid "Open an .rxn, .themepack or Windows theme"
+#~ msgstr "Открыть .rxn / .themepack / Windows-темы"
+
+#~ msgid "Steam Workshop — coming soon"
+#~ msgstr "Мастерская Steam — скоро"
+
+#~ msgid "Coming soon — Steam Workshop integration"
+#~ msgstr "Скоро — интеграция с Мастерской Steam"
+
+#~ msgid "✅ File associations saved for: %1"
+#~ msgstr "✅ Какими программами открывать файлы — записано для: %1"
+
+#~ msgid ""
+#~ "Rexon can't open this kind of archive, so it can't show the "
+#~ "pictures.Rexon не может прочитать файл настроек этого виджета, поэтому не "
+#~ "может их менять."
+#~ msgstr ""
+#~ "Rexon не умеет открывать архивы такого вида, поэтому не может показать "
+#~ "картинки."
+
+#~ msgid ""
+#~ "Couldn't download the archive — check your internet connection and try "
+#~ "again.Не удалось скачать «%1» с GitHub. Проверьте подключение к интернету "
+#~ "и попробуйте снова."
+#~ msgstr ""
+#~ "Не удалось скачать архив — проверьте подключение к интернету и попробуйте "
+#~ "ещё раз."
+
+#~ msgid ""
+#~ "The archive is damaged or incomplete — the pictures can't be taken out of "
+#~ "it.Архив «%1» повреждён или скачан не до конца — распаковать его не "
+#~ "удалось. Попробуйте скачать его ещё раз."
+#~ msgstr ""
+#~ "Архив повреждён или скачан не целиком — картинки из него не достать."
 
 #~ msgid ""
 #~ "This theme was made in Conky Studio, a visual editor for Conky widgets. "
@@ -32866,13 +34045,6 @@ msgstr "Размер рамки окна:"
 #~ "У «%1» нет готового выпуска, а репозиторий целиком слишком велик, чтобы "
 #~ "его скачивать. Откройте страницу автора («Открыть на GitHub»)."
 
-#~ msgid ""
-#~ "Couldn't download “%1” from GitHub. Check your internet connection and "
-#~ "try again."
-#~ msgstr ""
-#~ "Не удалось скачать «%1» с GitHub. Проверьте подключение к интернету и "
-#~ "попробуйте снова."
-
 #~ msgid "Downloading “%1”…"
 #~ msgstr "Скачивается «%1»…"
 
@@ -33123,13 +34295,6 @@ msgstr "Размер рамки окна:"
 #~ "download."
 #~ msgstr "Это не набор курсоров: в скачанном нет файлов .cur и .ani."
 
-#~ msgid ""
-#~ "The archive “%1” is damaged or incomplete and couldn't be unpacked. Try "
-#~ "downloading it again."
-#~ msgstr ""
-#~ "Архив «%1» повреждён или скачан не до конца — распаковать его не удалось. "
-#~ "Попробуйте скачать его ещё раз."
-
 #~ msgid "Can't unpack “%1”: there is no program for RAR and 7z archives. %2"
 #~ msgstr "Не удаётся распаковать «%1»: нет программы для архивов RAR и 7z. %2"
 
@@ -33331,3 +34496,64 @@ msgstr "Размер рамки окна:"
 
 #~ msgid "Wallpaper from VSThemes"
 #~ msgstr "Обои с VSThemes"
+
+#~ msgid ""
+#~ "%1 doesn't start programs from the common startup list, and the path of "
+#~ "this widget has characters its settings file can't hold."
+#~ msgstr ""
+#~ "%1 не запускает программы из общего списка автозапуска, а в пути к этому "
+#~ "виджету есть знаки, которых его файл настроек не удержит."
+
+#~ msgid "The “%1” layout needs %2. Install them together with the layout?"
+#~ msgstr "Для раскладки «%1» нужны: %2. Установить их вместе с раскладкой?"
+
+#~ msgid "Built from AUR: %1 — this takes a few minutes."
+#~ msgstr "Собираются из AUR: %1 — это займёт несколько минут."
+
+#~ msgid ""
+#~ "“No” — the parts from AUR are replaced, as described under the layout."
+#~ msgstr "«Нет» — части из AUR заменятся, как написано под раскладкой."
+
+#~ msgid "Install the missing parts?"
+#~ msgstr "Установить недостающие части?"
+
+#~ msgid ""
+#~ "%1 adds a session to the login screen, so Rexon does not install it along "
+#~ "with a look"
+#~ msgstr ""
+#~ "%1 добавляет сеанс на экран входа, поэтому Rexon не ставит его вместе с "
+#~ "образом"
+
+#~ msgid ""
+#~ "it needs %1 from the AUR, and Rexon does not build AUR packages by itself"
+#~ msgstr "нужен %1 из AUR, а пакеты AUR Rexon сам не собирает"
+
+#~ msgid ""
+#~ "Compiz is built from the AUR: this takes several minutes, and your system "
+#~ "will ask for your password."
+#~ msgstr ""
+#~ "Compiz собирается из AUR: это займёт несколько минут, система попросит "
+#~ "пароль."
+
+#~ msgid ""
+#~ "Rexon will install the programs it needs: %1. Your system will ask for "
+#~ "your password."
+#~ msgstr ""
+#~ "Rexon поставит нужные для него программы: %1. Система спросит ваш пароль."
+
+#~ msgid "📋 Total packages: %1"
+#~ msgstr "📋 Всего пакетов: %1"
+
+#~ msgid "⚠️  Emergency appearance recovery only supports KDE Plasma for now."
+#~ msgstr ""
+#~ "⚠️  Аварийное восстановление оформления пока умеет только KDE Plasma."
+
+#~ msgid "Current desktop: %1. Nothing was changed."
+#~ msgstr "Текущий рабочий стол: %1. Ничего не изменено."
+
+#~ msgid ""
+#~ "On this desktop, roll the appearance back with the desktop's own tools or "
+#~ "on the Appearance tab in Rexon."
+#~ msgstr ""
+#~ "Для него откат оформления делается средствами самого рабочего стола либо "
+#~ "через вкладку «Оформление» в Rexon."

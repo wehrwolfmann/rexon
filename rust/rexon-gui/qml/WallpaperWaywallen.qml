@@ -76,14 +76,25 @@ QtObject {
 
             readonly property var info: root.isWindowed ? null : surface.modelData
 
+            /// The size of the screen the window covers while it shows frames.
+            readonly property int fullWidth: surface.info ? surface.info.width : 1280
+            readonly property int fullHeight: surface.info ? surface.info.height : 720
+            /// The first show is only for the handshake (see below): until frames
+            /// flow the window is a transparent 1×1 pixel, not a black desktop.
+            /// LMDE check 08.12.2026 (Cinnamon 6.4, X11): opening the Wallpaper
+            /// Engine tab blacked out the Cinnamon wallpaper with no live wallpaper
+            /// chosen.
+            property bool handshake: !root.isWindowed
+
             visible: false
             color: "black"
             flags: root.isWindowed ? Qt.Window : Qt.FramelessWindowHint
             // Debug window — only for checking by a developer.
             title: root.isWindowed ? "Rexon" : ""
             screen: surface.info ? surface.info : null
-            width: surface.info ? surface.info.width : 1280
-            height: surface.info ? surface.info.height : 720
+            width: surface.handshake ? 1 : surface.fullWidth
+            height: surface.handshake ? 1 : surface.fullHeight
+            opacity: surface.handshake ? 0 : 1
 
             /// The daemon sends frames to this display (`StreamState.Active` = 1).
             readonly property bool streaming: output.item ? output.item.streamState === 1 : false
@@ -94,10 +105,10 @@ QtObject {
             // desktop window would cover the desktop's wallpaper — rule #13. But the
             // first show is needed anyway: the output element performs the handshake
             // with the daemon when the window has a graphics context (it learns the
-            // DMA-BUF formats from the window's EGL). So: show at start → handshake →
-            // without frames the window hides (with a margin for wallpaper changes,
-            // so it does not flicker) → frames start flowing — the window is back on
-            // the desktop.
+            // DMA-BUF formats from the window's EGL). So: show at start as a
+            // transparent pixel → handshake → without frames the window hides (with
+            // a margin for wallpaper changes, so it does not flicker) → frames start
+            // flowing — the window is back on the desktop at full size.
             function showOnDesktop() {
                 if (surface.visible)
                     return;
@@ -113,7 +124,12 @@ QtObject {
             onStreamingChanged: {
                 if (surface.streaming) {
                     hideIdle.stop();
+                    const wasHandshake = surface.handshake;
+                    surface.handshake = false;
                     surface.showOnDesktop();
+                    // Grown from the handshake pixel while shown: place it again.
+                    if (wasHandshake && !root.isWindowed)
+                        settle.start();
                 } else {
                     hideIdle.restart();
                 }
@@ -154,6 +170,8 @@ QtObject {
                 onTriggered: {
                     if (!surface.streaming && !root.isWindowed && surface.visible) {
                         surface.visible = false;
+                        // The handshake is done: the next show is a real one.
+                        surface.handshake = false;
                         console.log("REXON-WWD-IDLE кадров нет — окно убрано со стола");
                     }
                 }
@@ -175,10 +193,12 @@ QtObject {
                            ? surface.info.model.trim() : surface.info.name)
                         : "rexon-window";
                     d.autoReconnect = true;
-                    d.displayWidth = Qt.binding(() => Math.round(surface.width * d.effectiveDevicePixelRatio));
-                    d.displayHeight = Qt.binding(() => Math.round(surface.height * d.effectiveDevicePixelRatio));
+                    // The screen size, not the window's: during the handshake the
+                    // window is a pixel, the daemon must still render for the screen.
+                    d.displayWidth = Qt.binding(() => Math.round(surface.fullWidth * d.effectiveDevicePixelRatio));
+                    d.displayHeight = Qt.binding(() => Math.round(surface.fullHeight * d.effectiveDevicePixelRatio));
                     console.log("REXON-WWD-START экран=" + d.displayName + " "
-                                + surface.width + "x" + surface.height);
+                                + surface.fullWidth + "x" + surface.fullHeight);
                 }
                 onStatusChanged: {
                     if (output.status === Loader.Error)

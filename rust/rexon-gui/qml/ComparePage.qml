@@ -394,7 +394,7 @@ Item {
                                 radius: 6
                                 color: cardHeader.hovered || cardHeader.down
                                        ? root.colCardHover : "transparent"
-                                border.color: cardHeader.activeFocus
+                                border.color: cardHeader.visualFocus
                                               ? root.colAccent : "transparent"
                                 border.width: 1
                             }

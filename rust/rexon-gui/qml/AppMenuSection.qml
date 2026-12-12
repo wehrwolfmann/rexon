@@ -396,27 +396,38 @@ Rectangle {
         clip: true
         contentWidth: availableWidth
 
-        Flow {
+        // One height per row: a card with a note does not leave its
+        // neighbours' frames short.
+        RexonCardFlow {
+            id: optionCards
             width: cardsView.availableWidth
             spacing: 12
+            cards: optionRepeater
+            cardWidth: 260
 
             Repeater {
+                id: optionRepeater
                 model: section.options
 
                 delegate: Rectangle {
                     id: card
                     required property var modelData
+                    required property int index
                     readonly property bool picked: card.modelData.id === section.selected
+                    readonly property real naturalHeight: cardColumn.implicitHeight + 20
 
                     objectName: "appMenuOption_" + card.modelData.id
-                    width: 260
-                    height: cardColumn.implicitHeight + 20
+                    width: optionCards.cardWidth
+                    height: Math.max(card.naturalHeight, optionCards.rowHeight(card.index))
+                    onNaturalHeightChanged: optionCards.remeasure()
+                    Component.onCompleted: optionCards.remeasure()
                     radius: 8
                     opacity: card.modelData.can_apply ? 1.0 : 0.6
                     color: cardMouse.containsMouse ? section.pal.bg_card_hover : section.pal.bg_card
-                    border.width: card.picked || card.activeFocus ? 2 : 1
-                    border.color: card.picked || card.activeFocus ? section.pal.accent : section.pal.border
+                    border.width: card.picked || card.keyFocus.shown ? 2 : 1
+                    border.color: card.picked || card.keyFocus.shown ? section.pal.accent : section.pal.border
                     activeFocusOnTab: true
+                    readonly property RexonKeyFocus keyFocus: RexonKeyFocus { target: card }
 
                     Accessible.role: Accessible.RadioButton
                     Accessible.name: card.modelData.title
@@ -432,7 +443,7 @@ Rectangle {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             section.selected = card.modelData.id;
-                            card.forceActiveFocus();
+                            card.keyFocus.fromPointer();
                         }
                         onDoubleClicked: {
                             if (card.modelData.can_apply && !card.modelData.current && !section.busy)

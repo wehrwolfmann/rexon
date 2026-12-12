@@ -208,7 +208,9 @@
      "kitty",
      "grim",
      "slurp",
-     "wl-clipboard"
+     "wl-clipboard",
+     "mate-polkit",
+     "mako"
     ],
     "dm": "sddm"
    },
@@ -885,7 +887,9 @@
        "kitty",
        "grim",
        "slurp",
-       "wl-clipboard"
+       "wl-clipboard",
+       "mate-polkit",
+       "mako"
       ],
       "get_rosa_branding": [],
       "check_install_possible": [
@@ -1057,7 +1061,9 @@
        "kitty",
        "grim",
        "slurp",
-       "wl-clipboard"
+       "wl-clipboard",
+       "mate-polkit",
+       "mako"
       ],
       "get_rosa_branding": [],
       "check_install_possible": [
@@ -1229,7 +1235,9 @@
        "kitty",
        "grim",
        "slurp",
-       "wl-clipboard"
+       "wl-clipboard",
+       "mate-polkit",
+       "mako"
       ],
       "get_rosa_branding": [],
       "check_install_possible": [
@@ -3588,7 +3596,9 @@
        "kitty",
        "grim",
        "slurp",
-       "wl-clipboard"
+       "wl-clipboard",
+       "mate-polkit",
+       "mako"
       ],
       "get_rosa_branding": [],
       "check_install_possible": [

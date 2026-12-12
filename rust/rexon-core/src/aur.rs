@@ -35,6 +35,38 @@ pub const AUR_PKG_URL_PREFIX: &str = "https://aur.archlinux.org/packages/";
 /// User-Agent of the requests (`USER_AGENT`).
 pub const USER_AGENT: &str = "Rexon/5.0";
 
+/// Whether the AUR is offered to the person on a system of family `family`.
+///
+/// The AUR is Arch's user repository: its recipes build only with pacman.
+/// Elsewhere (Debian, Fedora, openSUSE…) the store's "AUR" and "All"
+/// sources lead to packages that cannot be installed, and the settings
+/// question about building theme parts from it is about nothing, so neither
+/// is shown there.
+pub fn offered_for(family: crate::system::PkgFamily) -> bool {
+    family == crate::system::PkgFamily::Arch
+}
+
+/// [`offered_for`] for a concrete system: an Arch-family system whose
+/// `/usr` is read-only (SteamOS on Steam Deck and Steam Machine: ID_LIKE=arch,
+/// but no base-devel and an image that the next OS update replaces) cannot
+/// build an AUR package either, so the AUR is not offered there.
+pub fn offered_on(
+    distro: &crate::system::DistroDetector,
+    family: crate::system::PkgFamily,
+) -> bool {
+    offered_for(family) && !distro.is_immutable()
+}
+
+/// [`offered_on`] on THIS machine. The system does not change while the
+/// program runs, so `/etc/os-release` is read once.
+pub fn offered_live() -> bool {
+    static CACHE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CACHE.get_or_init(|| {
+        let distro = crate::system::DistroDetector::detect_live();
+        offered_on(&distro, distro.family_live())
+    })
+}
+
 /// One AUR package (a subset of RPC v5 fields), a port of the `AurPackage`
 /// dataclass.
 ///
@@ -1858,20 +1890,38 @@ fn parse_comments(section: &str, pinned: bool) -> Vec<AurComment> {
 /// Contents of a `<div>` up to its matching closing tag: the body may have
 /// nested `<div>`s, and the very first `</div>` would cut the text.
 fn div_inner(s: &str) -> &str {
+    element_inner(s, "div")
+}
+
+/// Contents of an element named `tag` that starts right after its opening
+/// tag, up to the matching closing tag (nested elements of the same name are
+/// counted). Without a closing tag — everything to the end. Shared by the
+/// page parsers of the stores (AUR, Wallhaven comments).
+pub(crate) fn element_inner<'a>(s: &'a str, tag: &str) -> &'a str {
+    let lower = s.to_ascii_lowercase();
+    let tag = tag.to_ascii_lowercase();
+    let open = format!("<{tag}");
+    let close = format!("</{tag}");
+    // `<div` must not match `<divider`: the next character ends the name.
+    let ends_name = |at: usize, len: usize| {
+        lower[at + len..]
+            .chars()
+            .next()
+            .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '-'))
+    };
     let mut depth = 1i32;
     let mut i = 0;
-    let lower = s.to_ascii_lowercase();
     while i < s.len() {
-        let Some(rel) = lower[i..].find("<") else {
+        let Some(rel) = lower[i..].find('<') else {
             break;
         };
         let at = i + rel;
-        if lower[at..].starts_with("</div") {
+        if lower[at..].starts_with(&close) && ends_name(at, close.len()) {
             depth -= 1;
             if depth == 0 {
                 return &s[..at];
             }
-        } else if lower[at..].starts_with("<div") {
+        } else if lower[at..].starts_with(&open) && ends_name(at, open.len()) {
             depth += 1;
         }
         i = at + 1;
@@ -1887,7 +1937,7 @@ fn between<'a>(s: &'a str, open: &str, close: &str) -> Option<&'a str> {
 }
 
 /// Tags removed, entities turned into characters. Whitespace is left alone.
-fn strip_tags(s: &str) -> String {
+pub(crate) fn strip_tags(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut in_tag = false;
     for c in s.chars() {
@@ -2150,7 +2200,11 @@ pub fn resolve_og_image(net: &mut dyn NetIo, marker: &str) -> Option<String> {
 /// ([`resolve_readme_preview`]), not the image cache.
 pub const README_PREVIEW_SCHEME: &str = "github-readme:";
 
-/// Badges and other small stuff that is not a picture of the project.
+/// Badges, donation buttons and other small stuff that is not a picture of
+/// the project. Matched against the address AND the text around the picture
+/// (its `alt`, the `<img …>` tag): a ko-fi button lives on
+/// `storage.ko-fi.com/cdn/kofi2.png`, and only its `alt` says "Buy Me a
+/// Coffee" (aerothemeplasma, 30.11.2026).
 const BADGE_MARKERS: &[&str] = &[
     "shields.io",
     "badge",
@@ -2159,10 +2213,16 @@ const BADGE_MARKERS: &[&str] = &[
     "travis-ci",
     "circleci",
     "codecov",
-    "ko-fi.com/img",
+    "ko-fi",
+    "kofi",
     "buymeacoffee",
+    "buy me a coffee",
+    "buy-me-a-coffee",
+    "patreon",
     "liberapay",
     "paypal",
+    "donate",
+    "donation",
     "sponsor",
     "opencollective",
     "star-history",
@@ -2174,10 +2234,30 @@ const BADGE_MARKERS: &[&str] = &[
     "avatars.githubusercontent",
 ];
 
+/// A README picture narrower or lower than this (by its attributes or by the
+/// file itself) is an icon or a button, not a picture of the project
+/// (mint-y-icons: a 64×64 folder icon, 30.11.2026).
+pub const MIN_README_PICTURE_PX: u32 = 200;
+
+/// How many leading bytes of a README picture are read to learn its size:
+/// PNG, GIF and WebP name it in the first bytes, JPEG after the EXIF block.
+pub const PICTURE_HEAD_BYTES: usize = 64 * 1024;
+
+/// How many README pictures are checked for size before giving up.
+const README_PROBES: usize = 4;
+
+/// A picture link of a README with the text around it: the `alt` of
+/// `![alt](…)` or the whole `<img …>` tag (its `alt`, `width`, `height`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ImageLink {
+    link: String,
+    context: String,
+}
+
 /// All picture links in the README text in order: `![…](address)` and
 /// `<img src="address">`.
-fn image_links(md: &str) -> Vec<String> {
-    let mut found: Vec<(usize, String)> = Vec::new();
+fn image_links(md: &str) -> Vec<ImageLink> {
+    let mut found: Vec<(usize, ImageLink)> = Vec::new();
     let mut i = 0;
     while let Some(p) = md[i..].find("![") {
         let start = i + p;
@@ -2192,13 +2272,20 @@ fn image_links(md: &str) -> Vec<String> {
                     .unwrap_or("")
                     .trim_matches(['<', '>']);
                 if !link.is_empty() {
-                    found.push((start, link.to_string()));
+                    found.push((
+                        start,
+                        ImageLink {
+                            link: link.to_string(),
+                            context: rest[2..close].to_string(),
+                        },
+                    ));
                 }
             }
         }
         i = start + 2;
     }
-    let lower = md.to_lowercase();
+    // ASCII lower case keeps byte offsets equal to those of `md`.
+    let lower = md.to_ascii_lowercase();
     let mut j = 0;
     while let Some(p) = lower[j..].find("<img") {
         let start = j + p;
@@ -2207,21 +2294,71 @@ fn image_links(md: &str) -> Vec<String> {
             .map(|e| start + e)
             .unwrap_or(lower.len());
         let tag = &md[start..tag_end];
-        let tag_l = &lower[start..tag_end];
-        if let Some(sp) = tag_l.find("src=") {
-            let val = &tag[sp + 4..];
-            let link = match val.chars().next() {
-                Some(q @ ('"' | '\'')) => val[1..].split(q).next().unwrap_or(""),
-                _ => val.split([' ', '>']).next().unwrap_or(""),
-            };
+        if let Some(link) = tag_attr(tag, "src") {
             if !link.is_empty() {
-                found.push((start, link.to_string()));
+                found.push((
+                    start,
+                    ImageLink {
+                        link,
+                        context: tag.to_string(),
+                    },
+                ));
             }
         }
         j = start + 4;
     }
     found.sort_by_key(|(pos, _)| *pos);
     found.into_iter().map(|(_, l)| l).collect()
+}
+
+/// The value of an attribute of an HTML tag (`src="…"`, `height='42'`,
+/// `width=300`), case-insensitive by name.
+fn tag_attr(tag: &str, name: &str) -> Option<String> {
+    let lower = tag.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(p) = lower[from..].find(name) {
+        let at = from + p;
+        from = at + name.len();
+        // A whole attribute name: `src=`, not `data-src=` or `srcset=`.
+        let before_ok = at == 0 || lower.as_bytes()[at - 1].is_ascii_whitespace();
+        let rest = lower[from..].trim_start();
+        if !before_ok || !rest.starts_with('=') {
+            continue;
+        }
+        let val_at = tag.len() - rest.len() + 1;
+        let val = tag[val_at..].trim_start();
+        let v = match val.chars().next() {
+            Some(q @ ('"' | '\'')) => val[1..].split(q).next().unwrap_or(""),
+            _ => val.split([' ', '>', '/']).next().unwrap_or(""),
+        };
+        return Some(v.trim().to_string());
+    }
+    None
+}
+
+/// The `width`/`height` of an `<img>` tag (`300`, `42px`; a percentage is
+/// not a size in pixels).
+fn tag_px(tag: &str, name: &str) -> Option<u32> {
+    let v = tag_attr(tag, name)?;
+    let v = v.trim().trim_end_matches("px");
+    v.parse::<u32>().ok()
+}
+
+/// Whether a README picture is a badge or a donation button, by its address
+/// and the text around it, or is drawn smaller than
+/// [`MIN_README_PICTURE_PX`] by its attributes.
+fn is_badge(l: &ImageLink) -> bool {
+    let link = l.link.to_lowercase();
+    let ctx = l.context.to_lowercase();
+    if BADGE_MARKERS
+        .iter()
+        .any(|b| link.contains(b) || ctx.contains(b))
+    {
+        return true;
+    }
+    ["width", "height"]
+        .iter()
+        .any(|a| tag_px(&l.context, a).is_some_and(|px| px < MIN_README_PICTURE_PX))
 }
 
 /// A link from the README -> a direct picture address: a relative one goes
@@ -2263,17 +2400,14 @@ pub fn absolutize(link: &str, full_name: &str, branch: &str) -> Option<String> {
     ))
 }
 
-/// The first README picture that is not a badge: `None` means there are no
-/// pictures. SVG is taken only if there is nothing else (not every loader
-/// shows them, and projects usually have a PNG or GIF).
-pub fn readme_first_image(md: &str, full_name: &str, branch: &str) -> Option<String> {
+/// The README pictures that may stand for the project, best first: no
+/// badges, donation buttons or pictures drawn small; SVG after the rest
+/// (not every loader shows them, and projects usually have a PNG or GIF).
+pub fn readme_images(md: &str, full_name: &str, branch: &str) -> Vec<String> {
     let all: Vec<String> = image_links(md)
         .into_iter()
-        .filter(|l| {
-            let l = l.to_lowercase();
-            !BADGE_MARKERS.iter().any(|b| l.contains(b))
-        })
-        .filter_map(|l| absolutize(&l, full_name, branch))
+        .filter(|l| !is_badge(l))
+        .filter_map(|l| absolutize(&l.link, full_name, branch))
         .collect();
     let is_svg = |u: &String| {
         u.to_lowercase()
@@ -2282,21 +2416,72 @@ pub fn readme_first_image(md: &str, full_name: &str, branch: &str) -> Option<Str
             .unwrap_or("")
             .ends_with(".svg")
     };
-    all.iter()
-        .find(|u| !is_svg(u))
-        .or_else(|| all.first())
-        .cloned()
+    let (svg, mut out): (Vec<String>, Vec<String>) = all.into_iter().partition(is_svg);
+    out.extend(svg);
+    out
+}
+
+/// The first README picture that is not a badge: `None` means there are no
+/// pictures. SVG is taken only if there is nothing else.
+pub fn readme_first_image(md: &str, full_name: &str, branch: &str) -> Option<String> {
+    readme_images(md, full_name, branch).into_iter().next()
+}
+
+/// The size of a picture from its first bytes (PNG, JPEG, GIF, WebP); `None`
+/// — not a picture or the size is further than the bytes given.
+pub fn picture_dimensions(head: &[u8]) -> Option<(u32, u32)> {
+    image::ImageReader::new(std::io::Cursor::new(head))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()
+}
+
+/// Whether a picture is too small to stand for a project: it is smaller than
+/// [`MIN_README_PICTURE_PX`] on either side.
+pub fn is_small_picture(width: u32, height: u32) -> bool {
+    width < MIN_README_PICTURE_PX || height < MIN_README_PICTURE_PX
+}
+
+/// Read the first bytes of a picture: at most [`PICTURE_HEAD_BYTES`].
+fn picture_head(net: &mut dyn NetIo, url: &str) -> Option<Vec<u8>> {
+    net.open(url, USER_AGENT, TIMEOUT_SECS).ok()?;
+    let mut head = Vec::new();
+    while head.len() < PICTURE_HEAD_BYTES {
+        match net.read(PICTURE_HEAD_BYTES - head.len()) {
+            Ok(chunk) if !chunk.is_empty() => head.extend(chunk),
+            _ => break,
+        }
+    }
+    net.close();
+    Some(head)
 }
 
 /// Find the picture for the `github-readme:owner/name` marker: read the
-/// README of the default branch (`HEAD`) and take the first picture.
+/// README of the default branch (`HEAD`) and take the first picture that is
+/// not a badge and not small. The size is learnt from the first bytes of
+/// the file (an icon in the README has no `width`); a picture whose size
+/// could not be learnt is taken — the tile is better with it than empty.
 pub fn resolve_readme_preview(net: &mut dyn NetIo, marker: &str) -> Option<String> {
     let full = marker.strip_prefix(README_PREVIEW_SCHEME)?;
     let branch = "HEAD";
     for name in ["README.md", "readme.md", "README.MD", "Readme.md"] {
         let url = format!("https://raw.githubusercontent.com/{full}/{branch}/{name}");
         if let Ok(body) = net.get(&url, USER_AGENT, TIMEOUT_SECS) {
-            return readme_first_image(&String::from_utf8_lossy(&body), full, branch);
+            let md = String::from_utf8_lossy(&body);
+            for pic in readme_images(&md, full, branch)
+                .into_iter()
+                .take(README_PROBES)
+            {
+                let small = picture_head(net, &pic)
+                    .as_deref()
+                    .and_then(picture_dimensions)
+                    .is_some_and(|(w, h)| is_small_picture(w, h));
+                if !small {
+                    return Some(pic);
+                }
+            }
+            return None;
         }
     }
     None

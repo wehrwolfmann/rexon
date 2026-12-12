@@ -24,6 +24,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import org.rexon.gui 1.0
 
 Rectangle {
     id: plate
@@ -69,7 +70,8 @@ Rectangle {
             plate.dismiss();
             return;
         }
-        plate.message = text;
+        // A home path reads `~/…` (`HomePaths`, the core's rule).
+        plate.message = HomePaths.shown(text);
         plate.opacity = 1;
         hideTimer.stop();
         if (plate.timeoutMs > 0)

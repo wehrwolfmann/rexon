@@ -89,7 +89,7 @@ Slider {
         implicitHeight: 18
         radius: 9
         color: control.pressed ? control.colAccent : control.colBorder
-        border.color: control.activeFocus || control.hovered
+        border.color: control.visualFocus || control.hovered
                       ? control.colAccent : control.colBorder
         border.width: 2
     }

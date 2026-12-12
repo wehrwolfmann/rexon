@@ -261,22 +261,23 @@ fn constants_match_python() {
     assert_eq!(qe::WINDOW_MIN_SIZE.0 as i64, size[0].as_i64().unwrap());
     assert_eq!(qe::WINDOW_MIN_SIZE.1 as i64, size[1].as_i64().unwrap());
 
-    let mut mine: Vec<&str> = qe::DROP_EXTENSIONS.to_vec();
-    mine.sort_unstable();
-    let theirs: Vec<String> = g["drop_extensions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v.as_str().unwrap().to_string())
-        .collect();
-    assert_eq!(mine, theirs, "набор принимаемых файлов разошёлся");
+    // Drag-and-drop takes every file of the old set and, since 12.12.2026,
+    // every other format «Install from File» installs (one list, the
+    // importers').
+    for ext in g["drop_extensions"].as_array().unwrap() {
+        let ext = ext.as_str().unwrap();
+        assert!(qe::is_supported_drop(&format!("/x/a{ext}")), "{ext}");
+    }
 }
 
 #[test]
 fn drop_check_is_case_insensitive() {
     assert!(qe::is_supported_drop("/tmp/тема.RXN"));
     assert!(qe::is_supported_drop("/tmp/a.themepack"));
-    assert!(!qe::is_supported_drop("/tmp/a.zip"));
+    assert!(qe::is_supported_drop("/tmp/a.ICO"));
+    assert!(qe::is_supported_drop("/tmp/cursors.zip"));
+    assert!(qe::is_supported_drop("/tmp/clock.gadget"));
+    assert!(!qe::is_supported_drop("/tmp/a.txt"));
     assert!(!qe::is_supported_drop("/tmp/безрасширения"));
 }
 
@@ -807,13 +808,25 @@ fn empty_states_match_python() {
         None,
         "при непустой витрине подсказки нет"
     );
+    // Deliberate departure (0.1.4): the hint no longer repeats the header
+    // button's name in bold, and its icon is drawn apart, at icon size.
+    assert!(g["empty"]["empty_label"]
+        .as_str()
+        .unwrap()
+        .starts_with(qe::empty_icon(0, 0)));
     assert_eq!(
         qe::empty_text(0, 0).unwrap(),
-        g["empty"]["empty_label"].as_str().unwrap()
+        "Расширений ещё нет. Перетащите .rxn-файл в окно или установите его \
+кнопкой вверху. Поддерживаются также .themepack / .deskthemepack / .msstyles \
+(Windows)."
     );
-    // «Nothing found» was captured by searching for a word that is known to be absent.
+    // «Nothing found» was captured by searching for a word that is known to be
+    // absent; the icon now stands apart from the same words.
     let no_match = g["search"]["нетакого"]["empty"].as_str().unwrap();
-    assert_eq!(qe::empty_text(0, 5).unwrap(), no_match);
+    assert_eq!(
+        format!("{} {}", qe::empty_icon(0, 5), qe::empty_text(0, 5).unwrap()),
+        no_match
+    );
 }
 
 #[test]
@@ -856,7 +869,7 @@ fn empty_catalog_stats_match_python() {
 fn install_sources_match_python() {
     let _lang = i18n_pin::ru(); // the Python golden is Russian, it lives in po/ru.po
     let g = golden();
-    let their: Vec<(String, bool, String)> = g["tree_grid"]
+    let tiles: Vec<(String, bool, String)> = g["tree_grid"]
         .as_array()
         .unwrap()
         .iter()
@@ -869,11 +882,94 @@ fn install_sources_match_python() {
             )
         })
         .collect();
-    let mine: Vec<(String, bool, String)> = qe::install_sources()
+    // Deliberate departure (0.1.4, the owner's decision): of the original's three
+    // tiles none is left in the block. «From file» repeated the header button,
+    // the grey «Steam Workshop — coming soon» promised what does not work, and
+    // «Create your own» became a header button with the same words and tooltip.
+    let (create_text, _, create_tooltip) = tiles
         .iter()
-        .map(|s| (s.text(), s.enabled, s.tooltip.clone()))
-        .collect();
-    assert_eq!(mine, their, "блок «Установить» разошёлся с оригиналом");
+        .find(|(text, _, _)| text.starts_with(qe::CREATE_ICON))
+        .expect("в эталоне есть плитка «Создать своё»");
+    assert_eq!(qe::create_button_text(), create_text.replace('\n', " "));
+    assert_eq!(&qe::create_button_tooltip(), create_tooltip);
+    assert!(
+        !qe::STEAM_WORKSHOP_READY,
+        "Мастерская готова — проверь этот тест и сценарии extensions-*"
+    );
+    assert!(
+        qe::install_sources().is_empty(),
+        "в блоке «Установить» нет ни одного работающего источника"
+    );
+    assert!(!qe::install_section_visible());
+}
+
+/// A source the block shows works: no disabled «coming soon» tile, ever.
+#[test]
+fn install_sources_are_only_working_ones() {
+    for s in qe::install_sources() {
+        assert!(s.enabled, "неработающий источник в блоке: {s:?}");
+        assert_ne!(s.kind, "file", "второй кнопки «Из файла» быть не должно");
+        assert_ne!(s.kind, "create", "«Создать своё» — кнопка в шапке");
+    }
+    assert_eq!(
+        qe::install_section_visible(),
+        !qe::install_sources().is_empty()
+    );
+}
+
+/// Search, chips, the view switch and the counts appear with the first
+/// extension; the empty-state icon stands apart from its text.
+#[test]
+fn browse_controls_follow_the_count() {
+    assert!(!qe::browse_controls_visible(0));
+    assert!(qe::browse_controls_visible(1));
+    assert!(qe::browse_controls_visible(7));
+    assert_eq!(qe::empty_icon(0, 0), "📭");
+    assert_eq!(qe::empty_icon(0, 3), "🔍");
+    assert_eq!(qe::empty_icon(2, 3), "");
+    let _lang = i18n_pin::en();
+    for text in [qe::empty_no_extensions(), qe::empty_no_match()] {
+        assert!(
+            !text.contains('📭') && !text.contains('🔍'),
+            "значок рисуется отдельно, не в тексте: {text}"
+        );
+    }
+    // The hint names no button: the one install button is at the top.
+    let hint = qe::empty_no_extensions();
+    assert!(!hint.contains("Install from File"), "{hint}");
+    assert!(!hint.contains("<b>"), "{hint}");
+    assert!(
+        hint.contains(".rxn") && hint.contains(".msstyles"),
+        "{hint}"
+    );
+}
+
+/// The page binds what the core decides: the four browse controls hide with
+/// `browseVisible`, the block with `installSectionVisible`, and no «coming
+/// soon» line is left.
+#[test]
+fn page_hides_what_the_core_says() {
+    let qml = include_str!("../../rexon-gui/qml/ExtensionsPage.qml");
+    assert!(
+        !qml.contains("roadmapNote"),
+        "строка «Скоро здесь» вернулась"
+    );
+    for id in ["id: gridButton", "id: listButton", "id: searchField"] {
+        let at = qml.find(id).unwrap_or_else(|| panic!("нет {id}"));
+        let block = &qml[at..at + 200];
+        assert!(
+            block.contains("visible: page.browseVisible"),
+            "{id} не привязан к browseVisible"
+        );
+    }
+    let stats = qml.find("text: page.statsLine").expect("нет строки счёта");
+    assert!(qml[stats - 120..stats].contains("visible: page.browseVisible"));
+    let filters = qml.find("model: page.filters").expect("нет фильтров");
+    assert!(qml[filters - 200..filters].contains("visible: page.browseVisible"));
+    let sources = qml.find("model: page.installSources").expect("нет блока");
+    assert!(qml[sources - 200..sources].contains("visible: page.installSectionVisible"));
+    assert!(qml.contains("text: page.emptyIcon"));
+    assert!(qml.contains("font.pointSize: root.st.page.emptyIconPointSize"));
 }
 
 #[test]
@@ -888,7 +984,8 @@ fn page_chrome_matches_python() {
     let texts = labels(&g["tree_grid"]);
     assert!(texts.contains(&qe::header_title()));
     assert!(texts.contains(&qe::install_section_header()));
-    assert!(texts.contains(&qe::roadmap_note()));
+    // The «Coming soon: Steam Workshop» line of the original is gone on purpose
+    // (0.1.4): the page promises nothing it cannot do.
 
     let placeholders: Vec<String> = tree
         .iter()
@@ -1068,7 +1165,8 @@ fn english_extensions_tab_has_no_russian() {
         qe::view_list_tooltip(),
         qe::filter_all_label(),
         qe::install_section_header(),
-        qe::roadmap_note(),
+        qe::create_button_text(),
+        qe::create_button_tooltip(),
         qe::empty_no_extensions(),
         qe::empty_no_match(),
         qe::uninstall_text(),
@@ -1188,11 +1286,31 @@ fn russian_catalog_keeps_old_texts() {
     assert_eq!(qe::toggle_off_text(), "⏸️ Выключить");
     assert_eq!(qe::state_enabled_text(), "✅ Активно");
     assert_eq!(qe::state_disabled_text(), "⏸️ Выключено");
-    assert_eq!(qe::file_dialog_title(), "Выберите .rxn файл");
     assert_eq!(
-        qe::file_dialog_filter(),
-        "Rexon-расширения (*.rxn);;Windows темы (*.themepack *.deskthemepack *.theme *.msstyles);;Все файлы (*)"
+        qe::file_dialog_title(),
+        "Выберите расширение или тему Windows"
     );
+    let filter = qe::file_dialog_filter();
+    let groups: Vec<&str> = filter.split(";;").collect();
+    // The first group is every file the button installs, .rxn and Windows
+    // formats alike: a downloaded .themepack is visible at once.
+    assert!(
+        groups[0].starts_with("Расширения и темы Windows (*.rxn *.themepack"),
+        "{filter}"
+    );
+    for ext in [
+        "*.ico",
+        "*.cur",
+        "*.ani",
+        "*.zip",
+        "*.gadget",
+        "*.wmv",
+        "*.msstyles",
+    ] {
+        assert!(groups[0].contains(ext), "{ext} not in {}", groups[0]);
+    }
+    assert_eq!(groups[1], "Rexon-расширения (*.rxn)");
+    assert_eq!(groups.last(), Some(&"Все файлы (*)"));
     assert_eq!(qe::status_toggle_error("x"), "⚠️ Ошибка переключения: x");
     assert_eq!(qe::detail_fallback_title(), "Расширение");
     assert_eq!(qe::detail_open_folder_text(), "📁 Открыть папку");

@@ -374,25 +374,106 @@ pub const MARKER_ENV: &str = "REXON_CONKY_WIDGET";
 /// Anything larger is not a launch script.
 const SCRIPT_MAX_BYTES: usize = 256 * 1024;
 
-/// The launch script of widget `name`: `<folder>/start.sh`, not empty. A
+/// The launch script of widget `name` ([`launcher_in`] of its folder). A
 /// single-file widget has no script.
 pub fn start_script(io: &dyn LookIo, ctx: &Ctx, name: &str) -> Option<String> {
     let dir = widget_dir(io, ctx, name)?;
-    let path = format!("{dir}/{START_SCRIPT}");
-    io.read(&path)
-        .filter(|t| !t.trim().is_empty() && t.len() <= SCRIPT_MAX_BYTES)?;
-    Some(path)
+    launcher_in(io, &dir)
 }
 
-/// The shell scripts executed by starting the theme from folder `dir`:
-/// `start.sh` first, then `scripts/*.sh` by name. Empty means the theme has
-/// no `start.sh`.
+/// Words in a script name that say "this is not the launcher": the author's
+/// installer (Rexon does its work itself, `conky_package`) or a stopper.
+const NOT_LAUNCHER_WORDS: &[&str] = &[
+    "install",
+    "setup",
+    "uninstall",
+    "remove",
+    "stop",
+    "kill",
+    "update",
+    "build",
+];
+
+/// Words in a script name that say "this starts the theme".
+const LAUNCHER_WORDS: &[&str] = &["start", "launch", "run"];
+
+/// Whether shell text `text` starts conky with a settings file that lies in
+/// folder `dir` (`conky -c ./net.rc &`, `exec conky -c "$DIR/conky.conf"`,
+/// `conky --config=clock.conf`): a non-comment line, the `conky` command, the
+/// `-c` file found next to the script by its name.
+fn starts_conky_from(io: &dyn LookIo, dir: &str, text: &str) -> bool {
+    text.lines().map(str::trim).any(|line| {
+        if line.starts_with('#') {
+            return false;
+        }
+        let words: Vec<&str> = line.split_whitespace().collect();
+        words.iter().enumerate().any(|(i, w)| {
+            let w = w.trim_matches(|c| c == '"' || c == '\'' || c == '(');
+            if w.rsplit('/').next() != Some("conky") {
+                return false;
+            }
+            words[i + 1..].iter().enumerate().any(|(k, arg)| {
+                let file = match arg.strip_prefix("--config=") {
+                    Some(f) => f,
+                    None if *arg == "-c" || *arg == "--config" => match words.get(i + 2 + k) {
+                        Some(f) => f,
+                        None => return false,
+                    },
+                    None => return false,
+                };
+                let file = file
+                    .trim_matches(|c| c == '"' || c == '\'' || c == '&' || c == ')' || c == ';');
+                let base = file.rsplit('/').next().unwrap_or(file);
+                !base.is_empty() && io.read(&format!("{dir}/{base}")).is_some()
+            })
+        })
+    })
+}
+
+/// The theme's launch script in folder `dir`: `start.sh` (Conky Studio, the
+/// hand-written themes) or a script under another name that starts the theme's
+/// own windows — `startconky.sh` of "jon conky diagnostics" brings up five
+/// `.rc` files one by one (LMDE check 08.12.2026: Rexon started only the first
+/// of them by name). Such a script is a launcher only if its name says so
+/// ([`LAUNCHER_WORDS`], not [`NOT_LAUNCHER_WORDS`]) and it really starts
+/// conky with a file of this folder ([`starts_conky_from`]). Not empty, not
+/// larger than [`SCRIPT_MAX_BYTES`]; several candidates — the first by name.
+pub fn launcher_in(io: &dyn LookIo, dir: &str) -> Option<String> {
+    let dir = dir.trim_end_matches('/');
+    let readable = |path: &str| {
+        io.read(path)
+            .filter(|t| !t.trim().is_empty() && t.len() <= SCRIPT_MAX_BYTES)
+    };
+    let start = format!("{dir}/{START_SCRIPT}");
+    if readable(&start).is_some() {
+        return Some(start);
+    }
+    let mut names = io.list_dir(dir);
+    names.sort();
+    names.into_iter().find_map(|n| {
+        let lower = n.to_ascii_lowercase();
+        let stem = lower
+            .strip_suffix(".sh")
+            .or_else(|| lower.strip_suffix(".bash"))?;
+        if NOT_LAUNCHER_WORDS.iter().any(|w| stem.contains(w))
+            || !LAUNCHER_WORDS.iter().any(|w| stem.contains(w))
+        {
+            return None;
+        }
+        let path = format!("{dir}/{n}");
+        let text = readable(&path)?;
+        starts_conky_from(io, dir, &text).then_some(path)
+    })
+}
+
+/// The shell scripts executed by starting the theme from folder `dir`: the
+/// launch script ([`launcher_in`]) first, then `scripts/*.sh` by name. Empty
+/// means the theme has no launch script.
 pub fn shell_scripts(io: &dyn LookIo, dir: &str) -> Vec<String> {
     let dir = dir.trim_end_matches('/');
-    let start = format!("{dir}/{START_SCRIPT}");
-    if io.read(&start).is_none_or(|t| t.trim().is_empty()) {
+    let Some(start) = launcher_in(io, dir) else {
         return Vec::new();
-    }
+    };
     let mut out = vec![start];
     let sub = format!("{dir}/{SCRIPTS_DIR}");
     let mut names = io.list_dir(&sub);
@@ -651,17 +732,43 @@ pub fn kill_targets(io: &dyn LookIo, targets: &[String]) -> (bool, String) {
     if ok {
         return (true, out);
     }
-    let alive = targets.iter().filter(|t| !t.starts_with('-')).any(|p| {
-        io.read(&format!("/proc/{p}/cmdline"))
-            .is_some_and(|c| !c.is_empty())
-    });
-    (!alive, out)
+    // The signal is on its way, but conky shuts down for a moment after it:
+    // a look at once still saw the widget and reported the short-lived helper
+    // that had gone as the failure (06.12.2026, Core Pulse: «kill: sending
+    // signal to 1996018 failed: No such process», while conky did stop).
+    // Wait for the named processes to go; only those still there after that
+    // are a failure.
+    let alive = || {
+        targets.iter().filter(|t| !t.starts_with('-')).any(|p| {
+            io.read(&format!("/proc/{p}/cmdline"))
+                .is_some_and(|c| !c.is_empty())
+        })
+    };
+    for _ in 0..KILL_SETTLE_STEPS {
+        if !alive() {
+            return (true, out);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    (!alive(), out)
 }
+
+/// How long [`kill_targets`] waits for signalled processes to exit, in
+/// 100 ms steps.
+const KILL_SETTLE_STEPS: u32 = 30;
 
 /// Stops `targets` (PIDs and `-groups`) and waits for them to exit, otherwise
 /// a new start would take the old conky for its own.
 fn stop_and_wait(io: &dyn LookIo, targets: Vec<String>) {
-    let _ = kill_targets(io, &targets);
+    let _ = kill_and_wait(io, &targets);
+}
+
+/// [`kill_targets`], then up to 3 s until the PIDs are gone (a zombie has an
+/// empty command line). Every "Stop" goes through here: the window re-reads
+/// the tiles right after it, and a conky still closing kept its card
+/// "Active / Stop" after "Stop all" (LMDE 7, 08.12.2026).
+pub fn kill_and_wait(io: &dyn LookIo, targets: &[String]) -> (bool, String) {
+    let result = kill_targets(io, targets);
     let pids: Vec<&String> = targets.iter().filter(|t| !t.starts_with('-')).collect();
     for _ in 0..30 {
         if pids.iter().all(|p| {
@@ -672,6 +779,7 @@ fn stop_and_wait(io: &dyn LookIo, targets: Vec<String>) {
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
+    result
 }
 
 /// A single script run: `Ok` means the theme's conky appeared and lasted
@@ -763,31 +871,6 @@ fn run_script(
 /// are not substituted into the body.
 pub const AUTOSTART_SCRIPT: &str =
     r#"cd "$(dirname "$0")" && export REXON_CONKY_WIDGET="$1" && exec "$2" "$0""#;
-
-/// The launch line for a compositor config (there the compositor expands `$`
-/// itself, so the paths are written in quotes; a path with `"`, `$`, `` ` ``
-/// or `\` gives `None`).
-pub fn compositor_argv(plan: &ScriptLaunch, delay: u32) -> Option<Vec<String>> {
-    let bad = |s: &str| s.contains(['"', '$', '`', '\\', '\n']);
-    if bad(&plan.dir) || bad(&plan.script) {
-        return None;
-    }
-    let sleep = if delay > 0 {
-        format!("sleep {delay} && ")
-    } else {
-        String::new()
-    };
-    Some(vec![
-        "sh".into(),
-        "-c".into(),
-        format!(
-            "{sleep}cd \"{dir}\" && export {MARKER_ENV}=\"{dir}\" && exec {sh} \"{script}\"",
-            dir = plan.dir,
-            sh = plan.argv[0],
-            script = plan.script
-        ),
-    ])
-}
 
 // ════════════════════════════════════════════════════════════════════════════
 //  A multi-window theme is one widget
@@ -1503,8 +1586,61 @@ mod tests {
             None,
             "виджет-файл — без сценария"
         );
-        let a = compositor_argv(&plan, 5).unwrap();
-        assert_eq!(a[2], format!("sleep 5 && cd \"{0}\" && export {MARKER_ENV}=\"{0}\" && exec bash \"{0}/start.sh\"", s("T")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A launch script under another name is the theme's launcher too:
+    /// "jon conky diagnostics" starts five `.rc` files from `startconky.sh`, one
+    /// by one with pauses (LMDE check 08.12.2026 — only the first file by name
+    /// came up). An installer, a script that starts no conky of this folder and
+    /// a name that does not say "start" are not launchers.
+    #[test]
+    fn launcher_under_another_name() {
+        let d = tmp("launcher");
+        let jon =
+            "#!/bin/bash\n#execute this file to start conky\nconky -c ./clocksys.rc &\nsleep 3\n\
+                   conky -c ./net.rc &\nsleep 3\nconky -c ./background.rc &\n";
+        put(&d, "J/background.rc", "conky.text = [[x]]\n");
+        put(&d, "J/clocksys.rc", "conky.text = [[x]]\n");
+        put(&d, "J/net.rc", "conky.text = [[x]]\n");
+        put(
+            &d,
+            "J/install.sh",
+            "#!/bin/sh\ncp *.rc ~/.conky/\nconky -c ./net.rc &\n",
+        );
+        put(&d, "J/startconky.sh", jon);
+        // Starts no conky of its own folder: a poller, not a launcher.
+        put(&d, "P/conky.conf", "conky.text = [[x]]\n");
+        put(
+            &d,
+            "P/run_weather.sh",
+            "#!/bin/sh\ncurl -s wttr.in > w.txt\n",
+        );
+        // Says nothing about starting: not guessed.
+        put(&d, "Q/conky.conf", "conky.text = [[x]]\n");
+        put(&d, "Q/helper.sh", "#!/bin/sh\nconky -c conky.conf\n");
+        let io = crate::animations::SystemIo;
+        let ctx = ctx_at(&d);
+        let s = |p: &str| d.join(p).to_string_lossy().into_owned();
+        assert_eq!(launcher_in(&io, &s("J")), Some(s("J/startconky.sh")));
+        let plan = script_launch(&io, &ctx, &s("J")).expect("a theme with a script");
+        assert_eq!(plan.argv, ["bash".to_string(), s("J/startconky.sh")]);
+        assert_eq!(plan.dir, s("J"));
+        assert_eq!(
+            shell_scripts(&io, &s("J")),
+            vec![s("J/startconky.sh")],
+            "the permission window reads exactly this one"
+        );
+        // The card is a file the script really starts (all three here).
+        let main = main_conf(&io, &ctx, &s("J")).expect("a main file");
+        assert!(
+            ["J/clocksys.rc", "J/net.rc", "J/background.rc"]
+                .iter()
+                .any(|f| s(f) == main),
+            "{main}"
+        );
+        assert_eq!(launcher_in(&io, &s("P")), None);
+        assert_eq!(launcher_in(&io, &s("Q")), None);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1716,6 +1852,62 @@ mod tests {
             2
         );
         let _ = ctx;
+    }
+
+    /// Defect of 06.12.2026 (Core Pulse): «Stop» sent the signal, one of the
+    /// theme's short-lived helpers had already gone (`kill` fails with «No such
+    /// process»), and conky was still shutting down at the first look — Rexon
+    /// reported «Couldn't stop». Processes that go within the wait are stopped;
+    /// one that stays is still a failure.
+    #[test]
+    fn stop_waits_for_conky_to_go_and_ignores_a_gone_helper() {
+        struct Io {
+            looks_left: std::cell::Cell<u32>,
+        }
+        impl LookIo for Io {
+            fn run(&self, _: &[String]) -> (bool, String) {
+                (
+                    false,
+                    "kill: sending signal to 1996018 failed: No such process".into(),
+                )
+            }
+            fn have(&self, _: &str) -> bool {
+                true
+            }
+            fn read(&self, path: &str) -> Option<String> {
+                if path != "/proc/1977083/cmdline" {
+                    return None;
+                }
+                // conky is seen twice more, then it has exited.
+                let left = self.looks_left.get();
+                (left > 0).then(|| {
+                    self.looks_left.set(left - 1);
+                    "conky\0-c\0/h/.config/conky/CorePulse/conky.conf\0".to_string()
+                })
+            }
+            fn write(&self, _: &str, _: &str) -> bool {
+                false
+            }
+            fn list_dir(&self, _: &str) -> Vec<String> {
+                Vec::new()
+            }
+        }
+        let targets: Vec<String> = ["1977083", "1996018", "-1977000"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let io = Io {
+            looks_left: std::cell::Cell::new(2),
+        };
+        assert!(kill_targets(&io, &targets).0, "conky went away: stopped");
+        let (ok, msg) = crate::conky_procs::stop_pids(&io, "CorePulse", vec!["1977083".into()]);
+        assert!(ok, "{msg}");
+
+        // A process that never goes stays a failure.
+        let stuck = Io {
+            looks_left: std::cell::Cell::new(u32::MAX),
+        };
+        assert!(!kill_targets(&stuck, &targets).0);
     }
 
     /// A live run with a script on a fake "conky" (a copy of `tail` under that

@@ -1341,6 +1341,224 @@ will be updated too.",
     }
 }
 
+/// The same refusal for the engine Rexon runs from Flathub
+/// ([`crate::we_client::EngineKind::Flatpak`]): Flatpak updates it, and a
+/// copy downloaded here would outrank it as the newer one. `flatpak_engine` —
+/// the daemon Rexon starts is the Flatpak app. `None` — installing is allowed.
+pub fn flatpak_update_refusal(key: &str, flatpak_engine: bool) -> Option<String> {
+    match key {
+        "waywallen" if flatpak_engine => Some(crate::i18n::tr(
+            "The waywallen wallpaper engine on this computer is installed from Flathub \
+(Flatpak). It is updated together with your other Flatpak apps (in Discover or \
+GNOME Software), so Rexon does not download a second copy of it.",
+        )),
+        _ => None,
+    }
+}
+
+// ============================================================================
+// A leftover home copy next to a system package
+// ============================================================================
+//
+// Since 30.10.2026 the page refuses to download a second copy of a target the
+// package manager installed ([`system_update_refusal`]). A copy that was put
+// into the home folder BEFORE the package appeared stays there for good:
+// system updates do not touch it. What it costs, by target:
+//   * `owe` — the daemon scans `<prefix>/share/waywallen/plugins` (system)
+//     and then `$XDG_DATA_HOME/waywallen/plugins` (user) and keeps ONE copy
+//     per plugin id: the newer by `plugin.toml` version, on a tie — the
+//     user's (`standard_plugin_roots`, `select_active_plugins`,
+//     `plugin_priority`, waywallen v0.6.3). An older home copy is therefore
+//     only shadowed: it is listed under «Inactive plugins», takes hundreds of
+//     megabytes (0.3.4: 349 MB, a live case of 08.12.2026), and the daemons
+//     before that selection loaded both copies. A copy of the SAME version
+//     wins the tie, so the renderers run from the home folder — the package
+//     copy waits unused;
+//   * `waywallen` — the managed AppImage is launched only while it is
+//     strictly newer than the packaged engine
+//     ([`crate::we_client::prefer_managed_over_bundled`]); otherwise it is
+//     ~200 MB that nothing starts.
+//
+// The decision ([`leftover_copy_action`]): the package copy is the same
+// version or newer — the home copy has no reason to exist. Whether Rexon may
+// remove it on its own depends on who put it there: Rexon's own copy goes
+// without a word, anybody else's (the waywallen «Update» button, a manual
+// unpack, a developer build) is explained and removed only by the person's
+// button. A version that cannot be read (a broken `plugin.toml`, an AppImage
+// silent on `--version`) leaves the copy alone: a comparison is impossible,
+// and the daemon skips a broken manifest anyway.
+
+/// What to do with the home copy of a target that a package also installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum LeftoverAction {
+    /// Leave it: there is no package copy, the home copy is newer, or a
+    /// version cannot be read.
+    Keep,
+    /// Rexon put it there itself — remove it without asking.
+    Remove,
+    /// Nothing says Rexon put it there — explain and offer a button.
+    Offer,
+}
+
+/// The decision about a home copy. `package_version` — the newest copy
+/// installed by a package (empty: there is none); `copy_version` — the home
+/// copy (empty: it cannot be read); `placed_by_rexon` — [`placed_by_rexon`].
+/// Versions are compared by the daemon's rule
+/// ([`crate::we_client::plugin_version_cmp`]).
+pub fn leftover_copy_action(
+    package_version: &str,
+    copy_version: &str,
+    placed_by_rexon: bool,
+) -> LeftoverAction {
+    let (package, copy) = (package_version.trim(), copy_version.trim());
+    if package.is_empty() || copy.is_empty() {
+        return LeftoverAction::Keep;
+    }
+    if crate::we_client::plugin_version_cmp(package, copy).is_lt() {
+        return LeftoverAction::Keep;
+    }
+    if placed_by_rexon {
+        LeftoverAction::Remove
+    } else {
+        LeftoverAction::Offer
+    }
+}
+
+/// Whether the home copy of target `key` was put there by Rexon: the record
+/// of a successful installation ([`mark_installed`]) — both the page's own
+/// unpacking and the hot install through the daemon write it. Only
+/// `installed_at` counts: `installed_version` is also rewritten by the update
+/// check ([`store_report`]) with whatever version the daemon runs, so it says
+/// nothing about who installed the copy.
+pub fn placed_by_rexon(state: &Map<String, Value>, key: &str) -> bool {
+    !state_field(state, key, "installed_at").is_empty()
+}
+
+/// Forget the installation record of target `key` once its home copy is
+/// removed: the next copy in the same place is not known to be Rexon's.
+pub fn forget_installed(state: &mut Map<String, Value>, key: &str) {
+    let ts = target_state(state, key);
+    ts.remove("installed_version");
+    ts.remove("installed_at");
+}
+
+/// The newest of the package copies' versions (empty ones skipped); "" —
+/// there is no package copy. The rule is [`crate::we_client::plugin_version_cmp`].
+pub fn newest_version(versions: &[&str]) -> String {
+    versions
+        .iter()
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+        .max_by(|a, b| crate::we_client::plugin_version_cmp(a, b))
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// What makes up the home copy of target `key`: the copy itself first, then
+/// the leftovers of an interrupted update by this page ([`BAK_SUFFIX`],
+/// [`NEW_SUFFIX`]). Empty — the target has no home copy.
+pub fn leftover_copy_paths(key: &str, plugins_dir: &str, home: &str) -> Vec<String> {
+    match key {
+        "owe" => {
+            let dir = format!("{}/{OWE_PLUGIN_ID}", plugins_dir.trim_end_matches('/'));
+            vec![dir.clone(), format!("{dir}{BAK_SUFFIX}")]
+        }
+        "waywallen" => {
+            let file = managed_appimage(home);
+            vec![
+                file.clone(),
+                format!("{file}{BAK_SUFFIX}"),
+                format!("{file}{NEW_SUFFIX}"),
+            ]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Whether the live daemon has to be restarted after the home copy is gone.
+/// Only for a plugin of the SAME version: the daemon chose the home copy on
+/// the tie, and its renderers point into the removed folder. A strictly
+/// older copy was shadowed, and the engine AppImage is not the one running
+/// (see the section header).
+pub fn leftover_needs_restart(key: &str, package_version: &str, copy_version: &str) -> bool {
+    key == "owe" && crate::we_client::plugin_version_cmp(package_version, copy_version).is_eq()
+}
+
+/// One home copy found next to a package copy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LeftoverCopy {
+    /// The target key ([`targets`]).
+    pub key: String,
+    pub copy_version: String,
+    pub package_version: String,
+    /// The size on disk, bytes (all of [`leftover_copy_paths`]).
+    pub bytes: u64,
+    pub action: LeftoverAction,
+}
+
+/// The name the person knows the target by (not translated: names).
+fn leftover_name(key: &str) -> &'static str {
+    match key {
+        "owe" => "Wallpaper Engine",
+        _ => "waywallen",
+    }
+}
+
+/// The banner text about home copies Rexon did not put there (the
+/// [`LeftoverAction::Offer`] ones); "" — there is nothing to say.
+pub fn leftover_notice_text(copies: &[LeftoverCopy]) -> String {
+    copies
+        .iter()
+        .filter(|c| c.action == LeftoverAction::Offer)
+        .map(|c| {
+            crate::i18n::trf(
+                "An old copy of %1 (version %2, %3) is left in your home folder. The \
+system already has version %4 and keeps it up to date, so this copy only takes up \
+space. Rexon did not install it, so it asks before removing it.",
+                &[
+                    &leftover_name(&c.key),
+                    &c.copy_version,
+                    &crate::steam_showcase::human_size(c.bytes),
+                    &c.package_version,
+                ],
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// The banner button label for `count` copies to remove.
+pub fn leftover_button_label(count: usize) -> String {
+    crate::i18n::ntr("Remove the old copy", "Remove the old copies", count as u64)
+}
+
+/// The title of the notification after Rexon removed its own old copy.
+pub fn leftover_removed_title() -> String {
+    crate::i18n::tr("Old copy removed")
+}
+
+/// The notification text after a removal.
+pub fn leftover_removed_body(copy: &LeftoverCopy) -> String {
+    crate::i18n::trf(
+        "The old copy of %1 (version %2) was removed from your home folder: the \
+system has version %3. Freed: %4.",
+        &[
+            &leftover_name(&copy.key),
+            &copy.copy_version,
+            &copy.package_version,
+            &crate::steam_showcase::human_size(copy.bytes),
+        ],
+    )
+}
+
+/// The banner text when a removal failed (`err` — the system's reason).
+pub fn leftover_remove_fail_text(copy: &LeftoverCopy, err: &str) -> String {
+    crate::i18n::trf(
+        "Could not remove the old copy of %1: %2",
+        &[&leftover_name(&copy.key), &err],
+    )
+}
+
 // ============================================================================
 // The OWE plugin: compatibility gate, validation, installation
 // ============================================================================
@@ -1657,5 +1875,166 @@ mod tests {
         assert_eq!(version_tag_to_state("v0.2.5"), "0.2.5");
         assert_eq!(version_tag_to_state("vv1"), "v1");
         assert_eq!(version_tag_to_state("version"), "ersion");
+    }
+
+    // ── A leftover home copy next to a system package ──────────────────
+
+    /// The live case of 08.12.2026: a home 0.3.4 next to the package's 0.4.2.
+    #[test]
+    fn leftover_older_than_package_goes() {
+        assert_eq!(
+            leftover_copy_action("0.4.2", "0.3.4", true),
+            LeftoverAction::Remove
+        );
+        assert_eq!(
+            leftover_copy_action("0.4.2", "0.3.4", false),
+            LeftoverAction::Offer
+        );
+        // Numbers, not strings: 0.10.0 is newer than 0.9.9.
+        assert_eq!(
+            leftover_copy_action("0.10.0", "0.9.9", true),
+            LeftoverAction::Remove
+        );
+        assert_eq!(
+            leftover_copy_action("v0.4.2", "0.4.1-1", true),
+            LeftoverAction::Remove
+        );
+    }
+
+    /// The same version: the copy is a duplicate of the package one.
+    #[test]
+    fn leftover_same_as_package_goes() {
+        assert_eq!(
+            leftover_copy_action("0.4.2", "0.4.2", true),
+            LeftoverAction::Remove
+        );
+        assert_eq!(
+            leftover_copy_action("0.4.2", "v0.4.2", false),
+            LeftoverAction::Offer
+        );
+    }
+
+    /// A home copy newer than the package one is what runs — never touched,
+    /// whoever installed it.
+    #[test]
+    fn leftover_newer_than_package_stays() {
+        assert_eq!(
+            leftover_copy_action("0.4.2", "0.4.3", true),
+            LeftoverAction::Keep
+        );
+        assert_eq!(
+            leftover_copy_action("0.4.2", "0.5.0", false),
+            LeftoverAction::Keep
+        );
+    }
+
+    /// No package copy — the home copy is the only one.
+    #[test]
+    fn leftover_without_package_stays() {
+        assert_eq!(
+            leftover_copy_action("", "0.3.4", true),
+            LeftoverAction::Keep
+        );
+        assert_eq!(
+            leftover_copy_action("  ", "0.3.4", false),
+            LeftoverAction::Keep
+        );
+    }
+
+    /// A version that cannot be read (a broken `plugin.toml`) — no
+    /// comparison, no removal.
+    #[test]
+    fn leftover_with_broken_manifest_stays() {
+        let broken = owe_version_from_manifest("[plugin\nid = ");
+        assert_eq!(broken, "");
+        assert_eq!(
+            leftover_copy_action("0.4.2", &broken, true),
+            LeftoverAction::Keep
+        );
+        let no_version = owe_version_from_manifest("[plugin]\nid = \"x\"\n");
+        assert_eq!(
+            leftover_copy_action("0.4.2", &no_version, false),
+            LeftoverAction::Keep
+        );
+    }
+
+    /// Ownership is the installation record; the update check's
+    /// `installed_version` alone does not make a copy Rexon's.
+    #[test]
+    fn placed_by_rexon_reads_the_install_record() {
+        let mut st = load_state(None);
+        assert!(!placed_by_rexon(&st, "owe"));
+        let report = TargetStatus {
+            key: "owe".into(),
+            installed: "0.4.2".into(),
+            ..Default::default()
+        };
+        store_report(&mut st, "owe", &report, "2026-12-08T00:00:00Z");
+        assert!(!placed_by_rexon(&st, "owe"), "a check is not an install");
+        mark_installed(&mut st, "owe", "0.3.4", "2026-11-23T00:00:00Z");
+        assert!(placed_by_rexon(&st, "owe"));
+        assert!(!placed_by_rexon(&st, "waywallen"), "per target");
+        forget_installed(&mut st, "owe");
+        assert!(!placed_by_rexon(&st, "owe"));
+        assert_eq!(state_field(&st, "owe", "installed_version"), "");
+        // A broken state is not «ours».
+        let st = load_state(Some("{\"targets\": {\"owe\": []}}"));
+        assert!(!placed_by_rexon(&st, "owe"));
+    }
+
+    #[test]
+    fn newest_package_version() {
+        assert_eq!(newest_version(&["0.4.2", "", "0.3.9"]), "0.4.2");
+        assert_eq!(newest_version(&["0.9.0", "0.10.0"]), "0.10.0");
+        assert_eq!(newest_version(&["", " "]), "");
+    }
+
+    #[test]
+    fn leftover_paths_per_target() {
+        assert_eq!(
+            leftover_copy_paths("owe", "/h/.local/share/waywallen/plugins/", "/h"),
+            vec![
+                format!("/h/.local/share/waywallen/plugins/{OWE_PLUGIN_ID}"),
+                format!("/h/.local/share/waywallen/plugins/{OWE_PLUGIN_ID}.bak-update"),
+            ]
+        );
+        let ww = leftover_copy_paths("waywallen", "/p", "/h");
+        assert_eq!(ww[0], managed_appimage("/h"));
+        assert_eq!(ww.len(), 3);
+        assert!(leftover_copy_paths("other", "/p", "/h").is_empty());
+    }
+
+    /// Only a same-version plugin copy was the running one.
+    #[test]
+    fn restart_only_for_a_tied_plugin() {
+        assert!(leftover_needs_restart("owe", "0.4.2", "0.4.2"));
+        assert!(!leftover_needs_restart("owe", "0.4.2", "0.3.4"));
+        assert!(!leftover_needs_restart("waywallen", "0.6.3", "0.6.3"));
+    }
+
+    #[test]
+    fn notice_speaks_only_of_offers() {
+        let copy = |key: &str, action| LeftoverCopy {
+            key: key.into(),
+            copy_version: "0.3.4".into(),
+            package_version: "0.4.2".into(),
+            bytes: 349_000_000,
+            action,
+        };
+        assert_eq!(
+            leftover_notice_text(&[copy("owe", LeftoverAction::Remove)]),
+            ""
+        );
+        let text = leftover_notice_text(&[
+            copy("owe", LeftoverAction::Offer),
+            copy("waywallen", LeftoverAction::Keep),
+        ]);
+        assert!(text.contains("Wallpaper Engine"), "{text}");
+        assert!(text.contains("0.3.4") && text.contains("0.4.2"), "{text}");
+        assert!(
+            !text.contains(OWE_PLUGIN_ID),
+            "no ids for the person: {text}"
+        );
+        assert!(!text.contains("waywallen"), "{text}");
     }
 }

@@ -300,18 +300,21 @@ pub const DE_NATIVE_APPS: &[(&str, &[(&str, &str)])] = &[
         "cinnamon-mint",
         &[
             ("inode/directory", "nemo.desktop"),
-            ("text/plain", "xed.desktop"),
-            ("application/pdf", "xreader.desktop"),
-            ("image/jpeg", "xviewer.desktop"),
-            ("image/png", "xviewer.desktop"),
-            ("image/gif", "xviewer.desktop"),
-            ("image/webp", "xviewer.desktop"),
-            ("image/svg+xml", "xviewer.desktop"),
-            ("video/mp4", "xplayer.desktop"),
-            ("video/x-matroska", "xplayer.desktop"),
-            ("video/webm", "xplayer.desktop"),
-            ("application/epub+zip", "xreader.desktop"),
-            ("image/vnd.djvu", "xreader.desktop"),
+            ("text/plain", "org.x.editor.desktop"),
+            ("application/pdf", "org.x.reader.desktop"),
+            ("image/jpeg", "org.x.viewer.desktop"),
+            ("image/png", "org.x.viewer.desktop"),
+            ("image/gif", "org.x.viewer.desktop"),
+            ("image/webp", "org.x.viewer.desktop"),
+            ("image/svg+xml", "org.x.viewer.desktop"),
+            ("video/mp4", "io.github.celluloid_player.Celluloid.desktop"),
+            (
+                "video/x-matroska",
+                "io.github.celluloid_player.Celluloid.desktop",
+            ),
+            ("video/webm", "io.github.celluloid_player.Celluloid.desktop"),
+            ("application/epub+zip", "org.x.reader.desktop"),
+            ("image/vnd.djvu", "org.x.reader.desktop"),
         ],
     ),
     (
@@ -1995,8 +1998,12 @@ pub fn protect_de_mimeapps(
         let valid: Vec<(String, String)> = native
             .iter()
             .filter(|(m, _)| !is_browser_mime(m))
-            .filter(|(_, d)| desktop_file_exists(d))
-            .map(|(m, d)| (m.to_string(), d.to_string()))
+            // A program renamed its .desktop file between releases: take the
+            // installed name (same chain as `appdefaults::resolve_desktop`).
+            .filter_map(|(m, d)| {
+                crate::appdefaults::resolve_desktop(d, desktop_file_exists)
+                    .map(|d| (m.to_string(), d))
+            })
             .collect();
 
         if valid.is_empty() {

@@ -3449,7 +3449,7 @@ pub(crate) fn live_find_dep(
 /// What actually got installed is decided not by the exit code but by the
 /// disk: the caller looks for the set again.
 pub(crate) fn live_install_dep_packages(packages: &[String]) -> Result<(), String> {
-    live_install_packages(packages, true, PkgSource::ThemeSets)
+    live_install_packages(packages, true, PkgSource::ThemeSets, &mut log_lock_wait)
 }
 
 /// The live side of [`crate::themes::run_theme_deps`] for theme `theme`:
@@ -3504,7 +3504,23 @@ pub(crate) fn live_install_repo_packages(
     packages: &[String],
     source: PkgSource,
 ) -> Result<(), String> {
-    live_install_packages(packages, false, source)
+    live_install_repo_packages_with(packages, source, &mut log_lock_wait)
+}
+
+/// [`live_install_repo_packages`] that tells the person through `notify`
+/// when another program holds the package database and Rexon waits for it
+/// (said once, at once: without it the person saw a silent "Applying…").
+pub(crate) fn live_install_repo_packages_with(
+    packages: &[String],
+    source: PkgSource,
+    notify: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    live_install_packages(packages, false, source, notify)
+}
+
+/// The lock wait words for callers without a progress line: into the log.
+fn log_lock_wait(message: &str) {
+    crate::log_info!("install", "{message}");
 }
 
 /// The privilege session operation for repository packages: the same names
@@ -3521,12 +3537,14 @@ fn live_install_packages(
     packages: &[String],
     allow_aur: bool,
     source: PkgSource,
+    notify: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
     use crate::system_plan as sp;
     let family = crate::system::DistroDetector::detect_live().family_live();
-    let mut waiter = sp::LiveLockWait::new(|_: &str, _: &str| {});
+    let mut waiter = sp::LiveLockWait::new(|_: &str, message: &str| notify(message));
     let (free, why) = sp::wait_for_pkg_lock(
         &mut waiter,
+        family,
         &sp::lock_paths_live(family),
         sp::PKG_LOCK_TIMEOUT_SECS,
     );
@@ -3551,7 +3569,7 @@ fn live_install_packages(
         // are needed at all.
         let op = repo_install_op(family, &repo, source);
         let session = if argv.first().map(String::as_str) == Some("pkexec") {
-            retry_on_pkg_lock(family, || {
+            retry_on_pkg_lock(family, notify, || {
                 crate::privilege::run::run_live(&op, &[], None, &mut |_| {})
                     .map(|out| (out.returncode, format!("{}\n{}", out.stdout, out.stderr)))
             })
@@ -3573,7 +3591,11 @@ fn live_install_packages(
         // program (decision of Wehrwolfmann 29.11.2026). The callers asked the
         // person about it (the theme parts window names it).
         if let Some(builder) = live_builder_package() {
-            live_install_repo_packages(std::slice::from_ref(&builder), PkgSource::Tools)?;
+            live_install_repo_packages_with(
+                std::slice::from_ref(&builder),
+                PkgSource::Tools,
+                notify,
+            )?;
         }
     }
     if !aur.is_empty() && allow_aur {
@@ -3583,7 +3605,7 @@ fn live_install_packages(
         commands.push(crate::aur_install::install_argv(helper, &aur, false));
     }
     for argv in commands {
-        let (code, output) = retry_on_pkg_lock(family, || {
+        let (code, output) = retry_on_pkg_lock(family, notify, || {
             let report = crate::utils::run(
                 &RunSpec {
                     argv: argv.clone(),
@@ -3628,14 +3650,16 @@ fn live_install_packages(
 /// database is a needless second prompt (review of 0.1.3).
 fn retry_on_pkg_lock(
     family: crate::system::PkgFamily,
+    notify: &mut dyn FnMut(&str),
     run: impl FnMut() -> Option<(Option<i32>, String)>,
 ) -> Option<(Option<i32>, String)> {
     use crate::system_plan as sp;
     retry_on_pkg_lock_with(
         || {
-            let mut waiter = sp::LiveLockWait::new(|_: &str, _: &str| {});
+            let mut waiter = sp::LiveLockWait::new(|_: &str, message: &str| notify(message));
             sp::wait_for_pkg_lock(
                 &mut waiter,
+                family,
                 &sp::lock_paths_live(family),
                 sp::PKG_LOCK_TIMEOUT_SECS,
             )

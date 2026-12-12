@@ -94,7 +94,7 @@ Button {
                                                          : control.fillAlpha)
         // The focus frame is always visible while the button has focus: it is the
         // focus chain, not a decoration.
-        border.color: control.activeFocus ? control.colAccent : "transparent"
+        border.color: control.visualFocus ? control.colAccent : "transparent"
         border.width: 2
     }
 

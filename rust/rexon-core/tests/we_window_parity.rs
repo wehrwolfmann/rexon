@@ -72,34 +72,45 @@ fn qml_specs_match_the_vendor_pages() {
             ("status_qml", "📈", "Состояние", "StatusPage.qml", false),
             ("plugins_qml", "🧩", "Плагины", "PluginManagePage.qml", true),
             ("settings_qml", "⚙️", "Настройки", "SettingsPage.qml", false),
-            ("about_qml", "ℹ️", "О waywallen", "AboutPage.qml", false),
         ]
     );
+}
+
+/// The rail has no «About» item (Wehrwolfmann, 12.12.2026): the tab is a part
+/// of Rexon, and waywallen is credited in Rexon's own «About» window.
+#[test]
+fn rail_has_no_about_item() {
+    for dev in [false, true] {
+        for item in w::build_rail(true, dev).items {
+            assert!(!item.id.contains("about"), "{}", item.id);
+            assert_ne!(item.qml, "AboutPage.qml", "{}", item.id);
+        }
+    }
 }
 
 #[test]
 fn rail_index_equals_page_index_in_every_case() {
     let _lang = i18n_pin::ru();
-    // QML built, without dev: seven items, seven containers
+    // QML built, without dev: six items, six containers
     let p = w::build_rail(true, false);
-    assert_eq!(p.items.len(), 7);
+    assert_eq!(p.items.len(), 6);
     assert_eq!(p.stub_index, None);
     assert_eq!(p.dev_index, None);
-    for i in 0..7 {
+    for i in 0..6 {
         assert!(p.qml_for_index(i).is_some(), "{i}");
         assert!(p.vendor_qml_for_index(i).is_some(), "{i}");
     }
 
-    // QML built, dev: «Dev» as the eighth item, it has no vendor page
+    // QML built, dev: «Dev» as the seventh item, it has no vendor page
     let p = w::build_rail(true, true);
-    assert_eq!(p.items.len(), 8);
-    assert_eq!(p.dev_index, Some(7));
-    assert_eq!(p.items[7].id, "dev");
+    assert_eq!(p.items.len(), 7);
+    assert_eq!(p.dev_index, Some(6));
+    assert_eq!(p.items[6].id, "dev");
     // The «Developer» page is OURS (QML module `org.rexon.gui`): the item has a
     // file name, but it has no vendor page and cannot have one.
-    assert_eq!(p.qml_for_index(7), Some(w::DEV_PAGE_QML));
-    assert_eq!(p.vendor_qml_for_index(7), None);
-    assert!(!p.items[7].vendor);
+    assert_eq!(p.qml_for_index(6), Some(w::DEV_PAGE_QML));
+    assert_eq!(p.vendor_qml_for_index(6), None);
+    assert!(!p.items[6].vendor);
 
     // QML not built: a stub as page zero
     let p = w::build_rail(false, false);
@@ -933,7 +944,6 @@ fn english_phrases_read_naturally() {
             "Status",
             "Plugins",
             "Settings",
-            "About waywallen",
             "Dev"
         ]
     );
@@ -966,8 +976,8 @@ fn english_phrases_read_naturally() {
 
 /// «In Russian as it was»: rail and dev page labels from `po/ru.po` are
 /// verbatim the former literals (snapshot before moving to the catalog).
-/// The one deliberate change: «About» became «About waywallen» (27.11.2026,
-/// the page is about the engine of the tab, not about Rexon).
+/// The one deliberate change: «About» is gone from the rail (12.12.2026, the
+/// tab has no «About» of its own — waywallen is credited in Rexon's «About»).
 #[test]
 fn russian_reads_as_before() {
     let _lang = i18n_pin::ru();
@@ -985,7 +995,6 @@ fn russian_reads_as_before() {
             "Состояние",
             "Плагины",
             "Настройки",
-            "О waywallen",
             "Разраб."
         ]
     );

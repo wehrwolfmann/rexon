@@ -1132,7 +1132,7 @@ fn busy_lock_texts_in_russian_as_before() {
     assert_eq!(
         si::said_on_busy_lock(lock, Some(&si::KnockOutcome::Refused)),
         vec![
-            "⚠️  Rexon уже запущен — второй значок в трее не создаю.".to_string(),
+            "⚠️  Rexon уже запущен — второй значок в лотке не создаю.".to_string(),
             format!("    Замок: {lock}"),
             "    Поднять окно не удалось — ищите значок Rexon в системном лотке.".to_string(),
         ]

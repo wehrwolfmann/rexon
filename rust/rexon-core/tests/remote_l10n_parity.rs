@@ -1376,6 +1376,29 @@ fn ui_language_normalize() {
     assert!(l10n::normalize_ui_language("", &codes).is_none());
 }
 
+/// Brazilian Portuguese: the catalog is `waywallen_pt_BR.qm`, while Qt shortens
+/// the locale to `pt` in BCP 47 (`QLocale("pt_BR").bcp47Name()` is `pt`, as
+/// found in waywallen#466). Every spelling a Portuguese Rexon can hand over —
+/// its own `pt_BR`, the system `pt_BR.UTF-8` or the Qt `pt` — lands on the
+/// `pt_BR` catalog, so the tab does not stay English in a Portuguese window.
+#[test]
+fn ui_language_pt_br_survives_qt_shortening() {
+    let codes = vec!["de".to_string(), "pt_BR".to_string(), "ru".to_string()];
+    for pref in ["pt_BR", "pt_BR.UTF-8", "pt-BR", "pt"] {
+        assert_eq!(
+            l10n::normalize_ui_language(pref, &codes).as_deref(),
+            Some("pt_BR"),
+            "{pref}"
+        );
+    }
+    let plan = l10n::plan_ui_language("pt_BR", "", &codes).expect("plan");
+    assert_eq!(plan.qm_file, "waywallen_pt_BR.qm");
+    assert!(plan.required);
+    // "As in the system" on a Brazilian system picks the same catalog.
+    let plan = l10n::plan_ui_language("system", "pt_BR", &codes).expect("plan");
+    assert_eq!(plan.qm_file, "waywallen_pt_BR.qm");
+}
+
 #[test]
 fn ui_language_plan() {
     let codes = vec!["ru".to_string()];

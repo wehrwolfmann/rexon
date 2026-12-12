@@ -168,7 +168,15 @@ impl BlockProj {
         if let Some(pb) = self.pb.as_ref() {
             return pb.matmul(a, m, self.unquant, &self.bias);
         }
-        ops::intgemm_affine(a, m, d, &self.b_raw, self.ids.len(), self.unquant, &self.bias)
+        ops::intgemm_affine(
+            a,
+            m,
+            d,
+            &self.b_raw,
+            self.ids.len(),
+            self.unquant,
+            &self.bias,
+        )
     }
 }
 
@@ -176,14 +184,22 @@ impl BlockProj {
 /// `FXT_FIRST_TOKEN=0` возвращает поведение 0.4.2 для сверки. По умолчанию включено.
 fn первый_токен_лечить() -> bool {
     static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *M.get_or_init(|| std::env::var("FXT_FIRST_TOKEN").map(|v| v != "0").unwrap_or(true))
+    *M.get_or_init(|| {
+        std::env::var("FXT_FIRST_TOKEN")
+            .map(|v| v != "0")
+            .unwrap_or(true)
+    })
 }
 
 /// Whether the shortlist is applied per block (marian's `CorpusBatch` behaviour)
 /// or per sentence (0.4.2). Read once from `FXT_SL_BATCH`; default on.
 fn sl_batch_mode() -> bool {
     static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *M.get_or_init(|| std::env::var("FXT_SL_BATCH").map(|v| v != "0").unwrap_or(true))
+    *M.get_or_init(|| {
+        std::env::var("FXT_SL_BATCH")
+            .map(|v| v != "0")
+            .unwrap_or(true)
+    })
 }
 
 impl Engine {
@@ -507,7 +523,8 @@ impl Engine {
         let маска = self.начала_слов();
         let mut best = usize::MAX;
         for (i, &l) in logits.iter().enumerate() {
-            if маска.get(i).copied().unwrap_or(true) && (best == usize::MAX || l > logits[best]) {
+            if маска.get(i).copied().unwrap_or(true) && (best == usize::MAX || l > logits[best])
+            {
                 best = i;
             }
         }
@@ -1031,10 +1048,24 @@ impl Engine {
             let tops = self.decode_step_batch(&active, &prev, step, &ctx, &cross_kv, &mut cells);
             match bproj.as_ref() {
                 Some(bp) => self.select_active_block(
-                    step == 0, &active, &tops, bp, eos, &mut prev, &mut out, &mut done,
+                    step == 0,
+                    &active,
+                    &tops,
+                    bp,
+                    eos,
+                    &mut prev,
+                    &mut out,
+                    &mut done,
                 ),
                 None => self.select_active(
-                    step == 0, &active, &tops, &cands, eos, &mut prev, &mut out, &mut done,
+                    step == 0,
+                    &active,
+                    &tops,
+                    &cands,
+                    eos,
+                    &mut prev,
+                    &mut out,
+                    &mut done,
                 ),
             }
         }
@@ -1109,10 +1140,24 @@ impl Engine {
             }
             match bproj.as_ref() {
                 Some(bp) => self.select_active_block(
-                    step == 0, &active, &tops, bp, eos, &mut prev, &mut out, &mut done,
+                    step == 0,
+                    &active,
+                    &tops,
+                    bp,
+                    eos,
+                    &mut prev,
+                    &mut out,
+                    &mut done,
                 ),
                 None => self.select_active(
-                    step == 0, &active, &tops, &cands, eos, &mut prev, &mut out, &mut done,
+                    step == 0,
+                    &active,
+                    &tops,
+                    &cands,
+                    eos,
+                    &mut prev,
+                    &mut out,
+                    &mut done,
                 ),
             }
         }
@@ -1196,10 +1241,24 @@ impl Engine {
             }
             match bproj.as_ref() {
                 Some(bp) => self.select_active_block(
-                    step == 0, &active, &tops, bp, eos, &mut prev, &mut out, &mut done,
+                    step == 0,
+                    &active,
+                    &tops,
+                    bp,
+                    eos,
+                    &mut prev,
+                    &mut out,
+                    &mut done,
                 ),
                 None => self.select_active(
-                    step == 0, &active, &tops, &cands, eos, &mut prev, &mut out, &mut done,
+                    step == 0,
+                    &active,
+                    &tops,
+                    &cands,
+                    eos,
+                    &mut prev,
+                    &mut out,
+                    &mut done,
                 ),
             }
         }

@@ -2263,7 +2263,7 @@ const TEXT_FIXES: &[(&str, &str)] = &[
     // Flash wallpapers too: they share the settings keys (16.09.2026). A label
     // about video would mean the person mutes Flash with a button that says
     // nothing about Flash.
-    ("wp.video_audio", "🔊 Звук видео-обоев"),
+    ("wp.video_audio", "🔊 Звук видеообоев"),
     // The font name was substituted into the middle of a phrase, lowercased —
     // in German that breaks nouns. Now it goes as is, at the start of the line
     // (01.10.2026).

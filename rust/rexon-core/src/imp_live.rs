@@ -384,10 +384,18 @@ impl core_imp::ImpIo for LiveImpIo {
     }
 
     fn read_text(&mut self, path: &str) -> Option<String> {
-        // errors="replace": U+FFFD on broken bytes — like from_utf8_lossy
+        // The texts read here are Windows files (`.theme` above all; a
+        // manifest is plain UTF-8 and decodes the same). Windows 10 saves
+        // `.theme` as UTF-16 with a BOM, older themes are in the ANSI code
+        // page, Notepad adds a UTF-8 BOM. Reading
+        // them as UTF-8 with replacement turned a Cyrillic DisplayName into
+        // "����" (and the package id into `theme-000870d8`), and a BOM in
+        // front of `[Theme]` made the INI reader see no section header at all.
+        // `decode_text` handles UTF-16 (with and without a BOM), UTF-8 and
+        // falls back to Windows-1251.
         std::fs::read(path)
             .ok()
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .map(|b| crate::wincursor::decode_text(&b))
     }
 
     fn read_head_text(&mut self, path: &str, n: usize) -> Option<String> {
@@ -592,6 +600,47 @@ pub fn retranslate_windows_cursors(
         tmp
     };
     let result = core_imp::cursor_retranslate_dir(&mut io, &dir.to_string_lossy(), &out);
+    if let Some(tmp) = unpacked {
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+    if let Some(message) = io.io_err {
+        return Err(message);
+    }
+    result.map(std::path::PathBuf::from).map_err(|e| e.message)
+}
+
+/// Convert a Windows theme, style, icon set, DreamScene video or gadget again
+/// from the originals in its package — the counterpart of
+/// [`retranslate_windows_cursors`] for every other import kind.
+///
+/// `src` — an `.rxn` or a directory (an unpacked `.rxn` or an installed
+/// extension). A new `.rxn` with the same id goes to `out_dir`.
+pub fn retranslate_windows_import(
+    src: &std::path::Path,
+    out_dir: &std::path::Path,
+) -> Result<std::path::PathBuf, String> {
+    std::fs::create_dir_all(out_dir).map_err(|e| format!("{}: {e}", out_dir.display()))?;
+    let out = out_dir.to_string_lossy().into_owned();
+    let mut io = LiveImpIo::new(None);
+    let mut unpacked: Option<std::path::PathBuf> = None;
+    let dir = if src.is_dir() {
+        src.to_path_buf()
+    } else {
+        let tmp =
+            std::path::PathBuf::from(core_imp::ImpIo::mkdtemp(&mut io, "rexon_reimport_rxn_"));
+        unpacked = Some(tmp.clone());
+        if let Err(e) = core_ext::safe_zip_extract(src, &tmp) {
+            let _ = std::fs::remove_dir_all(&tmp);
+            let msg = match e {
+                core_ext::ArchiveError::ZipSlip(m)
+                | core_ext::ArchiveError::BadZip(m)
+                | core_ext::ArchiveError::Io(m) => m,
+            };
+            return Err(crate::i18n::trf("Couldn't unpack the archive: %1", &[&msg]));
+        }
+        tmp
+    };
+    let result = core_imp::windows_import_retranslate_dir(&mut io, &dir.to_string_lossy(), &out);
     if let Some(tmp) = unpacked {
         let _ = std::fs::remove_dir_all(tmp);
     }

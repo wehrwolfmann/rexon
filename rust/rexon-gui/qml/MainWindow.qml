@@ -27,6 +27,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 import org.rexon.gui 1.0
 
 ApplicationWindow {
@@ -99,8 +100,10 @@ ApplicationWindow {
     // ── Window ────────────────────────────────────────────────────────────
 
     title: shell.windowTitle
-    width: shell.windowMinWidth
-    height: shell.windowMinHeight
+    // The start size fits the screen's work area (without panels): on 1366×768
+    // the usual 1100×750 was taller than the screen (`qt_main::start_size`).
+    width: shell.startWidth(Screen.desktopAvailableWidth, Screen.desktopAvailableHeight)
+    height: shell.startHeight(Screen.desktopAvailableWidth, Screen.desktopAvailableHeight)
     minimumWidth: shell.windowMinWidth
     minimumHeight: shell.windowMinHeight
     visible: true
@@ -488,8 +491,10 @@ ApplicationWindow {
                                : (tabButton.hovered ? shell.tabStyle.hoverFill
                                                     : shell.tabStyle.idleFill)
                         // Frame of the focused button: the focus chain is built in from the very
-                        // start, not "when we get to the controller".
-                        border.width: tabButton.activeFocus ? 2 : 0
+                        // start, not "when we get to the controller". Only from the keyboard
+                        // (`visualFocus`): a clicked tab keeps the focus but shows no frame
+                        // (`RexonKeyFocus.qml` — the rule).
+                        border.width: tabButton.visualFocus ? 2 : 0
                         border.color: root.colAccent
 
                         Rectangle {

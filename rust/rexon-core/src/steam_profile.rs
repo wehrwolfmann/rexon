@@ -45,6 +45,8 @@ pub struct SteamBackground {
     pub url: String,
     pub preview: String,
     pub animated: bool,
+    /// The original (not localized) `name` Steam gives next to `item_title`.
+    pub original_name: String,
 }
 
 /// String field of an object: "" if the key is missing/`null`/not a string.
@@ -77,8 +79,11 @@ fn community_id(v: Option<&Value>) -> String {
 /// Parse a GetProfileItemsOwned response into a list of backgrounds — a port of
 /// the `_fetch_owned` body (without the network request). Missing
 /// `response`/`profile_backgrounds` → empty list; records without a link (`rel`)
-/// are skipped.
-pub fn parse_owned_backgrounds(data: &Value) -> Vec<SteamBackground> {
+/// are skipped. `localized_titles` — `item_title` speaks the interface
+/// language (the request asked for it with `language=`): then it names the
+/// background, otherwise the original `name`
+/// ([`crate::qt_steam::item_display_name`]).
+pub fn parse_owned_backgrounds(data: &Value, localized_titles: bool) -> Vec<SteamBackground> {
     let resp = data.get("response");
     let list = resp
         .and_then(|r| r.get("profile_backgrounds"))
@@ -123,16 +128,12 @@ pub fn parse_owned_backgrounds(data: &Value) -> Vec<SteamBackground> {
         } else {
             rel.to_string()
         };
-        // name = name or item_title or default_name().
-        let name = if !name_val.is_empty() {
-            name_val.to_string()
+        let name =
+            crate::qt_steam::item_display_name(name_val, s(b, "item_title"), localized_titles);
+        let name = if name.is_empty() {
+            default_name()
         } else {
-            let t = s(b, "item_title");
-            if !t.is_empty() {
-                t.to_string()
-            } else {
-                default_name()
-            }
+            name
         };
 
         let url = format!("{COMMUNITY_IMG_BASE}{}", rel.trim_start_matches('/'));
@@ -149,6 +150,7 @@ pub fn parse_owned_backgrounds(data: &Value) -> Vec<SteamBackground> {
             url,
             preview,
             animated: !movie.is_empty(),
+            original_name: name_val.trim().to_string(),
         });
     }
     out

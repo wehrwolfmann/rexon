@@ -36,9 +36,12 @@
 //       animatedImage, pending }
 // `thumb` is what is already on the card (shown immediately); `source` is
 // the full-size picture; `video` is a clip. If the page does not have the
-// full address yet, it sets `pending: true`, listens to `wanted(key)` and,
-// when the file is ready, puts it into `sources`:
-// { "<key>": { source, video, done } }.
+// full address yet, it sets `pending: true` (and, if it likes, `pendingText`
+// — what the wait caption says), listens to `wanted(key)` and, when the file
+// is ready, puts it into `sources`:
+// { "<key>": { source, video, done, pendingText, caption } } — `pendingText`
+// updates the wait caption (a percentage), `caption` replaces the second line
+// (what is on screen: "Original 3840 × 2160", "Store preview 800 × 450…").
 
 pragma ComponentBehavior: Bound
 
@@ -102,6 +105,14 @@ Popup {
     readonly property string videoSource: viewer.late && viewer.late.video
         ? String(viewer.late.video)
         : (viewer.current && viewer.current.video ? String(viewer.current.video) : "")
+    /// The wait caption the page asked for (empty — the common one).
+    readonly property string pendingText: viewer.late && viewer.late.pendingText
+        ? String(viewer.late.pendingText)
+        : (viewer.current && viewer.current.pendingText ? String(viewer.current.pendingText) : "")
+    /// The second line: the page's late word about what is on screen first.
+    readonly property string subtitleText: viewer.late && viewer.late.caption
+        ? String(viewer.late.caption)
+        : (viewer.current && viewer.current.subtitle ? String(viewer.current.subtitle) : "")
     readonly property bool animatedImage: viewer.current !== null
                                           && viewer.current.animatedImage === true
 
@@ -301,14 +312,17 @@ Popup {
         // whose size is computed from this measurement, and a binding would loop.
         property real naturalWidth: 1600
         property real naturalHeight: 900
+        /// The size above is that of a picture really drawn, not the nominal one.
+        property bool measured: false
 
         function measure() {
             const from = stage.fullReady ? stage.fullItem
                 : (thumbImage.status === Image.Ready ? thumbImage : null);
             const w = from ? from.implicitWidth : 0;
             const h = from ? from.implicitHeight : 0;
-            stage.naturalWidth = w > 0 && h > 0 ? w : 1600;
-            stage.naturalHeight = w > 0 && h > 0 ? h : 900;
+            stage.measured = w > 0 && h > 0;
+            stage.naturalWidth = stage.measured ? w : 1600;
+            stage.naturalHeight = stage.measured ? h : 900;
             viewer.clampPan();
         }
         // Measured by the thumbnail while a different full-size picture is still
@@ -432,6 +446,13 @@ Popup {
             Accessible.name: bidi.arg(qsTranslate("rexon", "Large view: %1"),
                                       viewer.current && viewer.current.title
                                       ? String(viewer.current.title) : "")
+            // The size of the picture drawn, in its own pixels: a screen reader says
+            // how detailed it is, and the robot tells a stretched preview from the
+            // wallpaper file.
+            Accessible.description: stage.measured
+                ? bidi.arg(qsTranslate("rexon", "Picture %1 × %2"),
+                           Math.round(stage.naturalWidth), Math.round(stage.naturalHeight))
+                : ""
             width: stage.naturalWidth * stage.fitScale * viewer.zoom
             height: stage.naturalHeight * stage.fitScale * viewer.zoom
             x: Math.round((stage.width - canvas.width) / 2 + viewer.panX)
@@ -650,8 +671,8 @@ Popup {
                         const parts = [];
                         if (viewer.current && viewer.current.badge)
                             parts.push(viewer.current.badge);
-                        if (viewer.current && viewer.current.subtitle)
-                            parts.push(viewer.current.subtitle);
+                        if (viewer.subtitleText !== "")
+                            parts.push(viewer.subtitleText);
                         return parts.join("  ·  ");
                     }
                     visible: text !== ""
@@ -672,7 +693,8 @@ Popup {
                     RexonText {
                         objectName: "imageViewerLoading"
                         visible: viewer.loading
-                        text: qsTranslate("rexon", "⏳ Loading full size…")
+                        text: viewer.pendingText !== "" ? viewer.pendingText
+                                                        : qsTranslate("rexon", "⏳ Loading full size…")
                         color: "#99ffffff"
                     }
                     RexonText {

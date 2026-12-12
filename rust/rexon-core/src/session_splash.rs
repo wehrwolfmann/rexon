@@ -907,8 +907,16 @@ fn first_truthy_str(meta: &Value, keys: &[&str]) -> String {
 /// strings — the card simply does not draw it (rule #13).
 ///
 /// `items` — the result of [`parse_startup_movie_items`], `names` — the result of
-/// [`parse_appinfo_names`].
-pub fn enrich_movies(movies: &[Value], items: &Value, names: &[(i64, String)]) -> Vec<Value> {
+/// [`parse_appinfo_names`]. `localized_titles` — the `item_title` of the
+/// items speaks the interface language
+/// ([`crate::qt_steam::cached_titles_localized`]); otherwise the title is the
+/// original `name`.
+pub fn enrich_movies(
+    movies: &[Value],
+    items: &Value,
+    names: &[(i64, String)],
+    localized_titles: bool,
+) -> Vec<Value> {
     let mut out = Vec::with_capacity(movies.len());
     for m in movies {
         let mut rec = m.as_object().cloned().unwrap_or_default();
@@ -953,9 +961,14 @@ pub fn enrich_movies(movies: &[Value], items: &Value, names: &[(i64, String)]) -
         };
         rec.insert("game".into(), Value::from(game));
 
-        // The localized item_title is better than the English name: the user's
-        // interface is Russian (rule #13).
-        let mut title = first_truthy_str(meta, &["item_title", "name"]);
+        // Steam writes `item_title` in the language of the Steam client: it
+        // is shown only when that is the interface language, otherwise the
+        // original `name` (an English interface must not show a Russian title).
+        let mut title = crate::qt_steam::item_display_name(
+            &first_truthy_str(meta, &["name"]),
+            &first_truthy_str(meta, &["item_title"]),
+            localized_titles,
+        );
         if title.is_empty() {
             title = first_truthy_str(&Value::Object(rec.clone()), &["title"]);
         }
@@ -4200,8 +4213,9 @@ impl<'a, IO: SplashIo> Splash<'a, IO> {
 
     /// Supplement the scan records with item metadata — port of `_enrich_movies`.
     pub fn enrich_movies(&mut self, movies: &[Value]) -> Vec<Value> {
+        let localized = self.cached_titles_localized();
         let Some(root) = self.steam_root() else {
-            return enrich_movies(movies, &Value::Object(Map::new()), &[]);
+            return enrich_movies(movies, &Value::Object(Map::new()), &[], localized);
         };
         let items = self.startup_movie_items(&root);
         let appids: Vec<i64> = items
@@ -4214,7 +4228,22 @@ impl<'a, IO: SplashIo> Splash<'a, IO> {
             Vec::new()
         };
         names.sort();
-        enrich_movies(movies, &items, &names)
+        enrich_movies(movies, &items, &names, localized)
+    }
+
+    /// Whether the titles Steam cached in `localconfig.vdf` speak the
+    /// interface language: the Steam client language from `registry.vdf`
+    /// against the interface one ([`crate::qt_steam::cached_titles_localized`]).
+    pub fn cached_titles_localized(&mut self) -> bool {
+        let home = self.home.clone();
+        let client = crate::qt_steam::client_registry_paths(&home)
+            .iter()
+            .filter_map(|p| self.io.read_text(p))
+            .find_map(|t| crate::qt_steam::parse_client_language(&t));
+        crate::qt_steam::cached_titles_localized(
+            client.as_deref(),
+            crate::qt_steam::steam_language(),
+        )
     }
 
     /// Available Steam startup videos — port of `scan_startup_movies`.

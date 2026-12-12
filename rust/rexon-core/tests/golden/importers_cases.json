@@ -799,7 +799,7 @@
    {
     "op": "write_file",
     "path": "/sb/tmp/rexon_themepack_0/rxn_content/manifest.json",
-    "content": "{\n  \"format_version\": 3,\n  \"id\": \"themepack-my-theme-xp\",\n  \"name\": \"My Theme XP!\",\n  \"version\": \"1.0\",\n  \"author\": \"Windows Theme\",\n  \"description\": \"Импортировано из Windows .themepack | 2 картинки обоев | 3 значка | цвет: 58 110 165\",\n  \"type\": \"wallpaper-pack\",\n  \"tags\": [\n    \"windows\",\n    \"themepack\",\n    \"imported\"\n  ],\n  \"de_support\": [\n    \"any\"\n  ],\n  \"wallpapers\": [\n    {\n      \"file\": \"data/wallpaper_1.jpg\",\n      \"format\": \"static\"\n    },\n    {\n      \"file\": \"data/wallpaper_2.png\",\n      \"format\": \"static\"\n    }\n  ],\n  \"icons\": [\n    \"data/my-theme-xp-icons/48x48/places/mypc.png\"\n  ],\n  \"icon_theme_dir\": \"data/my-theme-xp-icons\",\n  \"accent_color\": \"58 110 165\"\n}"
+    "content": "{\n  \"format_version\": 3,\n  \"id\": \"themepack-my-theme-xp\",\n  \"name\": \"My Theme XP!\",\n  \"version\": \"1.0\",\n  \"author\": \"Windows Theme\",\n  \"description\": \"Импортировано из Windows .themepack | 2 картинки обоев | 3 значка | цвет: #3a6ea5\",\n  \"type\": \"wallpaper-pack\",\n  \"tags\": [\n    \"windows\",\n    \"themepack\",\n    \"imported\"\n  ],\n  \"de_support\": [\n    \"any\"\n  ],\n  \"wallpapers\": [\n    {\n      \"file\": \"data/wallpaper_1.jpg\",\n      \"format\": \"static\"\n    },\n    {\n      \"file\": \"data/wallpaper_2.png\",\n      \"format\": \"static\"\n    }\n  ],\n  \"icons\": [\n    \"data/my-theme-xp-icons/48x48/places/mypc.png\"\n  ],\n  \"icon_theme_dir\": \"data/my-theme-xp-icons\",\n  \"accent_color\": \"#3a6ea5\"\n}"
    },
    {
     "op": "pack_rxn",
@@ -976,6 +976,11 @@
     "timeout": 30,
     "rc": 2,
     "stdout_b64": ""
+   },
+   {
+    "op": "which",
+    "name": "cabextract",
+    "result": false
    },
    {
     "op": "rmtree",
@@ -1240,14 +1245,38 @@
     "result": "[MyColors]\nBackground=50% gray\n"
    },
    {
+    "op": "walk",
+    "root": "/sb/tmp/rexon_themepack_0/extracted",
+    "result": [
+     [
+      "/sb/tmp/rexon_themepack_0/extracted",
+      [],
+      [
+       "g.theme",
+       "img.jpg"
+      ]
+     ]
+    ]
+   },
+   {
+    "op": "getsize",
+    "path": "/sb/tmp/rexon_themepack_0/extracted/img.jpg",
+    "result": 500
+   },
+   {
+    "op": "read_text",
+    "path": "/sb/tmp/rexon_themepack_0/extracted/g.theme",
+    "result": "[MyColors]\nBackground=50% gray\n"
+   },
+   {
     "op": "rmtree",
     "path": "/sb/tmp/rexon_themepack_0"
    }
   ],
   "result": {
    "error": {
-    "kind": "InterpolationSyntaxError",
-    "message": "'%' must be followed by '%' or '(', found: '% gray'"
+    "kind": "ValueError",
+    "message": "Ни обои, ни значки не найдены в .themepack"
    }
   }
  },
@@ -1289,7 +1318,7 @@
      [
       "/sb/th",
       [
-       "sub"
+       "DesktopBackground"
       ],
       [
        "Luna Blue.theme",
@@ -1298,7 +1327,7 @@
       ]
      ],
      [
-      "/sb/th/sub",
+      "/sb/th/DesktopBackground",
       [],
       [
        "img_b.BMP"
@@ -1318,7 +1347,7 @@
    },
    {
     "op": "getsize",
-    "path": "/sb/th/sub/img_b.BMP",
+    "path": "/sb/th/DesktopBackground/img_b.BMP",
     "result": 60005
    },
    {
@@ -1334,7 +1363,7 @@
     "op": "run",
     "argv": [
      "convert",
-     "/sb/th/sub/img_b.BMP",
+     "/sb/th/DesktopBackground/img_b.BMP",
      "/sb/tmp/rexon_wintheme_0/rxn/data/wallpaper_2.png"
     ],
     "timeout": 15,
@@ -1371,7 +1400,7 @@
    {
     "op": "write_file",
     "path": "/sb/tmp/rexon_wintheme_0/rxn/manifest.json",
-    "content": "{\n  \"format_version\": 3,\n  \"id\": \"win-theme-luna-blue\",\n  \"name\": \"Luna (Blue)\",\n  \"version\": \"1.0\",\n  \"author\": \"Windows Theme\",\n  \"description\": \"Импорт из Windows .theme | 2 картинки обоев\",\n  \"type\": \"wallpaper-pack\",\n  \"tags\": [\n    \"windows\",\n    \"imported\"\n  ],\n  \"de_support\": [\n    \"any\"\n  ],\n  \"wallpapers\": [\n    {\n      \"file\": \"data/wallpaper_1.jpg\",\n      \"format\": \"static\"\n    },\n    {\n      \"file\": \"data/wallpaper_2.png\",\n      \"format\": \"static\"\n    }\n  ],\n  \"accent_color\": \"58 110 165\",\n  \"slideshow\": {\n    \"interval_ms\": 1800000,\n    \"shuffle\": true\n  }\n}"
+    "content": "{\n  \"format_version\": 3,\n  \"id\": \"win-theme-luna-blue\",\n  \"name\": \"Luna (Blue)\",\n  \"version\": \"1.0\",\n  \"author\": \"Windows Theme\",\n  \"description\": \"Импорт из Windows .theme | 2 картинки обоев\",\n  \"type\": \"wallpaper-pack\",\n  \"tags\": [\n    \"windows\",\n    \"imported\"\n  ],\n  \"de_support\": [\n    \"any\"\n  ],\n  \"wallpapers\": [\n    {\n      \"file\": \"data/wallpaper_1.jpg\",\n      \"format\": \"static\"\n    },\n    {\n      \"file\": \"data/wallpaper_2.png\",\n      \"format\": \"static\"\n    }\n  ],\n  \"accent_color\": \"#3a6ea5\",\n  \"slideshow\": {\n    \"interval_ms\": 1800000,\n    \"shuffle\": true\n  }\n}"
    },
    {
     "op": "pack_rxn",
@@ -1447,14 +1476,27 @@
     "result": "DisplayName=NoSection\n[Theme]\nx=1\n"
    },
    {
+    "op": "walk",
+    "root": "/sb/th3",
+    "result": [
+     [
+      "/sb/th3",
+      [],
+      [
+       "broken.theme"
+      ]
+     ]
+    ]
+   },
+   {
     "op": "rmtree",
     "path": "/sb/tmp/rexon_wintheme_0"
    }
   ],
   "result": {
    "error": {
-    "kind": "MissingSectionHeaderError",
-    "message": "File contains no section headers.\nfile: '<string>', line: 1\n'DisplayName=NoSection\\n'"
+    "kind": "ValueError",
+    "message": "Обои не найдены рядом с .theme файлом"
    }
   }
  },
@@ -1476,14 +1518,27 @@
     "result": "[Theme]\nDisplayName=Ok\nBAD LINE WITHOUT DELIM\nanother bad\n"
    },
    {
+    "op": "walk",
+    "root": "/sb/th4",
+    "result": [
+     [
+      "/sb/th4",
+      [],
+      [
+       "bad.theme"
+      ]
+     ]
+    ]
+   },
+   {
     "op": "rmtree",
     "path": "/sb/tmp/rexon_wintheme_0"
    }
   ],
   "result": {
    "error": {
-    "kind": "ParsingError",
-    "message": "Source contains parsing errors: '<string>'\n\t[line  3]: 'BAD LINE WITHOUT DELIM\\n'\n\t[line  4]: 'another bad\\n'"
+    "kind": "ValueError",
+    "message": "Обои не найдены рядом с .theme файлом"
    }
   }
  },
@@ -1505,14 +1560,27 @@
     "result": "[Colors]\nbackground=50% gray\n"
    },
    {
+    "op": "walk",
+    "root": "/sb/th5",
+    "result": [
+     [
+      "/sb/th5",
+      [],
+      [
+       "pct.theme"
+      ]
+     ]
+    ]
+   },
+   {
     "op": "rmtree",
     "path": "/sb/tmp/rexon_wintheme_0"
    }
   ],
   "result": {
    "error": {
-    "kind": "InterpolationSyntaxError",
-    "message": "'%' must be followed by '%' or '(', found: '% gray'"
+    "kind": "ValueError",
+    "message": "Обои не найдены рядом с .theme файлом"
    }
   }
  },
@@ -2456,7 +2524,7 @@
    {
     "op": "write_file",
     "path": "/sb/tmp/rexon_winico_0/theme/my-computer/index.theme",
-    "content": "[Icon Theme]\nName=my computer\nComment=Imported from Windows (1 icons)\nInherits=hicolor\nDirectories=32x32/places,48x48/places\n\n[32x32/places]\nSize=32\nContext=Places\nType=Fixed\n\n[48x48/places]\nSize=48\nContext=Places\nType=Fixed\n\n"
+    "content": "[Icon Theme]\nName=My Computer\nComment=Imported from Windows (1 icons)\nInherits=hicolor\nDirectories=32x32/places,48x48/places\n\n[32x32/places]\nSize=32\nContext=Places\nType=Fixed\n\n[48x48/places]\nSize=48\nContext=Places\nType=Fixed\n\n"
    },
    {
     "op": "copytree",
@@ -2485,7 +2553,7 @@
    {
     "op": "write_file",
     "path": "/sb/tmp/rexon_winico_0/rxn/manifest.json",
-    "content": "{\n  \"format_version\": 3,\n  \"id\": \"winico-my-computer\",\n  \"name\": \"my computer\",\n  \"version\": \"1.0\",\n  \"author\": \"Windows Icons\",\n  \"description\": \"Импорт из Windows | 1 значок\",\n  \"type\": \"theme-icons\",\n  \"tags\": [\n    \"windows\",\n    \"icons\",\n    \"imported\"\n  ],\n  \"de_support\": [\n    \"any\"\n  ]\n}"
+    "content": "{\n  \"format_version\": 3,\n  \"id\": \"winico-my-computer\",\n  \"name\": \"My Computer\",\n  \"version\": \"1.0\",\n  \"author\": \"Windows Icons\",\n  \"description\": \"Импорт из Windows | 1 значок\",\n  \"type\": \"theme-icons\",\n  \"tags\": [\n    \"windows\",\n    \"icons\",\n    \"imported\"\n  ],\n  \"de_support\": [\n    \"any\"\n  ]\n}"
    },
    {
     "op": "isfile",
@@ -3844,6 +3912,11 @@
     "path": "/sb/tmp/rexon_msstyles_0/bitmaps"
    },
    {
+    "op": "read_bytes",
+    "path": "/sb/ms/Luna Style.msstyles",
+    "result_b64": "TVogbm90IGEgUEUgZmlsZQ=="
+   },
+   {
     "op": "run",
     "argv": [
      "wrestool",
@@ -4525,6 +4598,11 @@
     "path": "/sb/tmp/rexon_msstyles_0/bitmaps"
    },
    {
+    "op": "read_bytes",
+    "path": "/sb/ms/crash.msstyles",
+    "result_b64": "TVogbm90IGEgUEUgZmlsZQ=="
+   },
+   {
     "op": "run",
     "argv": [
      "wrestool",
@@ -4723,6 +4801,11 @@
     "path": "/sb/tmp/rexon_msstyles_0/bitmaps"
    },
    {
+    "op": "read_bytes",
+    "path": "/sb/ms/hollow.msstyles",
+    "result_b64": "TVogbm90IGEgUEUgZmlsZQ=="
+   },
+   {
     "op": "run",
     "argv": [
      "wrestool",
@@ -4805,6 +4888,11 @@
    {
     "op": "makedirs",
     "path": "/sb/tmp/rexon_msstyles_0/bitmaps"
+   },
+   {
+    "op": "read_bytes",
+    "path": "/sb/ms/alt.msstyles",
+    "result_b64": "TVogbm90IGEgUEUgZmlsZQ=="
    },
    {
     "op": "listdir",
@@ -5041,6 +5129,11 @@
     "path": "/sb/tmp/rexon_msstyles_0/bitmaps"
    },
    {
+    "op": "read_bytes",
+    "path": "/sb/ms/keepbmp.msstyles",
+    "result_b64": "TVogbm90IGEgUEUgZmlsZQ=="
+   },
+   {
     "op": "run",
     "argv": [
      "wrestool",
@@ -5224,6 +5317,11 @@
    {
     "op": "makedirs",
     "path": "/sb/tmp/rexon_msstyles_0/bitmaps"
+   },
+   {
+    "op": "read_bytes",
+    "path": "/sb/ms/deep.msstyles",
+    "result_b64": "TVogbm90IGEgUEUgZmlsZQ=="
    },
    {
     "op": "listdir",

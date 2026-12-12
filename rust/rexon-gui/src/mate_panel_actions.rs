@@ -34,22 +34,15 @@ pub mod qobject {
         #[qinvokable]
         fn apply(self: &MatePanelActions, id: &QString) -> QString;
 
-        /// The question "build the missing parts of the layout from AUR?" (JSON
-        /// `{title, question}`; `{}` means there is nothing to ask: packages from
-        /// the repositories are installed without a question).
-        #[qinvokable]
-        #[cxx_name = "partsQuestion"]
-        fn parts_question(self: &MatePanelActions, id: &QString) -> QString;
-
-        /// Apply the layout in the background. Missing parts from the repositories
-        /// are always installed (the password window); `install` also builds parts
-        /// from AUR (the shared build queue; the user agreed in the question). Each
-        /// part on its own: what did not install is replaced as described under the
-        /// layout (`mate_panel::apply_with_parts`). The result comes with the
-        /// `applied` signal.
+        /// Apply the layout in the background. The missing parts are installed
+        /// first, without a question, the same way as "Panel applets" does it:
+        /// from the repositories behind the password window, from AUR through
+        /// the shared build queue. Each part on its own: what did not install
+        /// is replaced as before (`mate_panel::apply_with_parts`). The result
+        /// comes with the `applied` signal.
         #[qinvokable]
         #[cxx_name = "applyAsync"]
-        fn apply_async(self: Pin<&mut MatePanelActions>, id: &QString, install: bool);
+        fn apply_async(self: Pin<&mut MatePanelActions>, id: &QString);
 
         /// Applying has finished: JSON `mate_panel::PartsApplied` — the message,
         /// whether to offer "Retry", the build log for "Open log".
@@ -86,7 +79,11 @@ pub struct MatePanelActionsRust;
 
 impl qobject::MatePanelActions {
     fn state(&self) -> cxx_qt_lib::QString {
-        let state = mate_panel::read_state(&SystemIo, &PanelCtx::for_look());
+        let state = mate_panel::read_state(
+            &SystemIo,
+            &PanelCtx::for_look(),
+            &rexon_core::app_menu::live_family(),
+        );
         cxx_qt_lib::QString::from(&serde_json::to_string(&state).unwrap_or_default())
     }
 
@@ -109,23 +106,12 @@ impl qobject::MatePanelActions {
         ))
     }
 
-    fn parts_question(&self, id: &cxx_qt_lib::QString) -> cxx_qt_lib::QString {
-        let id = id.to_string();
-        let offer = mate_panel::live_parts_offer(&SystemIo, &PanelCtx::for_look(), &id);
-        let json = match mate_panel::parts_question(&id, &offer) {
-            Some((title, question)) => serde_json::json!({ "title": title, "question": question }),
-            None => serde_json::json!({}),
-        };
-        cxx_qt_lib::QString::from(&json.to_string())
-    }
-
-    fn apply_async(mut self: Pin<&mut Self>, id: &cxx_qt_lib::QString, install: bool) {
+    fn apply_async(mut self: Pin<&mut Self>, id: &cxx_qt_lib::QString) {
         let id = id.to_string();
         let handle = self.as_mut().qt_thread();
         std::thread::spawn(move || {
             let ctx = PanelCtx::for_look();
             let offer = mate_panel::live_parts_offer(&SystemIo, &ctx, &id);
-            let offer = if install { offer } else { offer.repo_only() };
             let result = mate_panel::apply_with_parts(&SystemIo, &ctx, &id, &offer, &mut |o| {
                 // Each part on its own: one failed build does not stop the others.
                 let mut failed = Vec::new();

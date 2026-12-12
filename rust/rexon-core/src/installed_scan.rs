@@ -874,9 +874,11 @@ fn name_from_file_stem(stem: &str) -> (String, String) {
 }
 
 /// A theme's human name for the card: `metadata.json` → `KPlugin.Name`,
-/// otherwise `metadata.desktop` → `Name=`, otherwise `index.theme` → `Name=`.
+/// otherwise `metadata.desktop` → `Name=`, otherwise `index.theme` → `Name=`,
+/// otherwise a boot splash description `<dir>.plymouth` → `Name=`.
 /// A translation into the user's language is preferred over the generic one
-/// (`Name[ru]` before `Name`).
+/// (`Name[ru]` before `Name`) — except in a Plymouth description, whose
+/// translations are not of the theme (see the code).
 ///
 /// Three sources, not two, because KDE metadata is far from present for all
 /// appearance kinds: icons, cursors and GTK themes have only `index.theme`
@@ -933,12 +935,23 @@ pub fn theme_display_name(
     for path in [
         join(theme_dir, "metadata.desktop"),
         join(theme_dir, "index.theme"),
-        plymouth_desc_path(theme_dir),
     ] {
         if !fs.is_file(&path) {
             continue;
         }
         if let Some(name) = fs.read_text(&path).and_then(|t| name_from_ini(t, &keys)) {
+            return name;
+        }
+    }
+    // A boot splash theme is named by its bare `Name=`: Plymouth's own
+    // `Name[<lang>]` lines come from a generic translation of the word, not of
+    // the theme (`spinner.plymouth` of Plymouth 24–26 says
+    // `Name[ru]=Числовое поле с кнопками`, the Qt "spin box" widget, for the
+    // theme "Spinner"). A theme name is a proper name.
+    let ply = plymouth_desc_path(theme_dir);
+    if fs.is_file(&ply) {
+        let bare = ["Name".to_string()];
+        if let Some(name) = fs.read_text(&ply).and_then(|t| name_from_ini(t, &bare)) {
             return name;
         }
     }
@@ -6096,7 +6109,8 @@ mod tests {
 
     /// Boot splash (like the plymouth kcm): themes with `<name>.plymouth`, the
     /// current one first and highlighted; an empty directory from a removed
-    /// package is not shown. Name and description — from `.plymouth` in the interface language.
+    /// package is not shown. Name and description — from `.plymouth`; the description in the
+    /// interface language, the name as it is (`Name=`).
     #[test]
     fn kde_section_plymouth_themes() {
         let got = kde_section("kde-ply", "plymouth", "bgrt", |_home, usr| {
@@ -6127,10 +6141,27 @@ mod tests {
         );
         let d = s(&dir);
         let snap = live_snapshot(&[s(dir.parent().unwrap())], &[]);
+        // A splash theme name is a proper name: Plymouth's `Name[<lang>]` is
+        // not used (the description still is).
         assert_eq!(
             theme_display_name(&snap, &d, "cachyos-bootanimation", "ru_RU"),
-            "Загрузка CachyOS"
+            "CachyOS Boot"
         );
+        // Plymouth's own "spinner" (26.134): its Russian name is the Qt widget.
+        let spinner = tmp_dir("ply-spinner").join("spinner");
+        write(
+            &spinner.join("spinner.plymouth"),
+            "[Plymouth Theme]\nName[ru]=Числовое поле с кнопками\nName[uk]=Крутний індикатор\n\
+             Name=Spinner\nDescription=A theme that features a simple spinner\nModuleName=two-step\n",
+        );
+        let snap2 = live_snapshot(&[s(spinner.parent().unwrap())], &[]);
+        for locale in ["ru_RU.UTF-8", "uk", ""] {
+            assert_eq!(
+                theme_display_name(&snap2, &s(&spinner), "spinner", locale),
+                "Spinner",
+                "{locale}"
+            );
+        }
         assert_eq!(
             theme_display_name(&snap, &d, "cachyos-bootanimation", ""),
             "CachyOS Boot"

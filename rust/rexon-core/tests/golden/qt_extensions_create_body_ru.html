@@ -35,7 +35,8 @@
 <code>theme-gtk, theme-icons, theme-cursors, theme-sounds,
 theme-kde-global, theme-kde-colors, theme-kde-plasma, theme-kvantum,
 theme-window-decoration, theme-login-screen, theme-plymouth, theme-conky,
-theme-bundle, theme-plasmoid, wallpaper-pack, font-pack</code></p>
+theme-bundle, theme-plasmoid, wallpaper-pack, wallpaper-video-adaptive,
+font-pack</code></p>
 
 <p><b>Кастомизация окружений</b> — Rexon кладёт в каталог этого рабочего
 стола и включает его же средствами:<br>
@@ -43,9 +44,10 @@ theme-bundle, theme-plasmoid, wallpaper-pack, font-pack</code></p>
 kde-wallpaper-plugin, theme-kde-splash, theme-kde-lockscreen,
 gnome-shell-extension, theme-gnome-shell, cinnamon-applet, cinnamon-desklet,
 cinnamon-extension, theme-cinnamon, nemo-action, theme-xfwm4, theme-marco,
-theme-lxqt</code></p>
+caja-action, theme-lxqt, theme-openbox</code></p>
 
-<p><b>Расширения</b> (предупреждение при установке — выполняется код):<br>
+<p><b>Расширения</b> (выполняют код — ставьте их только от авторов,
+которым доверяете):<br>
 <code>desktop-tool</code>, <code>plugin</code></p>
 
 <h3>📦 Сборка</h3>
@@ -55,8 +57,8 @@ zip -r ../my-extension.rxn .
 </pre>
 
 <p>Готовый <code>.rxn</code> можно перетащить в окно Rexon или нажать
-<b>「📦 Из файла」</b>.</p>
+<b>「＋ Установить из файла」</b>.</p>
 
 <h3>🔗 Полная документация</h3>
-<p>В исходниках Rexon: <code>extensions/constants.py</code> — полный список
-типов и путей установки.</p>
+<p>Все типы, все поля манифеста и куда Rexon ставит каждый тип —
+<a href="https://github.com/wehrwolfmann/rexon/blob/main/docs/rxn-format.ru.md">описание формата .rxn</a>.</p>

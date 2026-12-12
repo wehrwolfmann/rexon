@@ -62,6 +62,23 @@ bool rexon_layer_shell_configure(QObject *window,
         return false;
     }
 
+#ifndef REXON_LAYER_SHELL_HAS_SET_SCREEN
+    // Old LayerShellQt (Debian 13: 6.3.4): the first get() creates the
+    // platform window, and Qt then re-derives the window's screen from its
+    // geometry. A wallpaper window given its screen and size but still at
+    // (0, 0) went back to the first monitor, and the surface followed it
+    // (ScreenFromQWindow): on sway with two outputs both windows of the video
+    // host lay on one of them. So the window is moved into its screen first;
+    // a layer surface has no position of its own, the compositor places it by
+    // its anchors.
+    if (known(window) == nullptr) {
+        QScreen *screen = w->screen();
+        if (screen != nullptr && !screen->geometry().contains(w->geometry().center())) {
+            w->setPosition(screen->geometry().topLeft());
+        }
+    }
+#endif
+
     // get() returns the already existing layer object if the window was
     // configured before — a repeated call is safe and simply rewrites the
     // properties.
@@ -112,10 +129,19 @@ bool rexon_layer_shell_pin_to_window_screen(QObject *window)
     if (screen == nullptr) {
         return false;
     }
+#ifdef REXON_LAYER_SHELL_HAS_SET_SCREEN
     // setScreen itself clears "let the compositor decide"
     // (wantsToBeOnActiveScreen), so a second call is not needed.
     shell->setScreen(screen);
     return shell->screen() == screen;
+#else
+    // layer-shell-qt before 6.6 (Debian 13: 6.3) has no setScreen: with
+    // ScreenFromQWindow it names the output of QWindow::screen() in
+    // get_layer_surface, so the window's own screen — set before the first
+    // show — is the surface's screen.
+    shell->setScreenConfiguration(LayerShellQt::Window::ScreenFromQWindow);
+    return shell->screenConfiguration() == LayerShellQt::Window::ScreenFromQWindow;
+#endif
 }
 
 QString rexon_layer_shell_screen_name(QObject *window)
@@ -124,7 +150,17 @@ QString rexon_layer_shell_screen_name(QObject *window)
     if (shell == nullptr) {
         return QString();
     }
+#ifdef REXON_LAYER_SHELL_HAS_SET_SCREEN
     QScreen *screen = shell->screen();
+#else
+    // Before 6.6 the surface goes to the window's own screen, unless the
+    // compositor was asked to choose.
+    auto *w = qobject_cast<QWindow *>(window);
+    QScreen *screen = w != nullptr
+            && shell->screenConfiguration() == LayerShellQt::Window::ScreenFromQWindow
+        ? w->screen()
+        : nullptr;
+#endif
     return screen == nullptr ? QString() : screen->name();
 }
 

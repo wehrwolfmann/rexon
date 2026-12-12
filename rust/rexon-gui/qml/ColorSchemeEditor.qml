@@ -172,14 +172,20 @@ Popup {
                                 implicitWidth: 72
                                 implicitHeight: 40
                                 ToolTip.text: roleRow.modelData[swatch.modelData]
+                                // A colour square has no text: say whose colour it is
+                                // ("Window: Background") and, after it, the colour.
+                                Accessible.name: roleRow.modelData.label + ": "
+                                                 + (editor.texts[swatch.modelData] !== undefined
+                                                    ? editor.texts[swatch.modelData] : "")
+                                Accessible.description: roleRow.modelData[swatch.modelData]
                                 ToolTip.visible: hovered
                                 ToolTip.delay: 400
                                 background: Rectangle {
                                     radius: 3
                                     color: roleRow.modelData[swatch.modelData]
-                                    border.color: swatch.activeFocus ? (editor.pal.accent || "#66c0f4")
+                                    border.color: swatch.visualFocus ? (editor.pal.accent || "#66c0f4")
                                                                      : (editor.pal.border || "#2a4055")
-                                    border.width: swatch.activeFocus ? 2 : 1
+                                    border.width: swatch.visualFocus ? 2 : 1
                                 }
                                 onClicked: {
                                     picker.row = roleRow.index;

@@ -124,6 +124,7 @@ Rectangle {
             Layout.fillWidth: true
             implicitHeight: headerRow.implicitHeight
             activeFocusOnTab: true
+            readonly property RexonKeyFocus keyFocus: RexonKeyFocus { target: header }
             Accessible.role: Accessible.Button
             Accessible.name: headerText.text
 
@@ -153,7 +154,7 @@ Rectangle {
                     color: section.pal.text_primary
                     font.bold: true
                     font.pointSize: 13
-                    font.underline: header.activeFocus
+                    font.underline: header.keyFocus.shown
                     wrapMode: Text.WordWrap
                 }
             }

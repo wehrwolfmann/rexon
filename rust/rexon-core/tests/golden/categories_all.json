@@ -51,7 +51,7 @@
   {
    "id": 114,
    "key": "aurorae",
-   "name": "Окна (Aurorae)",
+   "name": "Рамки окон (Aurorae)",
    "icon": "🪟",
    "install_dir": "/home/tester/.local/share/aurorae/themes",
    "apply_kind": "aurorae",
@@ -462,7 +462,7 @@
   {
    "id": 114,
    "key": "aurorae",
-   "name": "Окна (Aurorae)",
+   "name": "Рамки окон (Aurorae)",
    "icon": "🪟",
    "install_dir": "/home/tester/.local/share/aurorae/themes",
    "apply_kind": "aurorae",

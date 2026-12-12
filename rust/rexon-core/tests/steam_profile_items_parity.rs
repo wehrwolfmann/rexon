@@ -30,6 +30,7 @@ fn item_from(v: &Value) -> ProfileBackgroundItem {
         preview: v["preview"].as_str().unwrap().to_string(),
         animated: v["animated"].as_bool().unwrap(),
         equipped: v["equipped"].as_bool().unwrap(),
+        original_name: String::new(),
     }
 }
 
@@ -47,7 +48,10 @@ fn parse_inventory_matches_python() {
         "golden/steam_profile_items_inventory_raw.json"
     ))
     .unwrap();
-    let got = parse_inventory_backgrounds(&raw, None);
+    let mut got = parse_inventory_backgrounds(&raw, None);
+    // `original_name` is ours, Python had no such field: it is checked in
+    // `qt_steam_parity::background_sources_keep_the_original_name`.
+    got.iter_mut().for_each(|g| g.original_name.clear());
 
     let cases = cases();
     let want: Vec<ProfileBackgroundItem> = cases["inventory_parsed"]
@@ -67,10 +71,23 @@ fn parse_inventory_matches_python() {
 fn parse_equipped_matches_python() {
     let raw: Value =
         serde_json::from_str(include_str!("golden/steam_profile_items_equipped_raw.json")).unwrap();
-    let got = parse_equipped_background(&raw).expect("надетый фон разобран");
+    let mut got = parse_equipped_background(&raw, false).expect("надетый фон разобран");
+    got.original_name.clear();
 
     let want = item_from(&cases()["equipped_parsed"]);
     assert_eq!(got, want);
+}
+
+/// The cached `item_title` names the equipped background only when the Steam
+/// client language is the interface one; otherwise the original `name`.
+#[test]
+fn equipped_title_follows_the_interface_language() {
+    let raw: Value =
+        serde_json::from_str(include_str!("golden/steam_profile_items_equipped_raw.json")).unwrap();
+    let name = raw["profile_background"]["name"].as_str().unwrap();
+    let title = raw["profile_background"]["item_title"].as_str().unwrap();
+    assert_eq!(parse_equipped_background(&raw, false).unwrap().name, name);
+    assert_eq!(parse_equipped_background(&raw, true).unwrap().name, title);
 }
 
 /// `finalize_items`: the equipped one is not in the inventory → it is inserted
@@ -116,10 +133,11 @@ fn inventory_empty_or_broken_yields_empty() {
 /// missing `profile_background` → `None` (the UI falls back to the public inventory).
 #[test]
 fn equipped_without_link_is_none() {
-    assert!(parse_equipped_background(&json!({})).is_none());
-    assert!(parse_equipped_background(&json!({"profile_background": {}})).is_none());
+    assert!(parse_equipped_background(&json!({}), false).is_none());
+    assert!(parse_equipped_background(&json!({"profile_background": {}}), false).is_none());
     assert!(
-        parse_equipped_background(&json!({"profile_background": {"name": "Пустой"}})).is_none()
+        parse_equipped_background(&json!({"profile_background": {"name": "Пустой"}}), false)
+            .is_none()
     );
 }
 
@@ -135,17 +153,20 @@ fn equipped_id_fixed_on_degenerate_communityitemid() {
         }})
     };
     for cid in [json!(null), json!(""), json!(0)] {
-        let got = parse_equipped_background(&mk(cid)).unwrap();
+        let got = parse_equipped_background(&mk(cid), false).unwrap();
         assert_eq!(got.id, "equipped", "вырожденный communityitemid → equipped");
     }
     // A missing key also → "equipped".
     let missing = json!({"profile_background": {"name": "Фон", "image_large": "images/x.jpg"}});
-    assert_eq!(parse_equipped_background(&missing).unwrap().id, "equipped");
+    assert_eq!(
+        parse_equipped_background(&missing, false).unwrap().id,
+        "equipped"
+    );
     // Normal values are kept.
     let num = json!({"profile_background": {"communityitemid": 12345, "image_large": "a.jpg"}});
-    assert_eq!(parse_equipped_background(&num).unwrap().id, "12345");
+    assert_eq!(parse_equipped_background(&num, false).unwrap().id, "12345");
     let string = json!({"profile_background": {"communityitemid": "abc", "image_large": "a.jpg"}});
-    assert_eq!(parse_equipped_background(&string).unwrap().id, "abc");
+    assert_eq!(parse_equipped_background(&string, false).unwrap().id, "abc");
 }
 
 /// `finalize_items`: the equipped one is already in the inventory → it is
@@ -162,6 +183,7 @@ fn finalize_marks_present_equipped_without_duplication() {
         animated: false,
         // A deliberately wrong initial flag — finalize must recompute it.
         equipped: true,
+        original_name: String::new(),
     };
     let b = ProfileBackgroundItem {
         id: "bbb".into(),
@@ -171,6 +193,7 @@ fn finalize_marks_present_equipped_without_duplication() {
         preview: "u_b".into(),
         animated: false,
         equipped: false,
+        original_name: String::new(),
     };
     let equipped = ProfileBackgroundItem {
         id: "bbb".into(),
@@ -180,6 +203,7 @@ fn finalize_marks_present_equipped_without_duplication() {
         preview: "u_b".into(),
         animated: false,
         equipped: true,
+        original_name: String::new(),
     };
 
     let got = finalize_items(vec![a, b], Some(equipped));
@@ -207,6 +231,7 @@ fn finalize_without_equipped() {
             preview: String::new(),
             animated: false,
             equipped: true,
+            original_name: String::new(),
         },
         ProfileBackgroundItem {
             id: "2".into(),
@@ -216,6 +241,7 @@ fn finalize_without_equipped() {
             preview: String::new(),
             animated: false,
             equipped: false,
+            original_name: String::new(),
         },
     ];
     let got = finalize_items(items, None);

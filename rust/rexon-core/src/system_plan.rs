@@ -543,19 +543,227 @@ pub fn pkg_manager_name(family: PkgFamily, aur_helper: Option<&str>) -> String {
     }
 }
 
-/// Package manager lock files: port of `_LOCK_PATHS`. Held both by the
-/// transaction and by post-hooks (snap-pac → snapper → btrfs snapshot).
+/// Package manager lock files. pacman's is held both by the transaction and
+/// by post-hooks (snap-pac → snapper → btrfs snapshot).
+///
+/// The paths and the way each is "busy" were checked against the package
+/// managers' sources (08.12.2026); how a file is read is [`lock_kind`]:
+///
+/// | family | files | busy when |
+/// |---|---|---|
+/// | Arch | pacman `db.lck` | the file exists (`O_EXCL` flag file) |
+/// | Debian | dpkg `lock-frontend`, `lock`; apt `archives/lock`, `lists/lock` | an fcntl lock is held |
+/// | Fedora | rpm `.rpm.lock` (`/usr/lib/sysimage/rpm` since Fedora 36), dnf5 `rpmtransaction.lock` | an fcntl lock is held |
+/// | Fedora | dnf4 `rpmdb_lock.pid` | the pid inside is alive |
+/// | openSUSE | zypp `zypp.pid` (stays, emptied on exit), rpm `.rpm.lock` | pid alive / lock held |
+/// | Alpine | apk `lib/apk/db/lock` | a flock is held |
+/// | Void | xbps `/var/db/xbps/lock` | a flock is held |
+/// | Gentoo | portage `/var/db/.pkg.portage_lockfile` | an fcntl lock is held |
+/// | Solus | eopkg `/run/lock/subsys/pisi` | a flock is held |
+/// | Clear | swupd `swupd_lock` | an fcntl lock is held |
+/// | ALT | apt-rpm `archives/lock`, `lists/lock`, rpm `.rpm.lock` | an fcntl lock is held |
+///
+/// ⚠️ Except pacman's, these files exist ALWAYS: "the file exists" meant
+/// "busy forever", and every install on Debian waited 300 s and failed
+/// (LMDE 7 check, 08.12.2026).
 pub fn lock_paths(family: PkgFamily) -> &'static [&'static str] {
     match family {
         PkgFamily::Arch => &["/var/lib/pacman/db.lck"],
-        PkgFamily::Debian => &["/var/lib/dpkg/lock-frontend", "/var/lib/dpkg/lock"],
-        PkgFamily::Fedora => &["/var/lib/rpm/.rpm.lock"],
-        PkgFamily::Suse => &["/var/run/zypp.pid"],
-        PkgFamily::Gentoo => &["/var/lock/portage"],
-        PkgFamily::Void => &["/var/lock/xbps"],
-        PkgFamily::Alpine => &["/var/lib/apk/db.lock"],
-        PkgFamily::Solus => &["/var/lib/eopkg/lock"],
+        PkgFamily::Debian => &[
+            "/var/lib/dpkg/lock-frontend",
+            "/var/lib/dpkg/lock",
+            "/var/cache/apt/archives/lock",
+            "/var/lib/apt/lists/lock",
+        ],
+        PkgFamily::Fedora => &[
+            "/usr/lib/sysimage/rpm/.rpm.lock",
+            "/var/lib/rpm/.rpm.lock",
+            "/run/dnf/rpmtransaction.lock",
+            "/var/lib/dnf/rpmdb_lock.pid",
+        ],
+        PkgFamily::Suse => &["/run/zypp.pid", "/usr/lib/sysimage/rpm/.rpm.lock"],
+        PkgFamily::Gentoo => &["/var/db/.pkg.portage_lockfile"],
+        PkgFamily::Void => &["/var/db/xbps/lock"],
+        PkgFamily::Alpine => &["/lib/apk/db/lock"],
+        PkgFamily::Solus => &["/run/lock/subsys/pisi"],
+        PkgFamily::Clear => &["/var/lib/swupd/swupd_lock"],
+        PkgFamily::Alt => &[
+            "/var/cache/apt/archives/lock",
+            "/var/lib/apt/lists/lock",
+            "/var/lib/rpm/.rpm.lock",
+        ],
         _ => &[],
+    }
+}
+
+/// How a package manager lock file tells "busy".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LockKind {
+    /// The file exists only while the database is busy (pacman `db.lck`).
+    Presence,
+    /// The file stays; busy = a process holds an fcntl/flock lock on it.
+    Held,
+    /// The file holds a process number; busy = that process is alive
+    /// (zypp, dnf4). An empty file, zero or a dead process is free.
+    PidFile,
+}
+
+/// The kind of a lock file by its name. Pure.
+///
+/// By the name and not by the family, so that pacman's lock under a custom
+/// `DBPath` and the test benches' fake `db.lck` keep the "file exists"
+/// meaning.
+pub fn lock_kind(path: &str) -> LockKind {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    if name == PACMAN_LOCK_NAME {
+        LockKind::Presence
+    } else if name.ends_with(".pid") {
+        LockKind::PidFile
+    } else {
+        LockKind::Held
+    }
+}
+
+/// Whether `/proc/locks` has a lock on the file `ino` of the device `dev`
+/// (major, minor). Pure.
+///
+/// The kernel prints `<id>: <TYPE> <ADVISORY|MANDATORY> <WRITE|READ> <pid>
+/// <maj>:<min>:<ino> <start> <end>`, major and minor in hex, the inode in
+/// decimal (`fs/locks.c`, `lock_get_status`). Lines with `->` are waiters,
+/// not holders. `dev` is `None` when the device is unknown: then the inode
+/// alone decides.
+///
+/// WHY /proc/locks AND NOT `F_GETLK`. dpkg and apt lock files are
+/// `rw-r----- root`: a user cannot even open them, while `/proc/locks` is
+/// readable by everyone and sees fcntl, OFD and flock locks alike.
+pub fn proc_locks_holds(proc_locks: &str, ino: u64, dev: Option<(u32, u32)>) -> bool {
+    proc_locks.lines().any(|line| {
+        let mut fields = line.split_whitespace().skip(1).peekable();
+        if fields.peek() == Some(&"->") {
+            return false;
+        }
+        // TYPE ADVISORY ACCESS PID DEV:INO ...
+        let Some(id) = fields.nth(4) else {
+            return false;
+        };
+        let mut parts = id.split(':');
+        let (Some(maj), Some(min), Some(i)) = (parts.next(), parts.next(), parts.next()) else {
+            return false;
+        };
+        if i.parse::<u64>().ok() != Some(ino) {
+            return false;
+        }
+        match dev {
+            None => true,
+            Some((want_maj, want_min)) => {
+                u32::from_str_radix(maj, 16).ok() == Some(want_maj)
+                    && u32::from_str_radix(min, 16).ok() == Some(want_min)
+            }
+        }
+    })
+}
+
+/// The device (major, minor) of the mount the canonical `path` lives on,
+/// from `/proc/self/mountinfo`: the longest mount point containing it.
+/// Pure.
+///
+/// WHY NOT `st_dev`. On btrfs `stat` gives every subvolume its own
+/// anonymous device, while `/proc/locks` prints the device of the whole file
+/// system: the device from mountinfo is the one the kernel prints there.
+pub fn mountinfo_dev_for(mountinfo: &str, path: &str) -> Option<(u32, u32)> {
+    let mut best: Option<(usize, (u32, u32))> = None;
+    for line in mountinfo.lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        let (Some(dev), Some(point)) = (f.get(2), f.get(4)) else {
+            continue;
+        };
+        let point = unescape_mount_point(point);
+        let inside = point == "/"
+            || path == point
+            || path
+                .strip_prefix(point.as_str())
+                .is_some_and(|rest| rest.starts_with('/'));
+        if !inside {
+            continue;
+        }
+        let Some((maj, min)) = dev.split_once(':') else {
+            continue;
+        };
+        let (Ok(maj), Ok(min)) = (maj.parse::<u32>(), min.parse::<u32>()) else {
+            continue;
+        };
+        // Later lines win at equal length: a mount over a mount hides the first.
+        if best.is_none_or(|(len, _)| point.len() >= len) {
+            best = Some((point.len(), (maj, min)));
+        }
+    }
+    best.map(|(_, dev)| dev)
+}
+
+/// mountinfo writes a space, tab, newline and backslash in a mount point as
+/// `\040`-style octal escapes.
+fn unescape_mount_point(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 3 < bytes.len() {
+            if let Some(v) = std::str::from_utf8(&bytes[i + 1..i + 4])
+                .ok()
+                .and_then(|d| u8::from_str_radix(d, 8).ok())
+            {
+                out.push(v);
+                i += 4;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Whether a pid lock file says "busy": the first number in it is a live
+/// process (`alive`). Pure. zypp empties its file on exit instead of
+/// removing it, and a killed dnf4 leaves a stale one: the file alone says
+/// nothing.
+pub fn pid_file_busy(content: &str, alive: impl Fn(u32) -> bool) -> bool {
+    content
+        .split(|c: char| !c.is_ascii_digit())
+        .find(|t| !t.is_empty())
+        .and_then(|t| t.parse::<u32>().ok())
+        .is_some_and(|pid| pid != 0 && alive(pid))
+}
+
+/// Whether the lock file `path` is busy on the LIVE machine ([`lock_kind`]).
+/// Only looks: takes no lock itself (a trial `flock` could make a starting
+/// apk or xbps fail). A file that cannot be read is free: the package
+/// manager's own answer is the reason then.
+pub fn lock_busy_live(path: &str) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match lock_kind(path) {
+        LockKind::Presence => std::path::Path::new(path).exists(),
+        LockKind::PidFile => std::fs::read_to_string(path).is_ok_and(|text| {
+            pid_file_busy(&text, |pid| {
+                // A zombie has an empty command line: it holds nothing.
+                std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|c| !c.is_empty())
+            })
+        }),
+        LockKind::Held => {
+            let Ok(meta) = std::fs::metadata(path) else {
+                return false;
+            };
+            let Ok(locks) = std::fs::read_to_string("/proc/locks") else {
+                return false;
+            };
+            let canonical = std::fs::canonicalize(path)
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| path.to_string());
+            let dev = std::fs::read_to_string("/proc/self/mountinfo")
+                .ok()
+                .and_then(|m| mountinfo_dev_for(&m, &canonical));
+            proc_locks_holds(&locks, meta.ino(), dev)
+        }
     }
 }
 
@@ -6512,12 +6720,33 @@ pub const PKG_LOCK_POLL_SECS: u64 = 2;
 pub const PKG_LOCK_TIMEOUT_SECS: u64 = 300;
 /// Stage under which the wait is shown in the progress window.
 pub const PKG_LOCK_WAIT_STAGE: &str = "wait_lock";
-/// What to tell the person while we wait for someone else's transaction.
-pub fn pkg_lock_wait_message() -> String {
-    tr(
-        "⏳ Waiting for the package manager to become free (another transaction \
-        is still running its hooks)…",
+/// What to tell the person while we wait for someone else's transaction:
+/// said at once, on the first busy round, with the programs that usually
+/// hold the database on this family (rule #13: no lock file names).
+pub fn pkg_lock_wait_message(family: PkgFamily) -> String {
+    if family == PkgFamily::Arch {
+        return tr(
+            "⏳ Waiting for the package manager to become free (another transaction \
+            is still running its hooks)…",
+        );
+    }
+    trf(
+        // TRANSLATORS: %1 names the programs that may be busy, e.g. "the Update
+        // Manager or apt in a terminal".
+        "⏳ Another program is installing or updating software right now (%1). \
+         Rexon will go on as soon as it finishes…",
+        &[&pkg_lock_holders(family)],
     )
+}
+
+/// Who usually holds the package database on a family, in words.
+fn pkg_lock_holders(family: PkgFamily) -> String {
+    match family {
+        PkgFamily::Debian => tr("the Update Manager or apt in a terminal"),
+        PkgFamily::Fedora => tr("the software center or dnf in a terminal"),
+        PkgFamily::Suse => tr("YaST, the software center or zypper in a terminal"),
+        _ => tr("the software center or the package manager in a terminal"),
+    }
 }
 /// The "lock is free" answer: families without a lock at all answer it too.
 pub const PKG_LOCK_OK: &str = "ok";
@@ -6543,11 +6772,13 @@ pub enum LockWaitStep {
 /// A pure lock wait step, shared by package installs and the look rebuild
 /// (the "one class, one engine" rule: there were two copies of the loop).
 ///
-/// `locked`: whether at least one file from [`lock_paths`] exists (for a
-/// family without a lock the caller passes false and gets `Ready` right
-/// away); `elapsed_secs`: how long we have been waiting; `notified`: whether
-/// the person was already told.
+/// `family` picks the words; `locked`: whether at least one file from
+/// [`lock_paths`] is busy ([`lock_busy_live`]; for a family without a lock
+/// the caller passes false and gets `Ready` right away); `elapsed_secs`: how
+/// long we have been waiting; `notified`: whether the person was already
+/// told.
 pub fn lock_wait_step(
+    family: PkgFamily,
     locked: bool,
     elapsed_secs: f64,
     timeout_secs: u64,
@@ -6560,13 +6791,13 @@ pub fn lock_wait_step(
     }
     if elapsed_secs >= timeout_secs as f64 {
         return LockWaitStep::TimedOut {
-            message: pkg_lock_timeout_message(timeout_secs),
+            message: pkg_lock_timeout_message(family, timeout_secs),
         };
     }
     if !notified {
         return LockWaitStep::Notify {
             stage: PKG_LOCK_WAIT_STAGE.to_string(),
-            message: pkg_lock_wait_message(),
+            message: pkg_lock_wait_message(family),
             poll_secs: PKG_LOCK_POLL_SECS,
         };
     }
@@ -6582,7 +6813,7 @@ pub fn lock_wait_step(
 /// the same trick as `DaemonFs`: transport outside, order inside. Thanks to
 /// this the wait loop is tested without a single real second of sleep.
 pub trait LockWaitIo {
-    /// Whether at least one of the lock files exists.
+    /// Whether at least one of the lock files is busy ([`lock_busy_live`]).
     fn any_locked(&mut self, paths: &[String]) -> bool;
     /// How many seconds have passed since the wait began.
     fn elapsed_secs(&mut self) -> f64;
@@ -6605,6 +6836,7 @@ pub trait LockWaitIo {
 /// snapshot). An install started right away would fail with "database busy".
 pub fn wait_for_pkg_lock(
     io: &mut dyn LockWaitIo,
+    family: PkgFamily,
     paths: &[String],
     timeout_secs: u64,
 ) -> (bool, String) {
@@ -6612,7 +6844,7 @@ pub fn wait_for_pkg_lock(
     loop {
         // A family without a lock: `paths` is empty, the answer is "free" on the first round.
         let locked = !paths.is_empty() && io.any_locked(paths);
-        match lock_wait_step(locked, io.elapsed_secs(), timeout_secs, notified) {
+        match lock_wait_step(family, locked, io.elapsed_secs(), timeout_secs, notified) {
             LockWaitStep::Ready { message } => return (true, message),
             LockWaitStep::TimedOut { message } => return (false, message),
             LockWaitStep::Notify {
@@ -6650,7 +6882,7 @@ impl<N: FnMut(&str, &str)> LiveLockWait<N> {
 
 impl<N: FnMut(&str, &str)> LockWaitIo for LiveLockWait<N> {
     fn any_locked(&mut self, paths: &[String]) -> bool {
-        paths.iter().any(|p| std::path::Path::new(p).exists())
+        paths.iter().any(|p| lock_busy_live(p))
     }
 
     fn elapsed_secs(&mut self) -> f64 {
@@ -6756,6 +6988,8 @@ pub fn log_tail_line(kind: LogTailKind, raw: &str) -> Option<(String, String)> {
 
 /// Stage of the "already installed" line from `--needed` ([`parse_pacman_line`]).
 pub const LOG_STAGE_SKIP: &str = "skip";
+/// Stage of a package table row ([`pkg_table_row`]).
+pub const LOG_STAGE_PKG_ROW: &str = "pkg_row";
 
 /// Live reader of a growing log. Stopped by [`LogTail::stop`].
 pub struct LogTail {
@@ -12360,7 +12594,212 @@ fn total_size(line: &str, header: &str) -> Option<String> {
     if unit_len == 0 {
         return None;
     }
-    Some(format!("{} {}", &rest[..num_len], &unit_rest[..unit_len]))
+    let (num, unit) = (&rest[..num_len], &unit_rest[..unit_len]);
+    // Said like the rows of the table ([`pkg_size_text`]); a unit pacman does not
+    // print stays as it is.
+    Some(match pacman_size_bytes(num, unit) {
+        Some(bytes) => pkg_size_text(bytes),
+        None => format!("{num} {unit}"),
+    })
+}
+
+/// The units pacman prints sizes in (`Total Download Size: 28.32 MiB`, the
+/// columns of `VerbosePkgLists`), as a multiplier to bytes.
+fn pacman_size_unit(unit: &str) -> Option<f64> {
+    Some(match unit {
+        "B" => 1.0,
+        "KiB" => 1024.0,
+        "MiB" => 1024.0 * 1024.0,
+        "GiB" => 1024.0 * 1024.0 * 1024.0,
+        "TiB" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
+        _ => return None,
+    })
+}
+
+/// "47.37" + "MiB" → bytes; `None`: not a pacman size.
+fn pacman_size_bytes(num: &str, unit: &str) -> Option<f64> {
+    let mult = pacman_size_unit(unit)?;
+    let digits = num.strip_prefix('-').unwrap_or(num);
+    if digits.is_empty()
+        || !digits.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+        || !digits.bytes().any(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    num.parse::<f64>().ok().map(|v| v * mult)
+}
+
+/// A package size for the person: "13 MB", "1.5 MB", "980 KB", "1.2 GB"
+/// (pacman counts in binary units; whole numbers from 10 up, the decimal
+/// separator of the interface language). The sign is dropped: the caller
+/// says whether space is taken or freed.
+pub fn pkg_size_text(bytes: f64) -> String {
+    use crate::i18n::format_decimal;
+    const MB: f64 = 1024.0 * 1024.0;
+    const GB: f64 = MB * 1024.0;
+    let b = bytes.abs();
+    if b < MB {
+        let kb = (b / 1024.0).ceil();
+        // TRANSLATORS: a size in kilobytes, %1 is the number.
+        trf("%1 KB", &[&format_decimal(kb, 0)])
+    } else if b < GB {
+        let mb = b / MB;
+        let decimals = if mb < 10.0 { 1 } else { 0 };
+        // TRANSLATORS: a size in megabytes, %1 is the number.
+        trf("%1 MB", &[&format_decimal(mb, decimals)])
+    } else {
+        // TRANSLATORS: a size in gigabytes, %1 is the number.
+        trf("%1 GB", &[&format_decimal(b / GB, 1)])
+    }
+}
+
+/// A version as the person reads it: `1:1.12.0-1.1` → `1.12.0` (no epoch,
+/// no package release).
+pub fn pkg_short_version(version: &str) -> &str {
+    let v = match version.split_once(':') {
+        Some((epoch, rest)) if !epoch.is_empty() && epoch.bytes().all(|b| b.is_ascii_digit()) => {
+            rest
+        }
+        _ => version,
+    };
+    match v.rsplit_once('-') {
+        Some((base, _)) if !base.is_empty() => base,
+        _ => v,
+    }
+}
+
+/// A pacman version token: starts with a digit (after an optional epoch),
+/// made of what versions are made of.
+fn is_pacman_version(t: &str) -> bool {
+    let v = t.split_once(':').map_or(t, |(epoch, rest)| {
+        if !epoch.is_empty() && epoch.bytes().all(|b| b.is_ascii_digit()) {
+            rest
+        } else {
+            t
+        }
+    });
+    v.chars().next().is_some_and(|c| c.is_ascii_digit())
+        && v.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._+~-".contains(c))
+}
+
+/// One row of the package table pacman prints before a transaction with
+/// `VerbosePkgLists` on (CachyOS has it by default):
+/// `cachyos-extra-znver4/cosmic-store  1:1.12.0-1.1  47.37 MiB  13.26 MiB`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PkgTableRow {
+    /// The package name without the repository.
+    pub name: String,
+    /// The installed version, when the row replaces or removes one.
+    pub old_version: Option<String>,
+    /// The version the transaction brings (empty for a removal).
+    pub new_version: String,
+    /// "Net Change" in bytes: negative when space is freed.
+    pub net: Option<f64>,
+    /// "Download Size" in bytes; `None`: nothing to download (cached).
+    pub download: Option<f64>,
+}
+
+/// Parse a `VerbosePkgLists` table row: `[repo/]name`, one or two versions
+/// (old, new), one or two sizes (net change, download). Anything else, even
+/// one word more, is not a row.
+pub fn pkg_table_row(line: &str) -> Option<PkgTableRow> {
+    let tokens: Vec<&str> = line.split_whitespace().collect();
+    let (first, rest) = tokens.split_first()?;
+    let name = match first.split_once('/') {
+        Some((repo, name)) => {
+            if !valid_pkg_name(repo) || !valid_pkg_name(name) {
+                return None;
+            }
+            name
+        }
+        None if valid_pkg_name(first) => first,
+        None => return None,
+    };
+    // A size is a number too ("0.11" in "1.0-1 0.11 MiB"): a token followed by a
+    // unit is a size, not a version.
+    let versions: Vec<&str> = rest
+        .iter()
+        .enumerate()
+        .take_while(|(i, t)| {
+            is_pacman_version(t)
+                && rest
+                    .get(i + 1)
+                    .is_none_or(|u| pacman_size_unit(u).is_none())
+        })
+        .map(|(_, t)| *t)
+        .collect();
+    let mut sizes: Vec<f64> = Vec::new();
+    let mut i = versions.len();
+    while i < rest.len() {
+        sizes.push(pacman_size_bytes(rest[i], rest.get(i + 1)?)?);
+        i += 2;
+    }
+    if versions.is_empty() || versions.len() > 2 || sizes.is_empty() || sizes.len() > 2 {
+        return None;
+    }
+    let removal = versions.len() == 1 && sizes.len() == 1 && sizes[0] < 0.0;
+    let (old_version, new_version) = match (versions.as_slice(), removal) {
+        ([v], true) => (Some(v.to_string()), String::new()),
+        ([v], false) => (None, v.to_string()),
+        ([old, new], _) => (Some(old.to_string()), new.to_string()),
+        _ => return None,
+    };
+    Some(PkgTableRow {
+        name: name.to_string(),
+        old_version,
+        new_version,
+        net: sizes.first().copied(),
+        download: sizes.get(1).copied().filter(|d| *d > 0.0),
+    })
+}
+
+/// The table row for the person: "📦 cosmic-store 1.12.0 — 13 MB to download,
+/// 47 MB on disk".
+pub fn pkg_table_row_message(row: &PkgTableRow) -> String {
+    let new = pkg_short_version(&row.new_version);
+    let download = row.download.map(pkg_size_text);
+    match (&row.old_version, row.new_version.is_empty()) {
+        (Some(old), true) => trf(
+            // TRANSLATORS: a package being removed: %1 its name, %2 its version, %3 the space freed.
+            "🗑️ %1 %2 — frees %3",
+            &[
+                &row.name,
+                &pkg_short_version(old),
+                &pkg_size_text(row.net.unwrap_or(0.0)),
+            ],
+        ),
+        (Some(old), false) => match download {
+            Some(dl) => {
+                trf(
+                    // TRANSLATORS: arrows ← → point the way they should in your language: in right-to-left languages swap them. A package being updated: %1 its name, %2 the old version, %3 the new one, %4 how much to download.
+                    "📦 %1 %2 → %3 — %4 to download",
+                    &[&row.name, &pkg_short_version(old), &new, &dl],
+                )
+            }
+            None => {
+                // TRANSLATORS: arrows ← → point the way they should in your language: in right-to-left languages swap them. A package being updated: %1 its name, %2 the old version, %3 the new one.
+                trf("📦 %1 %2 → %3", &[&row.name, &pkg_short_version(old), &new])
+            }
+        },
+        (None, _) => {
+            let disk = pkg_size_text(row.net.unwrap_or(0.0));
+            match download {
+                Some(dl) => trf(
+                    // TRANSLATORS: a package being installed: %1 its name, %2 its
+                    // version, %3 how much to download, %4 the space it takes.
+                    "📦 %1 %2 — %3 to download, %4 on disk",
+                    &[&row.name, &new, &dl, &disk],
+                ),
+                None => trf(
+                    // TRANSLATORS: a package being installed from the cache: %1 its
+                    // name, %2 its version, %3 the space it takes.
+                    "📦 %1 %2 — %3 on disk",
+                    &[&row.name, &new, &disk],
+                ),
+            }
+        }
+    }
 }
 
 /// `^(\S+)\s+is up to date\s*--\s*skipping`: the name of a package pacman
@@ -12710,6 +13149,15 @@ pub fn parse_pacman_line(raw: &str) -> Option<PacmanLine> {
         return Some(ev);
     }
 
+    // A row of the package table (`VerbosePkgLists`): said for a person, shown
+    // under "Details" ([`crate::de_progress::line_is_step`]). Raw, it went to the
+    // window as is (COSMIC «Check / Repair», 06.12.2026).
+    if let Some(row) = pkg_table_row(line) {
+        let mut ev = PacmanLine::plain(LOG_STAGE_PKG_ROW, pkg_table_row_message(&row));
+        ev.package = Some(row.name);
+        return Some(ev);
+    }
+
     // Total Download Size / Total Installed Size
     if let Some(size) = total_size(line, "Total Download Size:") {
         return Some(PacmanLine::plain(
@@ -12728,15 +13176,19 @@ pub fn parse_pacman_line(raw: &str) -> Option<PacmanLine> {
     // it answers itself under `--noconfirm`.
     if let Some(rest) = line.strip_prefix("::") {
         if let Some(body) = strip_ws1(rest) {
-            // "There are N members in group G:": we install the whole group.
+            // "There are N members in group G:": the whole group is taken, and
+            // `--needed` installs only its missing members. "Installing all of
+            // it" was untrue on «Check / Repair» of a complete desktop
+            // (06.12.2026): the line says what really happens either way.
             if let Some((count, group)) = there_are_question(body, "members in group") {
                 let mut ev = PacmanLine::plain(
                     "prompt",
                     fill(
                         &ntr(
-                            // TRANSLATORS: %1 is a package group name.
-                            "🧩 Group %1 (%n package) — installing all of it, nothing to answer",
-                            "🧩 Group %1 (%n packages) — installing all of it, nothing to answer",
+                            // TRANSLATORS: %1 is a package group name. Said both on a
+                            // fresh install and on a check of an installed desktop.
+                            "🧩 Group %1 (%n package) — checking all of it, installing what's missing",
+                            "🧩 Group %1 (%n packages) — checking all of it, installing what's missing",
                             count,
                         ),
                         &[&group],
@@ -12973,12 +13425,70 @@ pub fn pkg_download_start_message() -> String {
     tr("⬇️  Downloading packages…")
 }
 
-/// "📋 Total packages: N": the size of the transaction.
+/// "📋 In this operation: N packages": the size of the transaction (with groups
+/// and dependencies). Not "Total packages: 2" after "Checking: 29": the person
+/// read it as a second, contradicting count of the set (06.12.2026).
 pub fn pkg_total_message(count: u64) -> String {
-    total_template(&count)
+    ntr(
+        "📋 In this operation: %n package",
+        "📋 In this operation: %n packages",
+        count,
+    )
 }
-fn total_template(count: &dyn std::fmt::Display) -> String {
-    trf("📋 Total packages: %1", &[count])
+
+/// The number a message with one number was written for: `message` is
+/// `write(n)` for one of the numbers in it. For messages built with plural
+/// forms ([`ntr`]), whose text has no single template.
+pub fn number_of_message(message: &str, write: &dyn Fn(u64) -> String) -> Option<u64> {
+    let m = message.trim();
+    digit_runs(m).into_iter().find(|n| write(*n).trim() == m)
+}
+
+/// Every run of ASCII digits in `text`, as numbers.
+fn digit_runs(text: &str) -> Vec<u64> {
+    text.split(|c: char| !c.is_ascii_digit())
+        .filter(|t| !t.is_empty())
+        .filter_map(|t| t.parse().ok())
+        .collect()
+}
+
+/// When pacman runs its hooks: before the packages change, or after
+/// installing, updating or removing them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HookPhase {
+    Before,
+    AfterInstall,
+    AfterUpgrade,
+    AfterRemoval,
+}
+
+/// One line for a whole run of pacman hooks: "🔧 Setting up the system after
+/// the installation (6 steps)". Each hook as "🔧 (k/N) Finishing the
+/// installation…" said one thing N times (COSMIC, 06.12.2026); the counter of
+/// the window still counts them ([`pkg_hook_message`]).
+pub fn pkg_hooks_message(phase: HookPhase, steps: u64) -> String {
+    match phase {
+        HookPhase::Before => ntr(
+            "🔧 Preparing the system (%n step)",
+            "🔧 Preparing the system (%n steps)",
+            steps,
+        ),
+        HookPhase::AfterInstall => ntr(
+            "🔧 Setting up the system after the installation (%n step)",
+            "🔧 Setting up the system after the installation (%n steps)",
+            steps,
+        ),
+        HookPhase::AfterUpgrade => ntr(
+            "🔧 Setting up the system after the update (%n step)",
+            "🔧 Setting up the system after the update (%n steps)",
+            steps,
+        ),
+        HookPhase::AfterRemoval => ntr(
+            "🔧 Finishing the removal (%n step)",
+            "🔧 Finishing the removal (%n steps)",
+            steps,
+        ),
+    }
 }
 
 /// What pacman does to one package.
@@ -13165,8 +13675,7 @@ pub fn pkg_counter_of_message(message: &str) -> Option<PkgCounter> {
 
 /// The transaction size of a [`pkg_total_message`], if `message` is one.
 pub fn pkg_total_of_message(message: &str) -> Option<u64> {
-    let c = template_captures(&total_template(&TEMPLATE_HOLE), message.trim())?;
-    c.first()?.trim().parse().ok()
+    number_of_message(message, &pkg_total_message)
 }
 
 /// How many packages the transaction of a pacman log touched: the last
@@ -13372,14 +13881,25 @@ pub fn gentoo_overlay_tool_install_cmd(
     ))
 }
 
-/// Refusal text when the package manager lock never got released.
-pub fn pkg_lock_timeout_message(timeout_secs: u64) -> String {
+/// Refusal text when the package manager lock never got released. The
+/// pacman advice (snapper, `pgrep`) is Arch's; elsewhere the person is told
+/// which programs to finish, in words.
+pub fn pkg_lock_timeout_message(family: PkgFamily, timeout_secs: u64) -> String {
+    if family == PkgFamily::Arch {
+        return trf(
+            // TRANSLATORS: %1 is a number of seconds.
+            "The package manager lock wasn't released within %1 s. Another \
+             transaction or a snapper snapshot may be stuck. Check with: pgrep -af \
+             'pacman|yay|paru|snap-pac|snapper'",
+            &[&timeout_secs],
+        );
+    }
     trf(
-        // TRANSLATORS: %1 is a number of seconds.
-        "The package manager lock wasn't released within %1 s. Another \
-         transaction or a snapper snapshot may be stuck. Check with: pgrep -af \
-         'pacman|yay|paru|snap-pac|snapper'",
-        &[&timeout_secs],
+        // TRANSLATORS: %1 is a number of seconds; %2 names the programs, e.g.
+        // "the Update Manager or apt in a terminal".
+        "Another program has been installing or updating software for more than %1 s. \
+         Let it finish or close it (%2), then try again.",
+        &[&timeout_secs, &pkg_lock_holders(family)],
     )
 }
 
@@ -13448,8 +13968,13 @@ pub struct BatchMainOutcome {
 /// (`policykit-1-gnome`, `polkit-kde-agent-1`, `mate-polkit`), Fedora
 /// (`polkit-gnome` up to 40, `polkit-kde`, `mate-polkit`, `lxqt-policykit`,
 /// `xfce-polkit`) and openSUSE Tumbleweed. The hint names the first one found
-/// on the machine.
+/// on the machine, and the bare compositors start the first one found
+/// ([`preferred_polkit_agent`]): mate-polkit, the one Rexon installs there,
+/// goes first.
 pub const POLKIT_AGENT_PATHS: &[&str] = &[
+    // mate-polkit: Arch; Debian, Fedora, openSUSE, Gentoo, Void, Alpine, ALT.
+    "/usr/lib/mate-polkit/polkit-mate-authentication-agent-1",
+    "/usr/libexec/polkit-mate-authentication-agent-1",
     // polkit-gnome: Arch; Debian and Ubuntu; Fedora and openSUSE.
     "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1",
     "/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1",
@@ -13460,9 +13985,6 @@ pub const POLKIT_AGENT_PATHS: &[&str] = &[
     "/usr/lib/aarch64-linux-gnu/libexec/polkit-kde-authentication-agent-1",
     "/usr/libexec/kf6/polkit-kde-authentication-agent-1",
     "/usr/libexec/polkit-kde-authentication-agent-1",
-    // mate-polkit: Arch; Debian, Fedora, openSUSE.
-    "/usr/lib/mate-polkit/polkit-mate-authentication-agent-1",
-    "/usr/libexec/polkit-mate-authentication-agent-1",
     // lxqt-policykit: Arch, Debian, openSUSE; Fedora.
     "/usr/bin/lxqt-policykit-agent",
     "/usr/libexec/lxqt-policykit-agent",
@@ -13585,10 +14107,10 @@ pub fn batch_main_result(
                          Log out and log back in: it starts together with the session.",
                     ),
                     None => tr(
-                        // TRANSLATORS: polkit-gnome is a package name.
+                        // TRANSLATORS: mate-polkit is a package name.
                         "The service that shows the password window isn't running.\n\n\
                          No such service is installed here. Install one for your desktop \
-                         (for example, polkit-gnome), then log out and log back in.",
+                         (for example, mate-polkit), then log out and log back in.",
                     ),
                 });
             }
@@ -13763,6 +14285,41 @@ pub fn aur_timeout_message(total: usize) -> String {
 /// "1 packages") instead of a proper word form. The project already had
 /// plural forms (the translation catalog, `ntr`), these two lines simply did
 /// not use them.
+/// The start of the package step when the set's state is known (the trial
+/// transaction, [`InstallPreview`]): how many of the set's `set` packages are
+/// `missing`. "📦 Installing 29 packages…" when 2 were missing was untrue
+/// (COSMIC «Check / Repair», 06.12.2026); now "📦 2 of 29 packages are missing
+/// — installing them", "✅ All 29 packages are in place", and the plain
+/// "📦 Installing 29 packages…" only when the whole set is missing.
+pub fn pkg_install_missing_message(missing: usize, set: usize, steamos: bool) -> String {
+    if missing == 0 {
+        ntr(
+            "✅ %n package is in place",
+            "✅ All %n packages are in place",
+            set as u64,
+        )
+    } else if missing >= set {
+        pkg_install_start_message(missing, steamos)
+    } else {
+        pkg_missing_template(missing as u64, &set)
+    }
+}
+
+/// "📦 %n of %1 packages are missing — installing them" with `set` in the
+/// hole: the journal check reads the message back with a placeholder there.
+pub fn pkg_missing_template(missing: u64, set: &dyn std::fmt::Display) -> String {
+    fill(
+        // TRANSLATORS: %n is how many packages of the desktop's set are missing,
+        // %1 how many the set has.
+        &ntr(
+            "📦 %n of %1 packages is missing — installing it",
+            "📦 %n of %1 packages are missing — installing them",
+            missing,
+        ),
+        &[set],
+    )
+}
+
 pub fn pkg_install_start_message(packages: usize, steamos: bool) -> String {
     let n = packages as u64;
     if steamos {
@@ -14338,8 +14895,9 @@ pub const RIVER_INIT_MODE: u32 = 0o755;
 /// The river starter init: keys like the neighbouring tiling ones
 /// (Super+Enter: terminal, Super+D: app menu, Super+Q: close window,
 /// Super+Shift+Esc: lock the screen, as in the Wayfire example), the waybar
-/// panel, mako notifications, the polkit password window and the rivertile
-/// layout. Locking on idle (5 minutes), before sleep and on
+/// panel, mako notifications and the rivertile layout. The polkit password
+/// window is added by the same post-install step as on the other bare
+/// compositors ([`polkit_agent_edit`]). Locking on idle (5 minutes), before sleep and on
 /// `loginctl lock-session` is handled by swayidle: the same [`SWAYIDLE_LOCK`]
 /// line as for Wayfire. The programs are exactly those the `river` entry of
 /// the desktop database installs.
@@ -14400,13 +14958,6 @@ riverctl spawn waybar
 riverctl spawn mako
 # Lock the screen after 5 idle minutes and before sleep.
 riverctl spawn "swayidle -w timeout 300 'swaylock -f' before-sleep 'swaylock -f' lock 'swaylock -f'"
-for agent in /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 \
-             /usr/libexec/polkit-gnome-authentication-agent-1; do
-    if [ -x "$agent" ]; then
-        riverctl spawn "$agent"
-        break
-    fi
-done
 
 riverctl default-layout rivertile
 rivertile -view-padding 6 -outer-padding 6 &
@@ -14480,15 +15031,7 @@ mod river_init_tests {
         let init = river_starter_init();
         assert!(init.starts_with("#!/bin/sh\n"));
         let arch = crate::system::get_packages("river", PkgFamily::Arch);
-        for program in [
-            "foot",
-            "fuzzel",
-            "waybar",
-            "mako",
-            "polkit-gnome",
-            "swaylock",
-            "swayidle",
-        ] {
+        for program in ["foot", "fuzzel", "waybar", "mako", "swaylock", "swayidle"] {
             assert!(
                 init.contains(program.split('-').next().unwrap()),
                 "{program}"
@@ -14506,6 +15049,8 @@ mod river_init_tests {
         // Locking: by key and on idle, with the same command as for Wayfire.
         assert!(init.contains(&format!("Super+Shift Escape spawn '{LOCK_COMMAND}'\n")));
         assert!(init.contains(&format!("riverctl spawn \"{SWAYIDLE_LOCK}\"\n")));
+        // The repair step sees its own lock and adds nothing.
+        assert_eq!(river_lock_edit(init, false), None);
     }
 }
 
@@ -15110,6 +15655,354 @@ pub fn lock_setup_failed(desktop: &str, path: &str, why: &str) -> String {
         "⚠️ %1: couldn't set up the screen lock in %2: %3. Locking the screen may not work.",
         &[&desktop, &path, &why],
     )
+}
+
+// ── River: lock in an init that already exists ─────────────────────────────
+
+/// Screen lock in an existing River `init`: the Super+Shift+Esc key and
+/// swayidle, each only if the person has not set it up (a `riverctl map` to a
+/// locker or an own Super+Shift+Esc; any idle daemon, in the init or as a
+/// systemd unit with `idle_elsewhere`). `None`: nothing to add.
+///
+/// Without this River stayed without locking whenever an init was already
+/// there (river-classic's example, the person's own, or a starter init from
+/// a Rexon older than the lock): the post-install kept it as is. The lines go
+/// after the script header, not at the end: an init often ends with
+/// `exec rivertile …`, and nothing after it runs.
+pub fn river_lock_edit(main: &str, idle_elsewhere: bool) -> Option<String> {
+    let lines = live_lines(&[main], crate::keyboard_layout::hash_code);
+    let has_binding = lines.iter().any(|l| {
+        let mut words = l.split_whitespace();
+        if !words.by_ref().any(|w| w == "map") {
+            return false;
+        }
+        let rest: Vec<&str> = words.filter(|w| !w.starts_with('-')).collect();
+        // mode, modifiers, key
+        let combo = match rest.as_slice() {
+            [_, mods, key, ..] => {
+                let mut c = key_combo(mods, &['+']);
+                c.push(key.to_ascii_lowercase());
+                c.sort();
+                c.dedup();
+                c
+            }
+            _ => Vec::new(),
+        };
+        mentions_locker(l) || is_super_shift_escape(&combo)
+    });
+    let has_idle = idle_elsewhere || lines.iter().any(|l| mentions_idle(l));
+    let mut block = Vec::new();
+    if !has_binding {
+        block.push(format!(
+            "riverctl map normal Super+Shift Escape spawn '{LOCK_COMMAND}'"
+        ));
+    }
+    if !has_idle {
+        block.push(format!("riverctl spawn \"{SWAYIDLE_LOCK}\""));
+    }
+    if block.is_empty() {
+        return None;
+    }
+    let snippet = format!("# {LOCK_HEADER}\n{}\n", block.join("\n"));
+    Some(crate::keyboard_layout::insert_after_header(main, &snippet))
+}
+
+// ── Password window (polkit agent) on bare compositors ─────────────────────
+//
+// A polkit agent is what shows the administrator password window. Full
+// desktops start their own; Hyprland, niri, sway, River and Wayfire start
+// none, and then every pkexec (Rexon's own installs and settings included)
+// fails with "No authentication agent found" (the pacman note of sway says
+// the same: "requires … polkit"). So after installing one of them Rexon
+// adds the launch of an agent to its config, without asking (rule #13).
+
+/// Mark of the appended agent launch.
+const POLKIT_HEADER: &str =
+    "Password window for administrator rights (added by Rexon; change freely)";
+
+/// Desktops whose session starts no polkit agent itself: the «Tiling» and
+/// «Compositors with effects» sections, the ones without programs of their
+/// own. A new desktop in those sections is covered automatically.
+pub fn needs_polkit_agent(de_id: &str) -> bool {
+    crate::qt_desktops::TILING_IDS.contains(&de_id)
+        || crate::qt_desktops::EFFECTS_IDS.contains(&de_id)
+}
+
+/// The agent to start: the first of [`POLKIT_AGENT_PATHS`] on the machine.
+pub fn preferred_polkit_agent(is_file: &dyn Fn(&str) -> bool) -> Option<&'static str> {
+    POLKIT_AGENT_PATHS.iter().copied().find(|p| is_file(p))
+}
+
+/// User systemd units through which an agent may already start
+/// (`systemctl --user enable …`); checked with [`idle_service_paths`].
+pub const POLKIT_AGENT_UNITS: &[&str] = &[
+    "plasma-polkit-agent",
+    "hyprpolkitagent",
+    "polkit-gnome-authentication-agent-1",
+    "polkit-mate-authentication-agent-1",
+];
+
+/// Something in a config line already starts a password window: any polkit
+/// agent (they all carry "polkit"/"policykit" in the name, soteria aside),
+/// or the Noctalia and DankMaterialShell shells, which keep an agent inside
+/// their own process (a second agent would race them for the session).
+fn mentions_polkit_agent(code: &str) -> bool {
+    // Quotes out: niri's `spawn-at-startup "dms" "run"` is `dms run` too.
+    let low = code.to_ascii_lowercase().replace(['"', '\''], "");
+    ["polkit", "policykit", "soteria", "noctalia", "dms run"]
+        .iter()
+        .any(|w| low.contains(w))
+}
+
+/// Start the polkit agent `agent` (a full path) from the config of a bare
+/// compositor, in its own syntax: `exec` (sway), `exec-once` /
+/// `hl.exec_cmd` (Hyprland), `spawn-at-startup` (niri), `riverctl spawn`
+/// after the header of River's init, `[autostart]` (Wayfire). `None`: an
+/// agent is already started there (in the main file or an included one),
+/// or the path has characters the configs can't hold.
+pub fn polkit_agent_edit(
+    desk: crate::keyboard_layout::Desk,
+    main: &str,
+    included: &[String],
+    agent: &str,
+) -> Option<String> {
+    use crate::keyboard_layout::{self as kl, Desk};
+    if agent.is_empty()
+        || !agent
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c))
+    {
+        return None;
+    }
+    let mut all: Vec<&str> = vec![main];
+    all.extend(included.iter().map(String::as_str));
+    let present = match desk {
+        Desk::Niri => all.iter().any(|t| {
+            let mut in_block = false;
+            t.lines().any(|l| {
+                let c = kl::kdl_strip(l, &mut in_block);
+                let c = c.trim();
+                !c.starts_with("/-") && mentions_polkit_agent(c)
+            })
+        }),
+        Desk::HyprLua => live_lines(&all, kl::lua_code)
+            .iter()
+            .any(|l| mentions_polkit_agent(l)),
+        _ => live_lines(&all, kl::hash_code)
+            .iter()
+            .any(|l| mentions_polkit_agent(l)),
+    };
+    if present {
+        return None;
+    }
+    let mark = |m: &str| format!("{m} {POLKIT_HEADER}\n");
+    Some(match desk {
+        Desk::Sway => kl::append(main, &format!("{}exec {agent}\n", mark("#"))),
+        Desk::HyprConf => kl::append(main, &format!("{}exec-once = {agent}\n", mark("#"))),
+        Desk::HyprLua => kl::append(
+            main,
+            &format!(
+                "{}hl.on(\"hyprland.start\", function()\n    hl.exec_cmd(\"{agent}\")\nend)\n",
+                mark("--")
+            ),
+        ),
+        Desk::Niri => kl::append(
+            main,
+            &format!("{}spawn-at-startup \"{agent}\"\n", mark("//")),
+        ),
+        Desk::River => {
+            kl::insert_after_header(main, &format!("{}riverctl spawn {agent}\n", mark("#")))
+        }
+        Desk::Wayfire => ini_insert(
+            main,
+            "autostart",
+            &[
+                format!("# {POLKIT_HEADER}"),
+                format!("polkit_agent = {agent}"),
+            ],
+        ),
+    })
+}
+
+/// Log line: the password window now starts with the desktop.
+pub fn polkit_agent_written(desktop: &str, path: &str) -> String {
+    // TRANSLATORS: %1 is a desktop (Sway, Hyprland…), %2 a file path.
+    trf(
+        "🔐 %1: the administrator password window now starts with the session (%2)",
+        &[&desktop, &path],
+    )
+}
+
+/// Log line: the person's config already starts a password window.
+pub fn polkit_agent_kept(desktop: &str, path: &str) -> String {
+    // TRANSLATORS: %1 is a desktop, %2 a file path.
+    trf(
+        "ℹ️ %1: the administrator password window already starts in your settings (%2) — left as is",
+        &[&desktop, &path],
+    )
+}
+
+/// Log line: no agent program on the machine.
+pub fn polkit_agent_missing(desktop: &str) -> String {
+    // TRANSLATORS: %1 is a desktop; mate-polkit is a package name.
+    trf(
+        "⚠️ %1: no program for the administrator password window is installed (mate-polkit). Run “Check / Repair”: without it, actions that need the password won't work.",
+        &[&desktop],
+    )
+}
+
+/// Log line: the desktop has no config yet.
+pub fn polkit_agent_no_config(desktop: &str, path: &str) -> String {
+    // TRANSLATORS: %1 is a desktop (Hyprland, niri…), %2 a file path.
+    trf(
+        "ℹ️ %1: there is no settings file yet (%2). Log in once, then run “Check / Repair” and Rexon will set up the administrator password window.",
+        &[&desktop, &path],
+    )
+}
+
+/// Log line: writing the agent launch failed.
+pub fn polkit_agent_failed(desktop: &str, path: &str, why: &str) -> String {
+    // TRANSLATORS: %1 is a desktop, %2 a file path, %3 the reason.
+    trf(
+        "⚠️ %1: couldn't set up the administrator password window in %2: %3. Actions that need the password may not work.",
+        &[&desktop, &path, &why],
+    )
+}
+
+#[cfg(test)]
+mod polkit_agent_tests {
+    use super::*;
+    use crate::keyboard_layout::Desk;
+
+    const AGENT: &str = "/usr/lib/mate-polkit/polkit-mate-authentication-agent-1";
+
+    #[test]
+    fn mate_polkit_is_preferred() {
+        let all = |_: &str| true;
+        assert_eq!(preferred_polkit_agent(&all), Some(AGENT));
+        let gnome_only = |p: &str| p.contains("polkit-gnome");
+        assert_eq!(
+            preferred_polkit_agent(&gnome_only),
+            Some("/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1")
+        );
+        assert_eq!(preferred_polkit_agent(&|_| false), None);
+    }
+
+    #[test]
+    fn bare_compositors_need_an_agent() {
+        for de in ["hyprland", "niri", "sway", "river", "wayfire"] {
+            assert!(needs_polkit_agent(de), "{de}");
+        }
+        for de in ["kde", "gnome", "mate", "lxqt", "cosmic"] {
+            assert!(!needs_polkit_agent(de), "{de}");
+        }
+    }
+
+    #[test]
+    fn agent_line_in_each_syntax() {
+        let sway = polkit_agent_edit(Desk::Sway, "include /etc/sway/config\n", &[], AGENT).unwrap();
+        assert!(
+            sway.ends_with(&format!("# {POLKIT_HEADER}\nexec {AGENT}\n")),
+            "{sway}"
+        );
+        let conf = polkit_agent_edit(Desk::HyprConf, "$mod = SUPER\n", &[], AGENT).unwrap();
+        assert!(conf.ends_with(&format!("exec-once = {AGENT}\n")), "{conf}");
+        let lua = polkit_agent_edit(Desk::HyprLua, "local m = 1\n", &[], AGENT).unwrap();
+        assert!(lua.contains(&format!("hl.exec_cmd(\"{AGENT}\")")), "{lua}");
+        let kdl =
+            polkit_agent_edit(Desk::Niri, "spawn-at-startup \"waybar\"\n", &[], AGENT).unwrap();
+        assert!(
+            kdl.ends_with(&format!("spawn-at-startup \"{AGENT}\"\n")),
+            "{kdl}"
+        );
+        let ini =
+            polkit_agent_edit(Desk::Wayfire, "[autostart]\nbar = wf-panel\n", &[], AGENT).unwrap();
+        assert!(
+            ini.starts_with(&format!(
+                "[autostart]\n# {POLKIT_HEADER}\npolkit_agent = {AGENT}\n"
+            )),
+            "{ini}"
+        );
+        // River: before `exec rivertile`, otherwise it never runs.
+        let init =
+            "#!/bin/sh\n# mine\nriverctl map normal Super Return spawn foot\nexec rivertile\n";
+        let out = polkit_agent_edit(Desk::River, init, &[], AGENT).unwrap();
+        let spawn = out.find(&format!("riverctl spawn {AGENT}")).unwrap();
+        assert!(spawn < out.find("exec rivertile").unwrap(), "{out}");
+        assert!(out.starts_with("#!/bin/sh\n# mine\n"), "{out}");
+    }
+
+    #[test]
+    fn existing_agent_or_shell_is_left_alone() {
+        let own = "exec /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1\n";
+        assert_eq!(polkit_agent_edit(Desk::Sway, own, &[], AGENT), None);
+        // In an included file.
+        assert_eq!(
+            polkit_agent_edit(
+                Desk::Sway,
+                "include ~/.config/sway/autostart\n",
+                &["exec lxpolkit\n".into()],
+                AGENT
+            ),
+            None
+        );
+        assert_eq!(
+            polkit_agent_edit(
+                Desk::HyprConf,
+                "exec-once = systemctl --user start hyprpolkitagent\n",
+                &[],
+                AGENT
+            ),
+            None
+        );
+        assert_eq!(
+            polkit_agent_edit(Desk::Niri, "spawn-at-startup \"dms\" \"run\"\n", &[], AGENT),
+            None,
+            "dms run as two KDL words"
+        );
+        // A comment or a disabled node does not count.
+        assert!(polkit_agent_edit(Desk::Sway, "# exec polkit-gnome\n", &[], AGENT).is_some());
+        assert!(polkit_agent_edit(
+            Desk::Niri,
+            "/-spawn-at-startup \"lxqt-policykit-agent\"\n",
+            &[],
+            AGENT
+        )
+        .is_some());
+        // The edit is idempotent.
+        let once = polkit_agent_edit(Desk::River, "#!/bin/sh\nrivertile &\n", &[], AGENT).unwrap();
+        assert_eq!(polkit_agent_edit(Desk::River, &once, &[], AGENT), None);
+        // A path a config can't hold.
+        assert_eq!(
+            polkit_agent_edit(Desk::Sway, "", &[], "/opt/my agent"),
+            None
+        );
+    }
+
+    #[test]
+    fn river_lock_goes_into_an_existing_init() {
+        let example = "#!/bin/sh\n# river-classic example\nriverctl map normal Super Return spawn foot\nexec rivertile -view-padding 6\n";
+        let out = river_lock_edit(example, false).unwrap();
+        let key = out
+            .find("riverctl map normal Super+Shift Escape spawn 'swaylock -f'")
+            .unwrap();
+        let idle = out
+            .find(&format!("riverctl spawn \"{SWAYIDLE_LOCK}\""))
+            .unwrap();
+        let exec = out.find("exec rivertile").unwrap();
+        assert!(key < exec && idle < exec, "{out}");
+        assert_eq!(river_lock_edit(&out, false), None);
+        // Own locker key and an idle unit: nothing to add.
+        let own = "#!/bin/sh\nriverctl map normal Super L spawn waylock\n";
+        assert_eq!(river_lock_edit(own, true), None);
+        // Own Super+Shift+Esc for something else: only swayidle.
+        let taken = "#!/bin/sh\nriverctl map -repeat normal Super+Shift Escape spawn foot\n";
+        let out = river_lock_edit(taken, false).unwrap();
+        assert!(
+            !out.contains("swaylock -f'\n") && out.contains("swayidle"),
+            "{out}"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -16914,6 +17807,170 @@ mod pacman_lock_path_tests {
 }
 
 #[cfg(test)]
+mod pkg_lock_busy_tests {
+    use super::*;
+
+    /// A real /proc/locks from LMDE 7 with `apt-get install` running in a
+    /// terminal: dpkg's two locks (WRITE, apt's pid), a waiter and someone
+    /// else's flock.
+    const PROC_LOCKS: &str = "\
+1: POSIX  ADVISORY  WRITE 4242 00:1f:1311 0 EOF
+2: POSIX  ADVISORY  WRITE 4242 00:1f:1309 0 EOF
+2: -> POSIX  ADVISORY  WRITE 4300 00:1f:2000 0 EOF
+3: FLOCK  ADVISORY  WRITE 812 fd:01:1311 0 EOF
+4: OFDLCK ADVISORY  READ  -1 00:1f:77 0 EOF
+";
+
+    #[test]
+    fn kinds_by_file_name() {
+        assert_eq!(lock_kind("/var/lib/pacman/db.lck"), LockKind::Presence);
+        assert_eq!(lock_kind("/srv/pacdb/db.lck"), LockKind::Presence);
+        assert_eq!(lock_kind("/run/zypp.pid"), LockKind::PidFile);
+        assert_eq!(lock_kind("/var/lib/dnf/rpmdb_lock.pid"), LockKind::PidFile);
+        for p in [
+            "/var/lib/dpkg/lock-frontend",
+            "/var/lib/dpkg/lock",
+            "/usr/lib/sysimage/rpm/.rpm.lock",
+            "/lib/apk/db/lock",
+            "/var/db/xbps/lock",
+        ] {
+            assert_eq!(lock_kind(p), LockKind::Held, "{p}");
+        }
+    }
+
+    /// Every family with a package manager has a lock, and only pacman's is
+    /// a flag file: the rest exist always and are read by their holder.
+    #[test]
+    fn only_pacman_is_a_flag_file() {
+        for f in [
+            PkgFamily::Debian,
+            PkgFamily::Fedora,
+            PkgFamily::Suse,
+            PkgFamily::Gentoo,
+            PkgFamily::Void,
+            PkgFamily::Alpine,
+            PkgFamily::Solus,
+            PkgFamily::Clear,
+            PkgFamily::Alt,
+        ] {
+            assert!(!lock_paths(f).is_empty(), "{f:?}");
+            assert!(
+                lock_paths(f)
+                    .iter()
+                    .all(|p| lock_kind(p) != LockKind::Presence),
+                "{f:?}"
+            );
+        }
+        assert!(lock_paths(PkgFamily::Debian).contains(&"/var/lib/dpkg/lock-frontend"));
+        assert_eq!(
+            lock_kind(lock_paths(PkgFamily::Arch)[0]),
+            LockKind::Presence
+        );
+    }
+
+    #[test]
+    fn proc_locks_holder_by_device_and_inode() {
+        // apt holds lock-frontend (inode 1311 on 0:31).
+        assert!(proc_locks_holds(PROC_LOCKS, 1311, Some((0, 0x1f))));
+        // The same inode on another device is someone else's file.
+        assert!(!proc_locks_holds(PROC_LOCKS, 1311, Some((0, 0x20))));
+        // The flock on fd:01 (253:1) counts too.
+        assert!(proc_locks_holds(PROC_LOCKS, 1311, Some((253, 1))));
+        // A waiter is not a holder.
+        assert!(!proc_locks_holds(PROC_LOCKS, 2000, Some((0, 0x1f))));
+        // An OFD lock (pid -1) is a holder.
+        assert!(proc_locks_holds(PROC_LOCKS, 77, Some((0, 0x1f))));
+        // Device unknown: the inode decides.
+        assert!(proc_locks_holds(PROC_LOCKS, 1309, None));
+        // Free file; empty or broken text.
+        assert!(!proc_locks_holds(PROC_LOCKS, 1310, Some((0, 0x1f))));
+        assert!(!proc_locks_holds("", 1311, None));
+        assert!(!proc_locks_holds("garbage\n1: POSIX\n", 1311, None));
+    }
+
+    #[test]
+    fn mount_device_is_the_longest_mount_point() {
+        let mi = "\
+22 1 0:35 /@ / rw,noatime - btrfs /dev/nvme0n1p2 rw
+23 22 0:35 /@home /home rw,noatime - btrfs /dev/nvme0n1p2 rw
+24 22 0:25 / /run rw - tmpfs tmpfs rw
+25 22 0:40 / /var/lib rw - ext4 /dev/sda1 rw
+26 22 0:41 / /mnt/my\\040disk rw - ext4 /dev/sdb1 rw
+";
+        assert_eq!(mountinfo_dev_for(mi, "/var/lib/dpkg/lock"), Some((0, 40)));
+        assert_eq!(mountinfo_dev_for(mi, "/run/zypp.pid"), Some((0, 25)));
+        assert_eq!(mountinfo_dev_for(mi, "/usr/lib/x"), Some((0, 35)));
+        // `/var/library` is not under `/var/lib`.
+        assert_eq!(mountinfo_dev_for(mi, "/var/library/x"), Some((0, 35)));
+        assert_eq!(mountinfo_dev_for(mi, "/mnt/my disk/lock"), Some((0, 41)));
+        assert_eq!(mountinfo_dev_for("", "/x"), None);
+    }
+
+    #[test]
+    fn pid_file_busy_only_with_a_live_pid() {
+        let alive = |pid: u32| pid == 4242;
+        assert!(pid_file_busy("4242\n", alive));
+        assert!(pid_file_busy("pid=4242", alive));
+        // zypp empties its file on exit; dnf4 leaves a dead pid after kill.
+        assert!(!pid_file_busy("", alive));
+        assert!(!pid_file_busy("0\n", alive));
+        assert!(!pid_file_busy("999\n", alive));
+    }
+
+    /// The wait is announced on the FIRST busy round (not after 300 s), and
+    /// outside Arch it names this family's programs, not pacman and snapper.
+    #[test]
+    fn wait_and_timeout_words_follow_the_family() {
+        match lock_wait_step(PkgFamily::Debian, true, 0.0, 300, false) {
+            LockWaitStep::Notify { message, .. } => {
+                assert!(message.contains("apt"), "{message}");
+                assert!(!message.contains("pacman"), "{message}");
+            }
+            other => panic!("{other:?}"),
+        }
+        let debian = pkg_lock_timeout_message(PkgFamily::Debian, 300);
+        assert!(
+            debian.contains("apt") && !debian.contains("pgrep"),
+            "{debian}"
+        );
+        let arch = pkg_lock_timeout_message(PkgFamily::Arch, 300);
+        assert!(arch.contains("pacman"), "{arch}");
+        assert_ne!(
+            pkg_lock_wait_message(PkgFamily::Fedora),
+            pkg_lock_wait_message(PkgFamily::Arch)
+        );
+    }
+
+    /// Live: a Debian-style lock file that always exists is free while
+    /// nobody holds it, busy while an fcntl lock is held, and free again.
+    #[test]
+    fn live_held_lock_follows_fcntl() {
+        use std::os::fd::AsRawFd;
+        let dir = std::env::temp_dir().join(format!("rexon-lock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("lock-frontend");
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(&path)
+            .unwrap();
+        let p = path.to_string_lossy().into_owned();
+        assert!(!lock_busy_live(&p), "the file exists, nobody holds it");
+        let mut fl: libc::flock = unsafe { std::mem::zeroed() };
+        fl.l_type = libc::F_WRLCK as _;
+        fl.l_whence = libc::SEEK_SET as _;
+        let rc = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_SETLK, &fl) };
+        assert_eq!(rc, 0);
+        assert!(lock_busy_live(&p), "an fcntl lock is held");
+        drop(file);
+        assert!(!lock_busy_live(&p), "released on close");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
 mod install_preview_tests {
     use super::*;
 
@@ -18518,5 +19575,164 @@ mod pacman_self_answered_tests {
         ] {
             assert!(!hidden(line), "{line}");
         }
+    }
+}
+
+#[cfg(test)]
+mod pkg_journal_tests {
+    use super::*;
+
+    fn en() {
+        crate::i18n::set_language(Some(crate::i18n::SOURCE_LANGUAGE));
+    }
+
+    /// The table rows of the COSMIC and Xfce journals of 06.12.2026 and the
+    /// other shapes of the table (an update, a removal, a cached package).
+    #[test]
+    fn package_table_rows_are_parsed() {
+        en();
+        let row = pkg_table_row(
+            "cachyos-extra-znver4/cosmic-store          1:1.12.0-1.1   47.37 MiB      13.26 MiB",
+        )
+        .unwrap();
+        assert_eq!(row.name, "cosmic-store");
+        assert_eq!(row.new_version, "1:1.12.0-1.1");
+        assert_eq!(row.old_version, None);
+        assert_eq!(pkg_short_version(&row.new_version), "1.12.0");
+        assert_eq!(
+            pkg_table_row_message(&row),
+            "📦 cosmic-store 1.12.0 — 13 MB to download, 47 MB on disk"
+        );
+        let row = pkg_table_row("extra/xfce4-eyes-plugin   1.0.0-1  0.11 MiB   0.05 MiB").unwrap();
+        assert_eq!(
+            pkg_table_row_message(&row),
+            "📦 xfce4-eyes-plugin 1.0.0 — 52 KB to download, 113 KB on disk"
+        );
+        // Cached: no download column on this row.
+        let row = pkg_table_row("extra/lightdm  1.32.0-6  2.10 MiB").unwrap();
+        assert_eq!(
+            pkg_table_row_message(&row),
+            "📦 lightdm 1.32.0 — 2.1 MB on disk"
+        );
+        // An update: the old version first.
+        let row = pkg_table_row("core/glibc  2.42-1  2.42+r3-1  0.10 MiB  11.50 MiB").unwrap();
+        assert_eq!(row.old_version.as_deref(), Some("2.42-1"));
+        assert_eq!(
+            pkg_table_row_message(&row),
+            "📦 glibc 2.42 → 2.42+r3 — 12 MB to download"
+        );
+        let row = pkg_table_row("extra/mesa  1:25.2.0-1  1:25.2.1-1  -0.02 MiB").unwrap();
+        assert_eq!(pkg_table_row_message(&row), "📦 mesa 25.2.0 → 25.2.1");
+        // A removal: one version, space freed.
+        let row = pkg_table_row("xfce4-eyes-plugin  4.6.2-1  -1.20 GiB").unwrap();
+        assert_eq!(
+            pkg_table_row_message(&row),
+            "🗑️ xfce4-eyes-plugin 4.6.2 — frees 1.2 GB"
+        );
+        // Not rows.
+        for line in [
+            "Package (2)                                 New Version   Net Change  Download Size",
+            "Total Download Size:    28.32 MiB",
+            "installing cosmic-store...",
+            "warning: cosmic-session-1:1.12.0-1.1 is up to date -- skipping",
+            "(1/6) Arming ConditionNeedsUpdate...",
+            "cosmic-store 1.12.0",
+            "extra/cosmic-store 1.12.0-1 47.37 MiB 13.26 MiB extra",
+            "extra/cosmic-store 1.12.0-1 47.37",
+            "/usr/lib/x 1.0-1 2.00 MiB",
+        ] {
+            assert_eq!(pkg_table_row(line), None, "{line}");
+        }
+    }
+
+    /// The parser gives the row to the window as a person's line, not raw.
+    #[test]
+    fn table_rows_and_totals_read_for_a_person() {
+        en();
+        let p = parse_pacman_line(
+            "cachyos-extra-znver4/cosmic-initial-setup  1:1.12.0-1.1   51.96 MiB      15.06 MiB",
+        )
+        .unwrap();
+        assert_eq!(p.stage, LOG_STAGE_PKG_ROW);
+        assert_eq!(p.package.as_deref(), Some("cosmic-initial-setup"));
+        assert_eq!(
+            p.message,
+            "📦 cosmic-initial-setup 1.12.0 — 15 MB to download, 52 MB on disk"
+        );
+        assert_eq!(
+            parse_pacman_line("Total Download Size:    28.32 MiB")
+                .unwrap()
+                .message,
+            "⬇️  Download size: 28 MB"
+        );
+        assert_eq!(
+            parse_pacman_line("Total Installed Size:   6.42 MiB")
+                .unwrap()
+                .message,
+            "💾 Installed size: 6.4 MB"
+        );
+        let total =
+            parse_pacman_line("Package (2)   New Version  Net Change  Download Size").unwrap();
+        assert_eq!(total.message, "📋 In this operation: 2 packages");
+        assert_eq!(pkg_total_of_message(&total.message), Some(2));
+        assert_eq!(
+            pkg_total_of_message("📋 In this operation: 1 package"),
+            Some(1)
+        );
+        assert_eq!(
+            pkg_total_of_message("📋 In this operation: 2 package"),
+            None
+        );
+        // The hooks still say their counter (the window folds them).
+        let hook = parse_pacman_line("(2/6) Updating the MIME type database...").unwrap();
+        assert_eq!(hook.stage, "hook");
+        assert_eq!(hook.message, "🔧 (2/6) Finishing the installation…");
+    }
+
+    #[test]
+    fn sizes_are_rounded_for_a_person() {
+        en();
+        const MIB: f64 = 1024.0 * 1024.0;
+        assert_eq!(pkg_size_text(0.0), "0 KB");
+        assert_eq!(pkg_size_text(100.0), "1 KB");
+        assert_eq!(pkg_size_text(0.98 * MIB), "1004 KB");
+        assert_eq!(pkg_size_text(1.5 * MIB), "1.5 MB");
+        assert_eq!(pkg_size_text(13.26 * MIB), "13 MB");
+        assert_eq!(pkg_size_text(-47.37 * MIB), "47 MB");
+        assert_eq!(pkg_size_text(2048.0 * MIB), "2.0 GB");
+    }
+
+    /// The start of the package step says how many of the set are missing.
+    #[test]
+    fn the_start_says_what_is_missing() {
+        en();
+        assert_eq!(
+            pkg_install_missing_message(2, 29, false),
+            "📦 2 of 29 packages are missing — installing them"
+        );
+        assert_eq!(
+            pkg_install_missing_message(1, 29, false),
+            "📦 1 of 29 packages is missing — installing it"
+        );
+        assert_eq!(
+            pkg_install_missing_message(0, 29, false),
+            "✅ All 29 packages are in place"
+        );
+        assert_eq!(
+            pkg_install_missing_message(29, 29, false),
+            "📦 Installing 29 packages…"
+        );
+        assert_eq!(
+            pkg_install_missing_message(3, 3, true),
+            "📦 SteamOS: installing 3 packages…"
+        );
+        assert_eq!(
+            pkg_hooks_message(HookPhase::AfterInstall, 6),
+            "🔧 Setting up the system after the installation (6 steps)"
+        );
+        assert_eq!(
+            pkg_hooks_message(HookPhase::Before, 1),
+            "🔧 Preparing the system (1 step)"
+        );
     }
 }

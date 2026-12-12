@@ -13,7 +13,7 @@
 
 use crate::animations::LookIo;
 use crate::de_apply::Ctx;
-use crate::i18n::{ntr, tr, trf};
+use crate::i18n::{fill, ntr, tr, trc, trf};
 
 /// A running conky process.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,9 +161,42 @@ fn proc_of(io: &dyn LookIo, own: Option<&Session>, pid: &str) -> Option<ConkyPro
     }
     Some(ConkyProc {
         pid: pid.to_string(),
-        conf: crate::de_apply::conky_conf_of_cmdline(&cmd),
+        conf: conf_of_proc(io, pid, &cmd),
         widget: crate::conky_theme::marker_of_pid(io, pid),
     })
+}
+
+/// The settings file of conky process `pid` with command line `cmdline`, as
+/// an absolute path. A theme's launch script often runs `conky -c ./cpu.rc`
+/// from the theme folder (jon-diagnostics): the path is relative to the
+/// PROCESS's folder, `/proc/<pid>/cwd`, not to Rexon's, and read as it was
+/// the map of widgets found no file and said "no widgets" while five windows
+/// ran (LMDE 7, 08.12.2026). An unreadable folder leaves the path as it is.
+pub fn conf_of_proc(io: &dyn LookIo, pid: &str, cmdline: &str) -> Option<String> {
+    let conf = crate::de_apply::conky_conf_of_cmdline(cmdline)?;
+    if conf.starts_with('/') || conf.starts_with('~') {
+        return Some(conf);
+    }
+    let Some(cwd) = io.read_link(&format!("/proc/{pid}/cwd")) else {
+        return Some(conf);
+    };
+    Some(join_normalized(&cwd, &conf))
+}
+
+/// `base/rel` without `.` and with `..` taken back, as text (the file may
+/// be gone by now).
+fn join_normalized(base: &str, rel: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in base.split('/').chain(rel.split('/')) {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            p => parts.push(p),
+        }
+    }
+    format!("/{}", parts.join("/"))
 }
 
 /// All conky processes of this session right now ([`same_session`]), in
@@ -251,7 +284,7 @@ pub fn stop_all(io: &dyn LookIo, pids: &[String]) -> (bool, String) {
         return (true, tr("⏹️ No Conky widgets are running"));
     }
     // A theme brought up by a script is stopped as a whole: with its loops and its group.
-    let (ok, out) = crate::conky_theme::kill_targets(
+    let (ok, out) = crate::conky_theme::kill_and_wait(
         io,
         &crate::conky_theme::with_companions(io, alive.clone()),
     );
@@ -364,7 +397,7 @@ pub fn stop_pids(io: &dyn LookIo, title: &str, pids: Vec<String>) -> (bool, Stri
     if !pids.is_empty() {
         // For a theme with a launch script: all of its processes and its group.
         let (ok, out) =
-            crate::conky_theme::kill_targets(io, &crate::conky_theme::with_companions(io, pids));
+            crate::conky_theme::kill_and_wait(io, &crate::conky_theme::with_companions(io, pids));
         if !ok {
             return (
                 false,
@@ -573,8 +606,9 @@ pub struct Part {
     pub conf: String,
     /// The file path relative to the widget directory (`variants/small.conf`).
     pub label: String,
-    /// The part's name for the person ([`part_title`]): `Shelyak Dark Original`
-    /// for `Shelyak-Dark-Original.conf`.
+    /// The part's name for the person ([`part_titles`]): what it shows
+    /// ("Time and system"), otherwise by its file (`Shelyak Dark Original` for
+    /// `Shelyak-Dark-Original.conf`, "Part 1 (conkyrc1)").
     pub title: String,
     pub running: bool,
 }
@@ -658,8 +692,88 @@ pub fn conf_title(io: &dyn LookIo, ctx: &Ctx, name: &str, conf: &str) -> String 
         return title;
     }
     let base = crate::conky_scan::widget_path(ctx, name);
-    let label = conf.strip_prefix(&format!("{base}/")).unwrap_or(conf);
-    format!("{title} — {}", part_title(label))
+    let titles = part_titles(io, ctx, &base, &confs);
+    let part = confs
+        .iter()
+        .position(|c| c == conf)
+        .and_then(|i| titles.get(i).cloned())
+        .unwrap_or_default();
+    format!("{title} — {part}")
+}
+
+/// The file label of `conf` inside the widget folder `base`
+/// (`config/conkyrc1`); a file outside it — by its own name.
+fn conf_label(base: &str, conf: &str) -> String {
+    conf.strip_prefix(&format!("{base}/"))
+        .map(str::to_string)
+        .unwrap_or_else(|| crate::conky_scan::widget_title(conf))
+}
+
+/// Whether a file name says nothing of its own: `conky.conf`, `conkyrc`.
+fn generic_name(title: &str) -> bool {
+    ["conkyrc", "conky", "config", "conf", "rc"].contains(&title.to_lowercase().as_str())
+}
+
+/// The names of the parts `confs` of the widget in `base`, in the same order.
+/// A part is named by what it shows ([`crate::conky_topics`]: "Time and
+/// system", "Player Exaile"); one with nothing recognizable — by its file
+/// ([`part_title`]); a file whose name says nothing (`conky.conf`) — by its
+/// folder (`Skyrim-Conky/conky.conf` is "Skyrim Conky"), or "Part N (file)".
+/// Two parts that would read the same (two variants of one widget) get their
+/// file name added: "System overview (Skyrim Conky)".
+pub fn part_titles(io: &dyn LookIo, ctx: &Ctx, base: &str, confs: &[String]) -> Vec<String> {
+    let by_file: Vec<String> = confs
+        .iter()
+        .enumerate()
+        .map(|(i, conf)| {
+            let label = conf_label(base, conf);
+            let title = part_title(&label);
+            if !generic_name(&title) {
+                return title;
+            }
+            let folder = label
+                .rsplit_once('/')
+                .map(|(dir, _)| part_title(dir.rsplit('/').next().unwrap_or(dir)));
+            match folder {
+                Some(f) if !generic_name(&f) => f,
+                _ => {
+                    let file = label.rsplit('/').next().unwrap_or(&label);
+                    trf("Part %1 (%2)", &[&(i + 1), &file])
+                }
+            }
+        })
+        .collect();
+    let by_meaning: Vec<Option<String>> = confs
+        .iter()
+        .map(|conf| crate::conky_topics::part_label(io, conf, base, &ctx.home))
+        .collect();
+    // Two files of one name in different folders (`com_fundo/conkyrc-i3wm`,
+    // `sem_fundo/conkyrc-i3wm`) are told apart by their path.
+    let by_file: Vec<String> = by_file
+        .iter()
+        .zip(confs)
+        .map(|(t, conf)| {
+            if by_file.iter().filter(|x| *x == t).count() > 1 {
+                conf_label(base, conf)
+            } else {
+                t.clone()
+            }
+        })
+        .collect();
+    by_meaning
+        .iter()
+        .zip(&by_file)
+        .map(|(meaning, file)| match meaning {
+            Some(m) if by_meaning.iter().filter(|x| x.as_ref() == Some(m)).count() > 1 => {
+                // TRANSLATORS: a Conky widget part named by what it shows (%1)
+                // and, to tell it from a twin, by its file (%2):
+                // "System overview (Skyrim Conky)".
+                fill(&trc("conky part label", "%1 (%2)"), &[m, file])
+            }
+            Some(m) => m.clone(),
+            None => file.clone(),
+        })
+        .collect()
 }
 
 /// The parts of widget `name` (the tile name): the main one first — the
@@ -668,19 +782,16 @@ pub fn parts(io: &dyn LookIo, ctx: &Ctx, name: &str) -> Vec<Part> {
     let base = crate::conky_scan::widget_path(ctx, name);
     let running = running_confs(io, ctx);
     let primary = primary_conf(io, ctx, name, &running);
-    crate::conky_scan::widget_confs(io, ctx, name, primary)
+    let confs = crate::conky_scan::widget_confs(io, ctx, name, primary);
+    let titles = part_titles(io, ctx, &base, &confs);
+    confs
         .into_iter()
-        .map(|conf| {
-            let label = conf
-                .strip_prefix(&format!("{base}/"))
-                .map(str::to_string)
-                .unwrap_or_else(|| crate::conky_scan::widget_title(&conf));
-            Part {
-                title: part_title(&label),
-                label,
-                running: running.contains(&conf),
-                conf,
-            }
+        .zip(titles)
+        .map(|(conf, title)| Part {
+            title,
+            label: conf_label(&base, &conf),
+            running: running.contains(&conf),
+            conf,
         })
         .collect()
 }
@@ -691,7 +802,7 @@ pub fn press_part(io: &dyn LookIo, ctx: &Ctx, name: &str, conf: &str) -> (bool, 
     let Some(part) = parts(io, ctx, name).into_iter().find(|p| p.conf == conf) else {
         return (false, tr("This file isn't part of the widget."));
     };
-    let title = format!("{} — {}", crate::conky_scan::widget_title(name), part.label);
+    let title = format!("{} — {}", crate::conky_scan::widget_title(name), part.title);
     if part.running {
         stop_pids(io, &title, pids_where(io, ctx, &|c| c == conf))
     } else if let Some(why) = crate::conky_safety::start_refusal(io, ctx, name) {
@@ -923,6 +1034,9 @@ mod tests {
         fn own_environ(&self) -> Option<Vec<u8>> {
             Some(TEST_ENVIRON.as_bytes().to_vec())
         }
+        fn read_link(&self, path: &str) -> Option<String> {
+            self.files.get(&format!("link:{path}")).cloned()
+        }
         fn write(&self, _: &str, _: &str) -> bool {
             false
         }
@@ -946,10 +1060,84 @@ mod tests {
         }
     }
 
+    /// A launch script's `conky -c ./cpu.rc` is the file in the PROCESS's
+    /// folder (jon-diagnostics, LMDE 7, 08.12.2026): the widgets map, the
+    /// running state and "Stop all" see an absolute path.
+    #[test]
+    fn a_relative_config_is_read_from_the_process_folder() {
+        let mut f = HashMap::new();
+        proc(&mut f, 300, &["conky", "-c", "./cpu.rc"], "conky");
+        proc(&mut f, 301, &["conky", "-c", "../jon/net.rc"], "conky");
+        proc(&mut f, 302, &["conky", "-c", "drive.rc"], "conky");
+        f.insert("link:/proc/300/cwd".into(), "/h/.conky/jon".into());
+        f.insert("link:/proc/301/cwd".into(), "/h/.conky/jon/".into());
+        let io = FakeProc {
+            files: f,
+            ran: RefCell::new(Vec::new()),
+        };
+        let confs: Vec<Option<String>> = all(&io).into_iter().map(|p| p.conf).collect();
+        assert_eq!(
+            confs,
+            vec![
+                Some("/h/.conky/jon/cpu.rc".to_string()),
+                Some("/h/.conky/jon/net.rc".to_string()),
+                // The folder cannot be read: the path stays as written.
+                Some("drive.rc".to_string()),
+            ]
+        );
+        assert_eq!(
+            crate::de_apply::conky_processes(&io)
+                .into_iter()
+                .map(|(_, c)| c)
+                .collect::<Vec<_>>(),
+            vec!["/h/.conky/jon/cpu.rc", "/h/.conky/jon/net.rc", "drive.rc"]
+        );
+    }
+
     fn proc(files: &mut HashMap<String, String>, pid: u32, cmd: &[&str], comm: &str) {
         files.insert(format!("/proc/{pid}/cmdline"), cmd.join("\0") + "\0");
         files.insert(format!("/proc/{pid}/comm"), format!("{comm}\n"));
         files.insert(format!("/proc/{pid}/environ"), TEST_ENVIRON.into());
+    }
+
+    /// A part with nothing recognizable keeps a name by its file: its own
+    /// name, the folder for `conky.conf`, otherwise "Part N (file)"; a part
+    /// that shows something is named by that.
+    #[test]
+    fn part_titles_fall_back_to_the_file() {
+        let mut files = HashMap::new();
+        let w = "/h/.config/conky/W";
+        for (f, text) in [
+            ("conkyrc", "TEXT\nHello\n"),
+            (
+                "Shelyak-Dark-Original.conf",
+                "conky.config = {}\nconky.text = [[Hi]]",
+            ),
+            ("dark/conky.conf", "conky.config = {}\nconky.text = [[Hi]]"),
+            (
+                "clock.conf",
+                "conky.config = {}\nconky.text = [[${time %H:%M}]]",
+            ),
+        ] {
+            files.insert(format!("{w}/{f}"), text.to_string());
+        }
+        let io = FakeProc {
+            files,
+            ran: RefCell::new(Vec::new()),
+        };
+        let confs: Vec<String> = [
+            "conkyrc",
+            "Shelyak-Dark-Original.conf",
+            "dark/conky.conf",
+            "clock.conf",
+        ]
+        .iter()
+        .map(|f| format!("{w}/{f}"))
+        .collect();
+        assert_eq!(
+            part_titles(&io, &ctx(), w, &confs),
+            vec!["Part 1 (conkyrc)", "Shelyak Dark Original", "dark", "Time",]
+        );
     }
 
     fn ctx() -> Ctx {
@@ -1409,7 +1597,9 @@ mod tests {
             crate::de_apply::conky_autostart_conf(&io, &c, "ShelyakDark_Modified", None).as_deref(),
             Some(MODIFIED)
         );
-        let entry = crate::ext_manager::conky_desktop_entry("ShelyakDark_Modified", ORIGINAL);
+        let entry =
+            crate::ext_manager::conky_desktop_entry("ShelyakDark_Modified", ORIGINAL, "/s/x.sh")
+                .desktop;
         assert_eq!(
             crate::de_apply::conky_autostart_conf(&io, &c, "ShelyakDark_Modified", Some(&entry))
                 .as_deref(),

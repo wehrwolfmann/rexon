@@ -111,12 +111,19 @@ toml = { version = "0.8", default-features = false, features = ["parse"] }
 # The gzip feature is NOT enabled: urllib does not send `Accept-Encoding` and does not unpack
 # the reply — an enabled decompression would diverge from the original.
 ureq = { version = "3.3", default-features = false, features = ["native-tls"] }
+# openssl — the crate native-tls already builds on (no new dependency): only to pin
+# OpenSSL's "default" provider at start (net::pin_default_tls_provider).
+openssl = "0.10"
 # flate2 — unpacking ONE compressed reply: the Cinnamon Spices theme repository tree
 # from GitHub (`cinnamon_spices::THEME_TREE_URL`, ~9 MB as is, ~1.2 MB
 # compressed). The shared network layer is still without gzip (see above); compression
 # is requested only by this request. The crate and the engine are the same ones `zip` already pulls in
 # (miniz_oxide) — no new dependencies. MIT/Apache-2.0.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# lzma-rs — reading a `.tar.xz` source archive of an AUR wallpaper set to show
+# its pictures (`archive_pictures`, on the person's request). Pure Rust, MIT;
+# already in the tree through the Flash host (ruffle's `swf`), no new crate.
+lzma-rs = "0.3"
 
 # ── extracting the personal webapi_token from the Steam client's cookie ──
 # A port of the deterministic part of the Python code (archive, git tag `python-final`; decrypting

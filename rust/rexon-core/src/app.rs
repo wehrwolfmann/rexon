@@ -135,8 +135,9 @@ pub enum Route {
     SingleTab { module: &'static str },
     /// `--session-splash`: the login splash (Qt is not started).
     SessionSplash,
-    /// `--recover-kde`: emergency rollback of the Global Theme.
-    RecoverKde,
+    /// `--recover` (or its old synonym `--recover-kde`): emergency rollback of
+    /// the desktop look, on Plasma and on every other supported desktop.
+    Recover,
     /// `--aeroshell-check [--login]`: AeroThemePlasma check without a window;
     /// the user unit calls it after package updates and at login.
     AeroshellCheck { login: bool },
@@ -175,7 +176,7 @@ pub const HELP_WORD: &str = "help";
 pub const VERSION_FLAGS: &[&str] = &["--version", "-V"];
 
 /// Parse the arguments into a route. The order of checks is as in the
-/// original: service hooks before the UI, `--recover-kde` last among the
+/// original: service hooks before the UI, `--recover` last among the
 /// flags, because it is the heaviest and must not intercept narrower modes.
 ///
 /// `args` are the arguments WITHOUT the program name (`sys.argv[1:]`); the
@@ -184,7 +185,7 @@ pub const VERSION_FLAGS: &[&str] = &["--version", "-V"];
 pub fn route(args: &[String]) -> Route {
     let has = |flag: &str| args.iter().any(|a| a == flag);
 
-    // Help and version beat everything: `rexon --recover-kde --help` must
+    // Help and version beat everything: `rexon --recover --help` must
     // explain the rollback, not run it. The word `help` counts only in first
     // position, like `doctor`: otherwise a Conky set named "help" would become
     // the help.
@@ -209,8 +210,8 @@ pub fn route(args: &[String]) -> Route {
     if has("--session-splash") {
         return Route::SessionSplash;
     }
-    if has(RECOVER_KDE_FLAG) {
-        return Route::RecoverKde;
+    if has(RECOVER_FLAG) || has(RECOVER_KDE_FLAG) {
+        return Route::Recover;
     }
     if has(crate::aeroshell::CHECK_FLAG) {
         return Route::AeroshellCheck {
@@ -242,6 +243,11 @@ pub fn route(args: &[String]) -> Route {
 /// ([`crate::window_menu::recover_argv`]): two copies of the flag would
 /// drift apart silently, and the menu item would call a route that does not
 /// exist.
+pub const RECOVER_FLAG: &str = "--recover";
+
+/// The former, Plasma-only name of [`RECOVER_FLAG`]. It stays a working
+/// synonym: shortcuts written by earlier releases, the window menu and old
+/// instructions still call it.
 pub const RECOVER_KDE_FLAG: &str = "--recover-kde";
 
 /// Arguments passed to the main window: `--qt` is a historical alias of
@@ -862,17 +868,13 @@ pub const RECOVER_COLORSCHEME: &str = "BreezeDark";
 /// Signs of Plasma in `$XDG_CURRENT_DESKTOP` (case-insensitive).
 pub const PLASMA_DESKTOP_MARKERS: &[&str] = &["kde", "plasma"];
 
-/// Whether the appearance can be restored in THIS session.
-///
-/// The shortcut is named neutrally ("Restore desktop appearance"), but only
-/// Plasma can do the restoring itself: it rolls back the Global Theme, the
-/// panel layout, SDDM and Plymouth. On another desktop we honestly refuse
-/// instead of pretending it worked (rule #13).
+/// Whether the session is KDE Plasma by `$XDG_CURRENT_DESKTOP`.
 ///
 /// An empty variable does NOT mean "another desktop" but "unknown" (a run
-/// from a tty, from a systemd unit, from a terminal without a session):
-/// refusing there is not allowed, or the emergency route would stop working
-/// in exactly the case it exists for, when the session no longer comes up.
+/// from a tty, from a systemd unit, from a terminal without a session): it
+/// counts as Plasma, and the window menu offers the Plasma theme reset there.
+/// The route itself decides with [`recover_desktop`], which also looks at
+/// the session name.
 pub fn is_plasma_desktop(xdg_current_desktop: &str) -> bool {
     if xdg_current_desktop.trim().is_empty() {
         return true;
@@ -881,26 +883,533 @@ pub fn is_plasma_desktop(xdg_current_desktop: &str) -> bool {
     PLASMA_DESKTOP_MARKERS.iter().any(|m| lower.contains(m))
 }
 
-/// What to tell the person on another desktop (three lines in a row).
-pub fn not_plasma_lines(xdg_current_desktop: &str) -> Vec<String> {
-    vec![
-        tr("⚠️  Emergency appearance recovery only supports KDE Plasma for now."),
-        format!(
-            "    {}",
-            trf(
-                "Current desktop: %1. Nothing was changed.",
-                &[&xdg_current_desktop]
-            )
-        ),
-        format!(
-            "    {}",
-            tr(
-                "On this desktop, roll the appearance back with the desktop's own tools \
-                or on the Appearance tab in Rexon."
-            )
-        ),
-    ]
+// ============================================================================
+// --recover outside Plasma: undoing what Rexon changes on the other desktops
+// ============================================================================
+//
+// Until 07.12.2026 the route rolled back only Plasma and refused everywhere
+// else, although Rexon applies themes, icons, cursors, fonts, window borders,
+// panels, login screens and boot splashes on every desktop it supports. Here
+// is what is undone there; the order of steps and the trips outside are in
+// `system_exec::SystemExec::recover_desktop`.
+//
+// The keys are not a second table of guesses: they come from the same places
+// the apply paths write from (rule #12): the gsettings role table
+// (`themes::resolve_schemas`), the customization matrix
+// (`de_customization::ROWS`), the font stores (`qt_settings::font_backend`)
+// and the cursor plans (`themes::wm_cursor_config_plan`). Only the title bar
+// keys are listed here: `window_buttons` keeps them inside its plans.
+//
+// "Standard" means the desktop's own default: `gsettings reset` (the schema
+// default together with the distribution overrides), `xfconf-query -r` (the
+// system channel file), a removed key in an ini file the desktop maintains.
+// No theme name is written by us.
+
+/// Where the emergency rollback goes in this session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecoverDesktop {
+    /// KDE Plasma, or nothing is known about the session at all (a run from a
+    /// text console): the Plasma branch, as it was before.
+    Plasma,
+    /// Any other desktop: its Rexon id ([`crate::system::detect_current_de`])
+    /// or, for a desktop Rexon does not know, the first token of
+    /// `$XDG_CURRENT_DESKTOP` in lower case (the common GTK path still applies).
+    Other(String),
 }
+
+/// Decide the branch by the session variables.
+pub fn recover_desktop(
+    xdg_current_desktop: &str,
+    desktop_session: &str,
+    has_wayland: bool,
+) -> RecoverDesktop {
+    let xdg = xdg_current_desktop.trim();
+    if !xdg.is_empty() && is_plasma_desktop(xdg) {
+        return RecoverDesktop::Plasma;
+    }
+    match crate::system::detect_current_de(xdg, desktop_session, has_wayland) {
+        Some(de) if de == "kde" => RecoverDesktop::Plasma,
+        Some(de) if !de.is_empty() => RecoverDesktop::Other(de),
+        _ if xdg.is_empty() => RecoverDesktop::Plasma,
+        _ => RecoverDesktop::Other(xdg.split(':').next().unwrap_or(xdg).trim().to_lowercase()),
+    }
+}
+
+/// Which part of the look a reset step belongs to (one line per part).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LookPart {
+    /// GTK theme, icons, cursor, light/dark mode, shell theme.
+    Theme,
+    /// Interface, monospace, document, title and desktop fonts.
+    Fonts,
+    /// Window borders theme and title bar buttons.
+    Windows,
+}
+
+/// One reset step.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LookReset {
+    /// A command that returns one key to the desktop default.
+    Run(Vec<String>),
+    /// Remove key `key` of section `section` (with brackets) from an ini file
+    /// the desktop or GTK maintains; the rest of the file stays byte for byte.
+    IniKey {
+        path: String,
+        section: String,
+        key: String,
+    },
+    /// Remove a file Rexon wrote (cursor variables, a COSMIC key file).
+    RemoveFile(String),
+    /// Remove our managed cursor block from a tiling compositor config and our
+    /// included file next to it.
+    WmBlock {
+        path: String,
+        comment: &'static str,
+        own_path: String,
+    },
+}
+
+fn gs_reset(schema: &str, key: &str) -> LookReset {
+    LookReset::Run(vec![
+        "gsettings".into(),
+        "reset".into(),
+        schema.into(),
+        key.into(),
+    ])
+}
+
+fn xfconf_reset(channel: &str, prop: &str) -> LookReset {
+    LookReset::Run(vec![
+        "xfconf-query".into(),
+        "-c".into(),
+        channel.into(),
+        "-p".into(),
+        prop.into(),
+        "-r".into(),
+    ])
+}
+
+/// XFCE keys of the GTK theme, icons and cursor (the same ones
+/// `themes::native_role_read_cmd` reads and the apply plans write).
+const XFCE_THEME_PROPS: &[&str] = &[
+    "/Net/ThemeName",
+    "/Net/IconThemeName",
+    "/Gtk/CursorThemeName",
+    "/Gtk/CursorThemeSize",
+];
+
+/// GTK `settings.ini` keys Rexon writes on tiling compositors, where the file
+/// is the real setting (`themes::apply_*_plan`, `qt_settings::font_plan`,
+/// `window_buttons`).
+const GTK_INI_KEYS: &[(LookPart, &str)] = &[
+    (LookPart::Theme, "gtk-theme-name"),
+    (LookPart::Theme, "gtk-icon-theme-name"),
+    (LookPart::Theme, "gtk-cursor-theme-name"),
+    (LookPart::Theme, "gtk-cursor-theme-size"),
+    (LookPart::Fonts, "gtk-font-name"),
+    (LookPart::Windows, "gtk-decoration-layout"),
+];
+
+/// Window borders theme and title bar buttons by desktop. The borders theme
+/// of XFCE and MATE comes from the matrix; the button keys are the ones
+/// [`crate::window_buttons`] writes.
+fn window_keys(de: &str, cfg: &str) -> Vec<LookReset> {
+    const GNOME_WM: &str = "org.gnome.desktop.wm.preferences";
+    const CINNAMON_WM: &str = "org.cinnamon.desktop.wm.preferences";
+    match de {
+        "cinnamon" | "cinnamon-mint" => vec![
+            gs_reset(CINNAMON_WM, "theme"),
+            gs_reset(CINNAMON_WM, "button-layout"),
+        ],
+        "mate" => vec![
+            gs_reset("org.mate.Marco.general", "button-layout"),
+            gs_reset("org.mate.interface", "gtk-decoration-layout"),
+        ],
+        "xfce" => vec![xfconf_reset("xfwm4", "/general/button_layout")],
+        "budgie" => vec![
+            gs_reset(GNOME_WM, "theme"),
+            gs_reset(GNOME_WM, "button-layout"),
+            gs_reset("com.solus-project.budgie-wm", "button-layout"),
+        ],
+        "cosmic" => ["show_minimize", "show_maximize"]
+            .iter()
+            .map(|k| LookReset::RemoveFile(format!("{cfg}/cosmic/com.system76.CosmicTk/v1/{k}")))
+            .collect(),
+        // LXQt: the title bar belongs to the window manager of its session
+        // (Openbox or labwc `rc.xml`); that file is not rolled back.
+        "lxqt" => Vec::new(),
+        _ => vec![
+            gs_reset(GNOME_WM, "theme"),
+            gs_reset(GNOME_WM, "button-layout"),
+        ],
+    }
+}
+
+/// Whether Rexon changes nothing of the look on this desktop: in Deepin
+/// (Treeland) themes and fonts are set only by the Control Center, and Rexon
+/// stops before writing (`themes::ApplyStep::DdeTreelandGate`).
+pub fn look_untouched_by_rexon(de: &str) -> bool {
+    de == "deepin"
+}
+
+/// Every step that returns the look of desktop `de` to the standard one, in
+/// order, without repeats. Empty for Plasma (its own branch) and Deepin.
+pub fn look_reset_plan(
+    de: &str,
+    home: &str,
+    xdg_config_home: Option<&str>,
+) -> Vec<(LookPart, LookReset)> {
+    use crate::themes::{self, Schemas};
+    let mut out: Vec<(LookPart, LookReset)> = Vec::new();
+    if de == "kde" || look_untouched_by_rexon(de) {
+        return out;
+    }
+    let mut push = |part: LookPart, step: LookReset| {
+        if !out.iter().any(|(_, s)| *s == step) {
+            out.push((part, step));
+        }
+    };
+    let cfg = crate::utils::config_home(xdg_config_home, home);
+    let home_dir = home.trim_end_matches('/');
+
+    // ── Theme, icons, cursor ──────────────────────────────────────────
+    match themes::resolve_schemas(de) {
+        s @ Schemas::Gsettings(_) => {
+            for role in themes::NATIVE_STORE_ROLES {
+                if let Some((schema, key)) = s.role(role) {
+                    push(LookPart::Theme, gs_reset(schema, key));
+                }
+            }
+            if s.role("gtk")
+                .is_some_and(|(schema, _)| schema == themes::COLOR_SCHEME_KEY.0)
+            {
+                let (schema, key) = themes::COLOR_SCHEME_KEY;
+                push(LookPart::Theme, gs_reset(schema, key));
+                if de == "pantheon" {
+                    let (schema, key) = themes::PANTHEON_COLOR_SCHEME_KEY;
+                    push(LookPart::Theme, gs_reset(schema, key));
+                }
+            }
+        }
+        Schemas::NonGsettings if de == "xfce" => {
+            for prop in XFCE_THEME_PROPS {
+                push(LookPart::Theme, xfconf_reset("xsettings", prop));
+            }
+        }
+        Schemas::NonGsettings => {}
+    }
+    // Shell themes and window borders the matrix enables with one key.
+    if let Some(matrix_de) = crate::de_customization::de_from_id(de) {
+        use crate::de_customization::{Activate, ROWS};
+        for row in ROWS.iter().filter(|r| r.de == matrix_de) {
+            let part = match row.kind {
+                "theme-xfwm4" | "theme-marco" => LookPart::Windows,
+                _ => LookPart::Theme,
+            };
+            match row.activate {
+                Activate::Gsettings { schema, key } => push(part, gs_reset(schema, key)),
+                Activate::Xfconf { channel, prop } => push(part, xfconf_reset(channel, prop)),
+                Activate::IniKey { file, group, key } => push(
+                    part,
+                    LookReset::IniKey {
+                        path: format!("{home_dir}/{file}"),
+                        section: format!("[{group}]"),
+                        key: key.to_string(),
+                    },
+                ),
+                _ => {}
+            }
+        }
+    }
+    if de == "lxqt" {
+        // The Qt side of LXQt keeps icons and cursor in its own files.
+        for (file, section, key) in [
+            ("lxqt.conf", "[General]", "icon_theme"),
+            ("session.conf", "[Mouse]", "cursor_theme"),
+            ("session.conf", "[Mouse]", "cursor_size"),
+        ] {
+            push(
+                LookPart::Theme,
+                LookReset::IniKey {
+                    path: format!("{cfg}/lxqt/{file}"),
+                    section: section.into(),
+                    key: key.into(),
+                },
+            );
+        }
+    }
+    if de == "cosmic" {
+        push(
+            LookPart::Theme,
+            LookReset::RemoveFile(format!("{cfg}/{}", themes::COSMIC_TK_ICON_THEME_REL)),
+        );
+    }
+    // GTK `settings.ini`: on tiling compositors the whole look lives there; on
+    // the other desktops only our former explicit cursor (the same cleanup as
+    // `themes::standard_cursor_plan`).
+    let generic = themes::is_generic_wm(de);
+    for ver in ["gtk-3.0", "gtk-4.0"] {
+        for (part, key) in GTK_INI_KEYS {
+            if generic || key.starts_with("gtk-cursor-theme") {
+                push(
+                    *part,
+                    LookReset::IniKey {
+                        path: format!("{cfg}/{ver}/settings.ini"),
+                        section: "[Settings]".into(),
+                        key: (*key).into(),
+                    },
+                );
+            }
+        }
+    }
+    push(
+        LookPart::Theme,
+        LookReset::RemoveFile(format!("{cfg}/environment.d/{}", themes::CURSOR_ENV_FILE)),
+    );
+    if let Some(wm) = themes::CursorWm::from_de(de) {
+        let plan = themes::wm_cursor_config_plan(wm, "default", None, home, xdg_config_home);
+        for c in plan.candidates {
+            push(
+                LookPart::Theme,
+                LookReset::WmBlock {
+                    path: c.path,
+                    comment: c.syntax.comment(),
+                    own_path: c.own_path,
+                },
+            );
+        }
+    }
+
+    // ── Fonts ─────────────────────────────────────────────────────────
+    for target in crate::qt_settings::FONT_TARGETS {
+        match crate::qt_settings::font_backend(de, target) {
+            crate::qt_settings::SoundBackend::GSettings { schema, key } => {
+                push(LookPart::Fonts, gs_reset(&schema, &key))
+            }
+            crate::qt_settings::SoundBackend::Xfconf { channel, prop } => {
+                push(LookPart::Fonts, xfconf_reset(&channel, &prop))
+            }
+            _ => {}
+        }
+        // Companion keys the font button writes too (`titlebar-uses-system-font`,
+        // the XFCE desktop font size switch): taken from the same plan.
+        for argv in crate::qt_settings::font_plan(de, target).extra {
+            if let Some(step) = companion_reset(&argv) {
+                push(LookPart::Fonts, step);
+            }
+        }
+    }
+    if de == "lxqt" {
+        for key in ["font", "fixedFont"] {
+            push(
+                LookPart::Fonts,
+                LookReset::IniKey {
+                    path: format!("{cfg}/lxqt/lxqt.conf"),
+                    section: "[Qt]".into(),
+                    key: key.into(),
+                },
+            );
+        }
+    }
+
+    // ── Window borders and title bar buttons ──────────────────────────
+    for step in window_keys(de, &cfg) {
+        push(LookPart::Windows, step);
+    }
+    out
+}
+
+/// The reset of a key a `gsettings set` / `xfconf-query -c … -p …` command
+/// writes; `None` for other commands.
+fn companion_reset(argv: &[String]) -> Option<LookReset> {
+    let arg = |flag: &str| {
+        argv.iter()
+            .position(|a| a == flag)
+            .and_then(|i| argv.get(i + 1))
+    };
+    match argv.first().map(String::as_str) {
+        Some("gsettings") if argv.get(1).map(String::as_str) == Some("set") => {
+            Some(gs_reset(argv.get(2)?, argv.get(3)?))
+        }
+        Some("xfconf-query") => Some(xfconf_reset(arg("-c")?, arg("-p")?)),
+        _ => None,
+    }
+}
+
+/// The ini text without key `key` in section `section` (with brackets); the
+/// rest byte for byte. `None`: there is no such key, nothing to rewrite.
+pub fn ini_without_key(text: &str, section: &str, key: &str) -> Option<String> {
+    let mut current = String::new();
+    let mut found = false;
+    let kept: String = text
+        .split_inclusive('\n')
+        .filter(|line| {
+            let t = line.trim();
+            if t.starts_with('[') && t.ends_with(']') {
+                current = t.to_string();
+                return true;
+            }
+            let hit = current == section && t.split_once('=').is_some_and(|(k, _)| k.trim() == key);
+            found |= hit;
+            !hit
+        })
+        .collect();
+    found.then_some(kept)
+}
+
+/// "Starting" on a desktop other than Plasma.
+pub fn recovering_desktop_line(desktop: &str) -> String {
+    // TRANSLATORS: %1 is a desktop environment name (GNOME, XFCE, sway…).
+    trf("🛟 Restoring the standard look of %1", &[&desktop])
+}
+
+/// The line of one part of the look that was returned.
+pub fn look_part_line(part: LookPart) -> String {
+    match part {
+        LookPart::Theme => {
+            tr("🎨 Theme, icons, cursor and light/dark mode returned to the standard ones.")
+        }
+        LookPart::Fonts => tr("🔤 Fonts returned to the standard ones."),
+        LookPart::Windows => {
+            tr("🪟 Window borders and title bar buttons returned to the standard ones.")
+        }
+    }
+}
+
+/// Not a single key could be reached: neither `gsettings` nor `xfconf-query`
+/// answered.
+pub const LOOK_TOOLS_MISSING_LINE: &TrLine = &TrLine::new(n_(
+    "⚠️ Couldn't reach the desktop settings (gsettings or xfconf-query didn't answer) — \
+     the theme, fonts and window borders weren't reset.",
+));
+
+/// Deepin: Rexon does not change the look there.
+pub fn look_untouched_line(desktop: &str) -> String {
+    trf(
+        // TRANSLATORS: %1 is a desktop environment name (Deepin).
+        "ℹ️ Rexon doesn't change the theme, fonts or window borders on %1 (only its Control \
+         Center does) — there is nothing to roll back there.",
+        &[&desktop],
+    )
+}
+
+/// A look «As in the distribution» could not be undone.
+pub fn look_revert_failed_line(look: &str, why: &str) -> String {
+    trf("⚠️ Couldn't undo the look “%1”: %2", &[&look, &why])
+}
+
+/// The reason under which the panel copy is taken right before the
+/// emergency rollback restores the earliest one
+/// (`qt_settings::backup_reason_label`).
+pub const PANEL_RECOVER_REASON: &str = "before_recover";
+
+/// The panel copy the rollback restores: the desktop's ORIGINAL copy, the
+/// panel as it was before Rexon first changed it (Wehrwolfmann's rule of
+/// 20.10.2026 for «Restore the previous panel»). `None`: there is none.
+pub fn recover_panel_copy(
+    list: &[crate::backup::PanelSnapshot],
+    de: &str,
+) -> Option<crate::backup::PanelSnapshot> {
+    crate::backup::panel_copies_of(list, de)
+        .into_iter()
+        .find(|s| s.original)
+}
+
+/// There is no panel copy of this desktop.
+pub const PANEL_NO_COPY_LINE: &TrLine = &TrLine::new(n_(
+    "🧱 Rexon has no saved copy of this desktop's panel — the panel stays as it is.",
+));
+
+/// The panel came back to the earliest copy.
+pub fn panel_recovered_line(when: &str) -> String {
+    trf(
+        // TRANSLATORS: %1 is the date and time of the panel copy; arrows ← → point the way they should in your language: in right-to-left languages swap them.
+        "🧱 Panel returned to the earliest saved copy (%1). The panel you had a moment ago is \
+         saved too: Settings → Panel Protection.",
+        &[&when],
+    )
+}
+
+/// The current panel could not be saved first: the panel is not touched.
+pub fn panel_safety_failed_line(why: &str) -> String {
+    trf(
+        "⚠️ The panel stays as it is: couldn't save a copy of the current one first (%1).",
+        &[&why],
+    )
+}
+
+/// The panel copy did not come back.
+pub fn panel_recover_failed_line(why: &str) -> String {
+    trf("⚠️ Couldn't restore the panel: %1", &[&why])
+}
+
+/// Where Rexon puts the login screen picture (`ext_manager`, the root helper).
+pub const LOGIN_BG_PREFIX: &str = "/usr/share/backgrounds/rexon-login.";
+/// The GDM settings file Rexon writes the login picture into.
+pub const GDM_LOGIN_BG_FILE: &str = "/etc/dconf/db/gdm.d/02-rexon-login";
+/// LightDM greeter settings whose `background=` Rexon rewrites.
+pub const LIGHTDM_GREETER_CONFS: &[&str] = &[
+    "/etc/lightdm/slick-greeter.conf",
+    "/etc/lightdm/lightdm-gtk-greeter.conf",
+];
+
+/// Whether a LightDM greeter settings text has our `background=`.
+pub fn lightdm_has_rexon_background(text: &str) -> bool {
+    text.lines().any(|l| {
+        l.trim()
+            .strip_prefix("background=")
+            .is_some_and(|v| v.trim().starts_with(LOGIN_BG_PREFIX))
+    })
+}
+
+/// The root script that takes the Rexon picture off the login screen: the
+/// GDM file is removed (`dconf update` rebuilds the database), our
+/// `background=` lines go away from the LightDM greeter settings, and the
+/// greeter shows its own default. Only what points to OUR picture is
+/// touched. `None`: there is nothing of ours.
+pub fn login_background_reset_script(gdm_file: bool, lightdm_confs: &[String]) -> Option<String> {
+    if !gdm_file && lightdm_confs.is_empty() {
+        return None;
+    }
+    let mut lines = vec!["set -e".to_string()];
+    if gdm_file {
+        lines.push(format!(
+            "rm -f {}",
+            crate::ext_manager::shlex_quote(GDM_LOGIN_BG_FILE)
+        ));
+        lines.push("dconf update 2>/dev/null || true".to_string());
+    }
+    let pattern = LOGIN_BG_PREFIX.replace('.', "\\.");
+    for conf in lightdm_confs {
+        lines.push(format!(
+            "sed -i '\\|^background={pattern}|d' {}",
+            crate::ext_manager::shlex_quote(conf)
+        ));
+    }
+    Some(lines.join("\n"))
+}
+
+/// The login screen picture is being taken off.
+pub const LOGIN_BG_RESET_LINE: &TrLine = &TrLine::new(n_(
+    "🖥️ Login screen: removing the background Rexon set — the standard one comes back.",
+));
+
+/// The login screen picture was taken off.
+pub const LOGIN_BG_RESET_DONE: &TrLine = &TrLine::new(n_("Done."));
+
+/// The login screen picture could not be taken off.
+pub fn login_bg_failed_line(why: &str) -> String {
+    format!(
+        "   {}",
+        trf("⚠️ The login screen background wasn't reset: %1", &[&why])
+    )
+}
+
+/// The closing line on a desktop other than Plasma.
+pub const RECOVER_DESKTOP_DONE_LINE: &TrLine = &TrLine::new(n_(
+    "✅ Done. Programs that are already open pick up the look after a restart; some changes \
+     take effect after you log out and back in.",
+));
 
 /// Which theme is restored: the one saved before applying, or
 /// [`RECOVER_DEFAULT_TARGET`].

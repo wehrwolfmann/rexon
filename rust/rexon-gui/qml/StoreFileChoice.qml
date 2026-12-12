@@ -99,15 +99,24 @@ ColumnLayout {
             readonly property bool picked: row.modelData.name === block.selectedName
 
             objectName: "storeFile" + row.index
+            // A choice of one among the files: a screen reader (and the
+            // accessibility robot) hears the file name and whether it is the
+            // one «Install» takes.
+            Accessible.role: Accessible.RadioButton
+            Accessible.name: row.modelData.name
+            Accessible.checkable: true
+            Accessible.checked: row.picked
+            Accessible.onPressAction: block.select(row.modelData.name)
             Layout.fillWidth: true
             // Control minimum from the canon (Big Picture / Steam Deck).
             implicitHeight: Math.max(40, rowColumn.implicitHeight + 12)
             radius: 3
             color: rowMouse.containsMouse ? block.colHover : "transparent"
-            border.color: row.activeFocus ? block.colAccent
-                                          : (row.picked ? block.colAccent : block.colBorder)
-            border.width: row.activeFocus ? 2 : 1
+            border.color: row.keyFocus.shown ? block.colAccent
+                                             : (row.picked ? block.colAccent : block.colBorder)
+            border.width: row.keyFocus.shown ? 2 : 1
             activeFocusOnTab: true
+            readonly property RexonKeyFocus keyFocus: RexonKeyFocus { target: row }
             Keys.onSpacePressed: block.select(row.modelData.name)
             Keys.onReturnPressed: block.select(row.modelData.name)
 
@@ -175,7 +184,10 @@ ColumnLayout {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: block.select(row.modelData.name)
+                onClicked: {
+                    row.keyFocus.fromPointer();
+                    block.select(row.modelData.name);
+                }
             }
         }
     }

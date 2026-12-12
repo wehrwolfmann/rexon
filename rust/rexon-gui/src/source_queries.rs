@@ -615,6 +615,21 @@ impl qobject::LibraryAddQuery {
     /// strings (`QVariant::toString`). The decision is in the core
     /// (`we_client::library_add_request`).
     pub fn reload(mut self: Pin<&mut Self>) {
+        // The Flathub engine's sandbox cannot open every folder: say it in
+        // words before the daemon refuses with its own.
+        if let Some(text) = crate::we_env::flatpak_library_refusal(&self.path) {
+            let signals = {
+                let mut rust = self.as_mut().rust_mut();
+                let mut out = rexon_core::we_query::set_error(&mut rust.base, &text);
+                out.extend(rexon_core::we_query::set_status(
+                    &mut rust.base,
+                    rexon_core::we_query::STATUS_ERROR,
+                ));
+                out
+            };
+            self.dispatch(signals);
+            return;
+        }
         let Some(request) = we_client::library_add_request(
             &self.path,
             &self.plugin_name,

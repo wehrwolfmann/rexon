@@ -326,134 +326,20 @@ Rectangle {
         Repeater {
             model: section.managers
 
-            delegate: Rectangle {
+            // A list row (`RexonListRow.qml`): the greeter choice and «Make
+            // default» right after the name, the cards one column in the
+            // reading width — not pressed to the far edge.
+            delegate: RexonListRow {
                 id: row
                 required property var modelData
 
                 objectName: "loginManager_" + row.modelData.unit
-                Layout.fillWidth: true
-                implicitHeight: rowLayout.implicitHeight + 16
                 radius: 6
                 color: section.pal.bg_card
                 border.width: row.modelData.active ? 2 : 1
                 border.color: row.modelData.active ? section.pal.accent : section.pal.border
-
-                RowLayout {
-                    id: rowLayout
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.margins: 12
-                    y: 8
-                    spacing: 10
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-
-                            RexonText {
-                                text: row.modelData.label
-                                color: section.pal.text_primary
-                                font.bold: true
-                            }
-
-                            // "Default" is a label, not a button.
-                            RexonText {
-                                visible: row.modelData.active === true
-                                text: qsTranslate("rexon", "Default", "login manager")
-                                color: section.pal.accent
-                                font.bold: true
-                            }
-
-                            RexonText {
-                                visible: row.modelData.running === true && row.modelData.active !== true
-                                text: qsTranslate("rexon", "Running now")
-                                color: section.pal.text_secondary
-                            }
-
-                            Item { Layout.fillWidth: true }
-                        }
-
-                        RexonText {
-                            Layout.fillWidth: true
-                            visible: text !== ""
-                            text: row.modelData.reason || ""
-                            color: section.pal.text_disabled !== undefined ? section.pal.text_disabled
-                                                                          : section.pal.text_secondary
-                            wrapMode: Text.WordWrap
-                        }
-
-                        Repeater {
-                            model: row.modelData.warnings || []
-
-                            delegate: RexonText {
-                                required property string modelData
-                                Layout.fillWidth: true
-                                text: "• " + modelData
-                                color: section.pal.state_warn
-                                wrapMode: Text.WordWrap
-                            }
-                        }
-                    }
-
-                    RexonText {
-                        visible: greeterCombo.visible
-                        text: qsTranslate("rexon", "Greeter:")
-                        color: section.pal.text_secondary
-                    }
-
-                    RexonComboBox {
-                        id: greeterCombo
-                        objectName: "loginGreeter_" + row.modelData.unit
-                        pal: section.pal
-                        visible: row.modelData.active !== true && (row.modelData.greeters || []).length > 0
-                        enabled: !section.busy && row.modelData.canSwitch === true
-                        model: row.modelData.greeters || []
-                        textRole: "name"
-                        valueRole: "id"
-                        selectedValue: section.chosenGreeter(row.modelData)
-                        onActivated: {
-                            const next = Object.assign({}, section.greeterFor);
-                            next[row.modelData.unit] = currentValue;
-                            section.greeterFor = next;
-                        }
-                    }
-
-                    RexonButton {
-                        objectName: "loginMakeDefault_" + row.modelData.unit
-                        visible: row.modelData.active !== true
-                        enabled: !section.busy && section.st.switchable === true
-                                 && row.modelData.canSwitch === true
-                        pal: section.pal
-                        text: qsTranslate("rexon", "Make default")
-                        onClicked: section.ask(row.modelData)
-                    }
-                }
-            }
-        }
-
-        // SDDM is not installed: its row with "Install SDDM and make it the
-        // default…" (store themes need it). Locked with the reason where it would
-        // not work (rule #13); the system-wide reason is the section's `note`.
-        Rectangle {
-            objectName: "loginInstallOffer"
-            Layout.fillWidth: true
-            visible: section.installOffer !== null
-            implicitHeight: offerLayout.implicitHeight + 16
-            radius: 6
-            color: section.pal.bg_card
-            border.width: 1
-            border.color: section.pal.border
-
-            RowLayout {
-                id: offerLayout
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.margins: 12
-                y: 8
+                paddingH: 12
+                paddingV: 8
                 spacing: 10
 
                 ColumnLayout {
@@ -465,13 +351,22 @@ Rectangle {
                         spacing: 8
 
                         RexonText {
-                            text: section.installOffer ? section.installOffer.label : ""
+                            text: row.modelData.label
                             color: section.pal.text_primary
                             font.bold: true
                         }
 
+                        // "Default" is a label, not a button.
                         RexonText {
-                            text: section.installOffer ? section.installOffer.state : ""
+                            visible: row.modelData.active === true
+                            text: qsTranslate("rexon", "Default", "login manager")
+                            color: section.pal.accent
+                            font.bold: true
+                        }
+
+                        RexonText {
+                            visible: row.modelData.running === true && row.modelData.active !== true
+                            text: qsTranslate("rexon", "Running now")
                             color: section.pal.text_secondary
                         }
 
@@ -481,21 +376,113 @@ Rectangle {
                     RexonText {
                         Layout.fillWidth: true
                         visible: text !== ""
-                        text: section.installOffer ? section.installOffer.reason : ""
+                        text: row.modelData.reason || ""
                         color: section.pal.text_disabled !== undefined ? section.pal.text_disabled
                                                                       : section.pal.text_secondary
                         wrapMode: Text.WordWrap
                     }
+
+                    Repeater {
+                        model: row.modelData.warnings || []
+
+                        delegate: RexonText {
+                            required property string modelData
+                            Layout.fillWidth: true
+                            text: "• " + modelData
+                            color: section.pal.state_warn
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+
+                RexonText {
+                    visible: greeterCombo.visible
+                    text: qsTranslate("rexon", "Greeter:")
+                    color: section.pal.text_secondary
+                }
+
+                RexonComboBox {
+                    id: greeterCombo
+                    objectName: "loginGreeter_" + row.modelData.unit
+                    pal: section.pal
+                    visible: row.modelData.active !== true && (row.modelData.greeters || []).length > 0
+                    enabled: !section.busy && row.modelData.canSwitch === true
+                    model: row.modelData.greeters || []
+                    textRole: "name"
+                    valueRole: "id"
+                    selectedValue: section.chosenGreeter(row.modelData)
+                    onActivated: {
+                        const next = Object.assign({}, section.greeterFor);
+                        next[row.modelData.unit] = currentValue;
+                        section.greeterFor = next;
+                    }
                 }
 
                 RexonButton {
-                    objectName: "loginInstallAndMakeDefault"
-                    enabled: !section.busy && section.installOffer !== null
-                             && section.installOffer.canInstall === true
+                    objectName: "loginMakeDefault_" + row.modelData.unit
+                    visible: row.modelData.active !== true
+                    enabled: !section.busy && section.st.switchable === true
+                             && row.modelData.canSwitch === true
                     pal: section.pal
-                    text: section.installOffer ? section.installOffer.button : ""
-                    onClicked: section.askInstall(section.installOffer)
+                    text: qsTranslate("rexon", "Make default")
+                    onClicked: section.ask(row.modelData)
                 }
+            }
+        }
+
+        // SDDM is not installed: its row with "Install SDDM and make it the
+        // default…" (store themes need it). Locked with the reason where it would
+        // not work (rule #13); the system-wide reason is the section's `note`.
+        RexonListRow {
+            objectName: "loginInstallOffer"
+            visible: section.installOffer !== null
+            radius: 6
+            color: section.pal.bg_card
+            border.width: 1
+            border.color: section.pal.border
+            paddingH: 12
+            paddingV: 8
+            spacing: 10
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    RexonText {
+                        text: section.installOffer ? section.installOffer.label : ""
+                        color: section.pal.text_primary
+                        font.bold: true
+                    }
+
+                    RexonText {
+                        text: section.installOffer ? section.installOffer.state : ""
+                        color: section.pal.text_secondary
+                    }
+
+                    Item { Layout.fillWidth: true }
+                }
+
+                RexonText {
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: section.installOffer ? section.installOffer.reason : ""
+                    color: section.pal.text_disabled !== undefined ? section.pal.text_disabled
+                                                                  : section.pal.text_secondary
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            RexonButton {
+                objectName: "loginInstallAndMakeDefault"
+                enabled: !section.busy && section.installOffer !== null
+                         && section.installOffer.canInstall === true
+                pal: section.pal
+                text: section.installOffer ? section.installOffer.button : ""
+                onClicked: section.askInstall(section.installOffer)
             }
         }
 

@@ -188,6 +188,15 @@ fn run_qml(plan: QmlPlan) -> i32 {
     // platform when coming up.
     prepare_qpa_platform(plan.placement, plan.mode);
 
+    // A see-through icons window (Caja, Nemo, xfdesktop under a compositor)
+    // covers the wallpaper and takes every click: for the modes that take the
+    // pointer those on empty desktop are handed on to the wallpaper window. The
+    // watcher starts only once the order check finds such a window — never in a
+    // debug window or off X11.
+    if plan.mode.takes_pointer() {
+        rexon_gui::wallpaper_host::x11_clicks::enable();
+    }
+
     // Without this a run from a script looks mute: when stderr is not a
     // terminal, Qt on Arch/CachyOS sends messages to journald, and the QML
     // self-test report does not reach the output.

@@ -194,6 +194,10 @@ pub mod qobject {
         #[qproperty(QString, sv_search_text, cxx_name = "svSearchText",
                     READ = sv_search_text, NOTIFY = showcase_changed)]
         #[qproperty(i32, count, READ = count, NOTIFY = showcase_changed)]
+        // The titles of the shown cards, in their order: the grid measures them
+        // all to give every card a second line when one title needs it.
+        #[qproperty(QList_QVariant, sv_titles, cxx_name = "svTitles",
+                    READ = sv_titles, NOTIFY = showcase_changed)]
         #[qproperty(bool, autostart_on, cxx_name = "autostartOn",
                     READ = autostart_on, NOTIFY = showcase_changed)]
         #[qproperty(bool, rotate_on, cxx_name = "rotateOn",
@@ -493,6 +497,8 @@ pub mod qobject {
         #[cxx_name = "svSearchText"]
         fn sv_search_text(self: &SteamModel) -> QString;
         fn count(self: &SteamModel) -> i32;
+        #[cxx_name = "svTitles"]
+        fn sv_titles(self: &SteamModel) -> QList_QVariant;
         #[cxx_name = "autostartOn"]
         fn autostart_on(self: &SteamModel) -> bool;
         #[cxx_name = "rotateOn"]
@@ -1586,7 +1592,6 @@ impl qobject::SteamModel {
             ("chip", QVariant::from(&chip)),
             ("thumb", QVariant::from(&thumb)),
             ("toast", QVariant::from(&toast)),
-            ("svTitleElideWidth", QVariant::from(&qs::SV_TITLE_ELIDE_W)),
         ])
     }
 
@@ -1612,6 +1617,9 @@ impl qobject::SteamModel {
             QString::from("modal_dim"),
             qstr(&ui_base::modal_dim_argb_hex()),
         );
+        // The irreversible-action button (`RexonDangerButton`) reads these keys:
+        // every page palette carries them, one helper (rule #12).
+        crate::extensions_page::insert_danger_tones(&mut out);
         // The slider track (`track`) comes with the shared palette
         // (`ui_base::qml_palette`).
         out
@@ -1625,18 +1633,24 @@ impl qobject::SteamModel {
 impl qobject::SteamModel {
     pub fn header_found_text(&self) -> QString {
         let root = self.rust().steam_root.clone();
-        let (text, _) = qs::header_found_text(if root.is_empty() { None } else { Some(&root) });
+        let (text, _) = qs::header_found_text(
+            if root.is_empty() { None } else { Some(&root) },
+            &rexon_core::utils::session_home(),
+        );
         QString::from(&text)
     }
 
     pub fn header_found_path(&self) -> QString {
         let root = self.rust().steam_root.clone();
-        let (_, path) = qs::header_found_text(if root.is_empty() { None } else { Some(&root) });
+        let (_, path) = qs::header_found_text(
+            if root.is_empty() { None } else { Some(&root) },
+            &rexon_core::utils::session_home(),
+        );
         QString::from(&path)
     }
 
     pub fn status_text(&self) -> QString {
-        QString::from(&self.rust().status)
+        QString::from(&rexon_core::utils::shown_text(&self.rust().status))
     }
 
     pub fn sv_chips(&self) -> QList<QVariant> {
@@ -1668,6 +1682,22 @@ impl qobject::SteamModel {
 
     pub fn count(&self) -> i32 {
         self.rust().visible.len() as i32
+    }
+
+    /// The `title` role of every shown card, by the same rule as `data`
+    /// ([`Self::role_value`]). A property of the model, not a count of the
+    /// delegates: the grid measured its titles with a Repeater of probes,
+    /// and a binding over `itemAt` that ran before the probes existed never
+    /// ran again — the seven built-in clips kept their titles cut.
+    pub fn sv_titles(&self) -> QList<QVariant> {
+        let me = self.rust();
+        let mut out = QList::<QVariant>::default();
+        for &i in &me.visible {
+            if let Some(item) = me.movies.get(i) {
+                out.append(self.role_value(item, "title"));
+            }
+        }
+        out
     }
 
     pub fn autostart_on(&self) -> bool {
@@ -2578,7 +2608,7 @@ impl qobject::SteamModel {
         };
         // We do not clear the reason: until the network answers, the label
         // honestly says "⏳ Loading the Steam inventory…", as in the original.
-        let equipped = steam_workers::read_equipped_background(&root);
+        let equipped = steam_workers::read_equipped_background(&root, &env.home);
 
         {
             let mut me = self.as_mut().rust_mut();
@@ -2589,15 +2619,21 @@ impl qobject::SteamModel {
         }
         // Disk cache of the list: the showcase fills INSTANTLY, the network will
         // quietly update it afterwards (the original's stale-while-revalidate).
-        if let Some(cached) = steam_workers::read_inventory_cache(&env, &sid) {
-            let shown = cached.len();
-            {
+        if let Some(mut cached) = steam_workers::read_inventory_cache(&env, &sid) {
+            // The equipped background just read from Steam beats its cached
+            // copy: its name follows the interface language, while a cache of
+            // another language holds only the original one, if any.
+            if let Some(eq) = &equipped {
+                cached.retain(|i| i.id != eq.id);
+            }
+            let shown = {
                 let mut me = self.as_mut().rust_mut();
                 me.bg_all =
                     rexon_core::steam_profile_items::finalize_items(cached, equipped.clone());
                 me.cache_shown = true;
                 me.bg_page = 0;
-            }
+                me.bg_all.len()
+            };
             self.as_mut().refresh_backgrounds();
             // The order is as in the original: first show the cache, then label it
             // "updating". The label is the section's, not a toast.
@@ -2643,8 +2679,8 @@ impl qobject::SteamModel {
     /// Lay out one background task event into the page state.
     fn handle_event(mut self: Pin<&mut Self>, event: SteamEvent) {
         match event {
-            SteamEvent::InventoryDone { items, error } => {
-                self.as_mut().on_inventory(items, error);
+            SteamEvent::InventoryDone { items, error, lang } => {
+                self.as_mut().on_inventory(items, error, lang);
             }
             SteamEvent::OwnedAnswer(gap) => {
                 if self.rust().bg_animated_gap != gap {
@@ -2711,7 +2747,12 @@ impl qobject::SteamModel {
     }
 
     /// A port of `_on_inventory_done`.
-    fn on_inventory(mut self: Pin<&mut Self>, items: Vec<ProfileBackgroundItem>, error: String) {
+    fn on_inventory(
+        mut self: Pin<&mut Self>,
+        items: Vec<ProfileBackgroundItem>,
+        error: String,
+        lang: String,
+    ) {
         let cache_shown = self.rust().cache_shown && !self.rust().bg_all.is_empty();
         if items.is_empty() {
             // The network/privacy let us down or there are no backgrounds. We do NOT
@@ -2734,7 +2775,7 @@ impl qobject::SteamModel {
             let env = self.rust().env.clone();
             let sid = self.rust().sid.clone();
             if !sid.is_empty() {
-                steam_workers::write_inventory_cache(&env, &sid, &items);
+                steam_workers::write_inventory_cache(&env, &sid, &items, &lang);
             }
             let mut me = self.as_mut().rust_mut();
             me.bg_all = items;

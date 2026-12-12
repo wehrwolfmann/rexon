@@ -276,6 +276,42 @@ fn env_nonempty(name: &str) -> Option<String> {
 /// `~/.local/share/…` branches go to [`config_home`] and [`data_home`], the
 /// rest expands as usual.
 ///
+/// The reverse of [`expand_user`] for what a person reads: a path inside the
+/// home directory as `~/…` (`/home/name/.local/bin/waywallen` →
+/// `~/.local/bin/waywallen`), the home itself as `~`, anything else as it is.
+/// Only a whole leading component counts: `/home/name2/x` is not under
+/// `/home/name`.
+pub fn home_tilde(path: &str, home: &str) -> String {
+    let home = home.trim_end_matches('/');
+    if home.is_empty() {
+        return path.to_string();
+    }
+    match path.strip_prefix(home) {
+        Some("") | Some("/") => "~".to_string(),
+        Some(rest) if rest.starts_with('/') => format!("~{rest}"),
+        _ => path.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod home_tilde_tests {
+    use super::home_tilde;
+
+    #[test]
+    fn only_paths_inside_the_home_get_a_tilde() {
+        let home = "/home/ann";
+        assert_eq!(
+            home_tilde("/home/ann/.local/bin/waywallen", home),
+            "~/.local/bin/waywallen"
+        );
+        assert_eq!(home_tilde("/home/ann", home), "~");
+        assert_eq!(home_tilde("/home/ann/", "/home/ann/"), "~");
+        assert_eq!(home_tilde("/home/anna/x", home), "/home/anna/x");
+        assert_eq!(home_tilde("/usr/bin/waywallen", home), "/usr/bin/waywallen");
+        assert_eq!(home_tilde("/usr/bin/waywallen", ""), "/usr/bin/waywallen");
+    }
+}
+
 /// A compatible wrapper over [`expand_user_xdg`] without `$XDG_DATA_HOME`
 /// (i.e. `~/.local/share` = `{home}/.local/share` — exactly what came out
 /// before the data branch appeared).
@@ -1234,7 +1270,8 @@ pub const TOOL_PACKAGES: &[(&str, &[(&str, &str)])] = &[
             ("arch", "awww"),
             ("fedora", "awww"),
             ("suse", "awww"),
-            ("debian", "awww"),
+            // Neither Debian (13, 14) nor Ubuntu carries swww or awww.
+            ("debian", "—"),
         ],
     ),
     (
@@ -1383,6 +1420,87 @@ pub const TOOL_PACKAGES: &[(&str, &[(&str, &str)])] = &[
             ("debian", "playerctl"),
         ],
     ),
+    // Music players a part of a Conky widget is about (`conky_topics::command_player`:
+    // `conkyExaile.py` under `${if_running exaile}`), and their command-line clients.
+    // Only the families whose package name is certain; elsewhere the part says
+    // Rexon doesn't know the package.
+    (
+        "exaile",
+        &[
+            ("arch", "exaile (из AUR)"), // i18n-exempt: the AUR_ONLY_MARK identifier, shown translated by tool_package_name
+            ("fedora", "exaile"),
+            ("debian", "exaile"),
+        ],
+    ),
+    (
+        "rhythmbox",
+        &[
+            ("arch", "rhythmbox"),
+            ("fedora", "rhythmbox"),
+            ("suse", "rhythmbox"),
+            ("debian", "rhythmbox"),
+        ],
+    ),
+    (
+        "rhythmbox-client",
+        &[
+            ("arch", "rhythmbox"),
+            ("fedora", "rhythmbox"),
+            ("suse", "rhythmbox"),
+            ("debian", "rhythmbox"),
+        ],
+    ),
+    (
+        "audacious",
+        &[
+            ("arch", "audacious"),
+            ("fedora", "audacious"),
+            ("suse", "audacious"),
+            ("debian", "audacious"),
+        ],
+    ),
+    (
+        "strawberry",
+        &[
+            ("arch", "strawberry"),
+            ("fedora", "strawberry"),
+            ("suse", "strawberry"),
+            ("debian", "strawberry"),
+        ],
+    ),
+    (
+        "lollypop",
+        &[
+            ("arch", "lollypop"),
+            ("fedora", "lollypop"),
+            ("debian", "lollypop"),
+        ],
+    ),
+    (
+        "quodlibet",
+        &[
+            ("arch", "quodlibet"),
+            ("fedora", "quodlibet"),
+            ("debian", "quodlibet"),
+        ],
+    ),
+    (
+        "elisa",
+        &[
+            ("arch", "elisa"),
+            ("fedora", "elisa-player"),
+            ("suse", "elisa"),
+            ("debian", "elisa"),
+        ],
+    ),
+    ("cmus", &[("arch", "cmus"), ("debian", "cmus")]),
+    ("mpc", &[("arch", "mpc"), ("debian", "mpc")]),
+    ("vlc", &[("arch", "vlc"), ("debian", "vlc")]),
+    (
+        "amarok",
+        &[("arch", "amarok"), ("fedora", "amarok"), ("suse", "amarok")],
+    ),
+    ("spotify", &[("arch", "spotify (из AUR)")]), // i18n-exempt: the AUR_ONLY_MARK identifier, shown translated by tool_package_name
     // Programs Conky widgets call: the Trash from the command line (trash-cli) and an XML tool.
     (
         "trash-put",
@@ -2546,17 +2664,30 @@ pub fn notify_send_argv(exe: &str, summary: &str, body: &str, icon: &str) -> Vec
     ]
 }
 
-/// Show a desktop notification (the notification service over the bus,
-/// otherwise `notify-send`). `false` — nothing to show it with. For messages
-/// without a window: e.g. «Rexon did not restart», when its own window is
-/// already gone.
+/// argv of a plain notification: `notify-send` first, `dbus-send` only
+/// without it. dbus-send cannot pass the `a{sv}` hints of `Notify` (only
+/// `a{ss}`), and a strict service — Plasma, GNOME Shell — answers
+/// "UnknownMethod … signature 'susssasa{ss}i'": nothing is shown.
+/// `find` — the program's path on this machine.
+pub fn notify_live_argv(
+    find: &dyn Fn(&str) -> Option<String>,
+    summary: &str,
+    body: &str,
+) -> Option<Vec<String>> {
+    if let Some(exe) = find("notify-send") {
+        Some(notify_send_argv(&exe, summary, body, "rexon"))
+    } else {
+        find("dbus-send").map(|exe| notify_dbus_argv(&exe, summary, body, "rexon", 0))
+    }
+}
+
+/// Show a desktop notification ([`notify_live_argv`]). `false` — nothing to
+/// show it with, or the service refused it. For messages without a window:
+/// e.g. «Rexon did not restart», when its own window is already gone.
 pub fn notify_live(summary: &str, body: &str) -> bool {
     let path_env = std::env::var("PATH").ok();
-    let argv = if let Some(exe) = which("dbus-send", path_env.as_deref()) {
-        notify_dbus_argv(&exe, summary, body, "rexon", 0)
-    } else if let Some(exe) = which("notify-send", path_env.as_deref()) {
-        notify_send_argv(&exe, summary, body, "rexon")
-    } else {
+    let find = |b: &str| which(b, path_env.as_deref());
+    let Some(argv) = notify_live_argv(&find, summary, body) else {
         return false;
     };
     let spec = RunSpec {
@@ -2644,6 +2775,51 @@ pub fn notify_ask_live(
     };
     notify_live(summary, &text);
     None
+}
+
+/// Which clipboard program takes text on stdin in this session: `wl-copy` on
+/// Wayland (it uses the data-control protocol, or a short-lived surface where
+/// there is none — no focused window of ours is needed), `xclip`/`xsel` on X11.
+pub fn clipboard_argv(wayland: bool, x11: bool, has: &dyn Fn(&str) -> bool) -> Option<Vec<String>> {
+    let s = |v: &[&str]| Some(v.iter().map(|a| a.to_string()).collect());
+    if wayland && has("wl-copy") {
+        return s(&["wl-copy", "--type", "text/plain;charset=utf-8"]);
+    }
+    if x11 && has("xclip") {
+        return s(&["xclip", "-selection", "clipboard", "-in"]);
+    }
+    if x11 && has("xsel") {
+        return s(&["xsel", "--clipboard", "--input"]);
+    }
+    None
+}
+
+/// Put `text` into the clipboard from a process without a focused window
+/// (the tray, a notification button). `false` — no clipboard program, or it
+/// failed.
+pub fn copy_text_live(text: &str) -> bool {
+    use std::io::Write;
+    let path_env = std::env::var("PATH").ok();
+    let set = |k: &str| std::env::var(k).is_ok_and(|v| !v.is_empty());
+    let has = |b: &str| which(b, path_env.as_deref()).is_some();
+    let Some(argv) = clipboard_argv(set("WAYLAND_DISPLAY"), set("DISPLAY"), &has) else {
+        return false;
+    };
+    let Ok(mut child) = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    let wrote = child
+        .stdin
+        .take()
+        .is_some_and(|mut i| i.write_all(text.as_bytes()).is_ok());
+    // Both tools fork a server that keeps the selection and exit themselves.
+    wrote && child.wait().is_ok_and(|s| s.success())
 }
 
 // ============================================================================
@@ -2927,6 +3103,20 @@ pub fn run_direct(spec: &RunSpec, path_env: Option<&str>) -> RunReport {
     // Log: a command with elevated privileges — always (what is launched and
     // how it ended), the rest — only in the verbose log (`REXON_LOG=debug`).
     let privileged = crate::applog::is_privileged(&plan.argv);
+    // Inside a snap there is no `pkexec`/`sudo` the confinement would let
+    // run: refused here, for every caller at once, with words instead of a
+    // "command not found" of the base snap.
+    if privileged && crate::self_locate::in_snap() {
+        crate::applog::write(
+            crate::applog::Level::Info,
+            "privileged",
+            &format!(
+                "not started inside the snap: {}",
+                crate::applog::redact_argv(&plan.argv)
+            ),
+        );
+        return snap_refused_report(spec, report);
+    }
     let log_level = if privileged {
         crate::applog::Level::Info
     } else {
@@ -2961,6 +3151,29 @@ pub fn run_direct(spec: &RunSpec, path_env: Option<&str>) -> RunReport {
             ),
         );
     }
+    report
+}
+
+/// The answer for a privileged command that is not launched inside a snap:
+/// a failed run (code 1, not pkexec's 126/127, which mean "password refused"
+/// and "no polkit agent" to the callers) whose error output is the
+/// explanation for the person; a command writing into a file gets it there
+/// too, since its caller reads the file.
+fn snap_refused_report(spec: &RunSpec, mut report: RunReport) -> RunReport {
+    let text = crate::self_locate::snap_admin_refused_message();
+    if let RunOutput::File(path) = &spec.output {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(f, "{text}");
+        }
+    }
+    report.outcome = RunOutcome::Failed;
+    report.returncode = Some(1);
+    report.stderr = text.into_bytes();
     report
 }
 
@@ -3356,6 +3569,134 @@ pub fn with_status_icon(icon: &str, msg: &str) -> String {
     }
 }
 
+// ============================================================================
+// Home paths as a person reads them
+// ============================================================================
+
+// A single path from `~`: [`home_tilde`] (above, next to `expand_user`).
+// The sections used to collapse the home each in its own way, and one of
+// them (`path.replace(home, "~")`) turned `/home/uX` into `~X`.
+
+/// [`home_tilde`] for every home path inside a text (a status line, a log
+/// line of the operation window, a message): an occurrence of `home` counts
+/// only as a whole path — not inside another path (`/srv/home/u`,
+/// `file:///home/u`) and not as the start of a longer name (`/home/uX`,
+/// `/home/u.bak`). A full stop or a comma after the path ends it.
+pub fn home_tilde_in_text(text: &str, home: &str) -> String {
+    let h = norm_dir(home);
+    if h.is_empty() || h == "/" || !text.contains(h) {
+        return text.to_string();
+    }
+    let name_char = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | '~' | '/');
+    let mut out = String::with_capacity(text.len());
+    let mut done = 0;
+    let mut from = 0;
+    while let Some(pos) = text[from..].find(h).map(|p| p + from) {
+        let end = pos + h.len();
+        let before_ok = text[..pos]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !name_char(c));
+        let mut after = text[end..].chars();
+        let after_ok = match after.next() {
+            None | Some('/') => true,
+            // "…in /home/u." — the full stop ends the sentence, not the name.
+            Some('.' | ',') => after.next().is_none_or(|c| !name_char(c)),
+            Some(c) => !name_char(c),
+        };
+        if before_ok && after_ok {
+            out.push_str(&text[done..pos]);
+            out.push('~');
+            done = end;
+        }
+        from = end;
+    }
+    out.push_str(&text[done..]);
+    out
+}
+
+/// The home folder of this session (`$HOME`), empty when it is not set.
+pub fn session_home() -> String {
+    std::env::var("HOME").unwrap_or_default()
+}
+
+/// [`home_tilde`] with the home of this session.
+pub fn shown_path(path: &str) -> String {
+    home_tilde(path, &session_home())
+}
+
+/// [`home_tilde_in_text`] with the home of this session.
+pub fn shown_text(text: &str) -> String {
+    home_tilde_in_text(text, &session_home())
+}
+
+#[cfg(test)]
+mod home_paths_shown_tests {
+    use super::*;
+
+    #[test]
+    fn a_path_in_the_home_is_written_from_tilde() {
+        let h = "/home/user";
+        assert_eq!(
+            home_tilde("/home/user/.local/share/Steam", h),
+            "~/.local/share/Steam"
+        );
+        assert_eq!(
+            home_tilde("/home/user/.local/share/fonts", "/home/user/"),
+            "~/.local/share/fonts"
+        );
+        assert_eq!(home_tilde("/home/user", h), "~");
+        assert_eq!(home_tilde("/home/user/", h), "~");
+        // A neighbour with the same start, another person's home, the system.
+        assert_eq!(home_tilde("/home/userX/fonts", h), "/home/userX/fonts");
+        assert_eq!(home_tilde("/home/user.bak", h), "/home/user.bak");
+        assert_eq!(
+            home_tilde("/home/other/.config/conky", h),
+            "/home/other/.config/conky"
+        );
+        assert_eq!(home_tilde("/usr/share/fonts", h), "/usr/share/fonts");
+        assert_eq!(home_tilde("relative/home/user", h), "relative/home/user");
+        // No home or the root as home: nothing to collapse.
+        assert_eq!(home_tilde("/home/user/x", ""), "/home/user/x");
+        assert_eq!(home_tilde("/x/y", "/"), "/x/y");
+    }
+
+    #[test]
+    fn home_paths_inside_a_text() {
+        let h = "/home/u";
+        assert_eq!(
+            home_tilde_in_text("Found: /home/u/.local/share/Steam", h),
+            "Found: ~/.local/share/Steam"
+        );
+        assert_eq!(
+            home_tilde_in_text("copied /home/u/a and “/home/u/b c”; home /home/u.", h),
+            "copied ~/a and “~/b c”; home ~."
+        );
+        assert_eq!(home_tilde_in_text("/home/u", h), "~");
+        assert_eq!(
+            home_tilde_in_text("(/home/u/x), /home/u, y", h),
+            "(~/x), ~, y"
+        );
+        for kept in [
+            "/home/uX/fonts",
+            "/home/u.bak/x",
+            "/home/u-old",
+            "/srv/home/u/x",
+            "file:///home/u/x.png",
+            "/home/other/.config",
+            "no paths at all",
+        ] {
+            assert_eq!(home_tilde_in_text(kept, h), kept);
+        }
+        assert_eq!(
+            home_tilde_in_text("/home/uX and /home/u/x", h),
+            "/home/uX and ~/x"
+        );
+        assert_eq!(home_tilde_in_text("/home/u/x", ""), "/home/u/x");
+        assert_eq!(home_tilde_in_text("/home/u/x", "/"), "/home/u/x");
+    }
+}
+
 #[cfg(test)]
 mod notify_ask_tests {
     use super::*;
@@ -3383,6 +3724,23 @@ mod notify_ask_tests {
             "notify-send: Unknown option --wait"
         ));
         assert!(!notify_send_lacks_actions(""));
+    }
+
+    /// A plain notification goes through notify-send whenever it is there:
+    /// dbus-send's `a{ss}` hints are refused by Plasma and GNOME Shell
+    /// (the «report is copied» notification never showed on Plasma).
+    #[test]
+    fn plain_notification_prefers_notify_send() {
+        let both = |b: &str| Some(format!("/usr/bin/{b}"));
+        let argv = notify_live_argv(&both, "T", "B").unwrap();
+        assert_eq!(argv[0], "/usr/bin/notify-send");
+        assert_eq!(&argv[argv.len() - 2..], ["T", "B"]);
+        let bus_only = |b: &str| (b == "dbus-send").then(|| "/usr/bin/dbus-send".to_string());
+        assert_eq!(
+            notify_live_argv(&bus_only, "T", "B").unwrap()[0],
+            "/usr/bin/dbus-send"
+        );
+        assert_eq!(notify_live_argv(&|_| None, "T", "B"), None);
     }
 }
 
@@ -3538,5 +3896,43 @@ mod trash_tests {
             .unwrap_or(0);
         assert_eq!(infos, 0);
         let _ = fs::remove_dir_all(&base);
+    }
+}
+
+#[cfg(test)]
+mod snap_refusal_tests {
+    use super::*;
+
+    /// A privileged command inside a snap is not launched: a failed run with
+    /// the explanation as its error output (code 1, not pkexec's 126/127,
+    /// whose words would blame the password or the polkit agent), and the
+    /// same line in the output file of a logged run.
+    #[test]
+    fn refused_run_carries_the_words() {
+        let spec = RunSpec {
+            argv: vec!["pkexec".into(), "true".into()],
+            output: RunOutput::Capture,
+            ..RunSpec::default()
+        };
+        let r = snap_refused_report(&spec, RunReport::default());
+        assert_eq!(r.outcome, RunOutcome::Failed);
+        assert_eq!(r.returncode, Some(1));
+        assert_eq!(
+            String::from_utf8(r.stderr).unwrap(),
+            crate::self_locate::snap_admin_refused_message()
+        );
+
+        let log =
+            std::env::temp_dir().join(format!("rexon-snap-refused-{}.log", std::process::id()));
+        let _ = std::fs::remove_file(&log);
+        let spec = RunSpec {
+            argv: vec!["pkexec".into(), "true".into()],
+            output: RunOutput::File(log.to_string_lossy().into_owned()),
+            ..RunSpec::default()
+        };
+        snap_refused_report(&spec, RunReport::default());
+        let text = std::fs::read_to_string(&log).unwrap();
+        let _ = std::fs::remove_file(&log);
+        assert!(text.contains(&crate::self_locate::snap_admin_refused_message()));
     }
 }

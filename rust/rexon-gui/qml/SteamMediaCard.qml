@@ -22,7 +22,9 @@ Item {
     property var sty: ({})
     property int thumbWidth: 176
     property int thumbHeight: 110
-    property int titleElideWidth: 154
+    /// Lines the title may take: 2 when the grid made room for a second line
+    /// (some title of the grid does not fit one line of its card).
+    property int titleLines: 1
 
     property string title: ""
     property string poster: ""
@@ -77,6 +79,9 @@ Item {
     /// The focus is on the card or on its own magnifier (the next Tab stop):
     /// the card is still the one being looked at.
     readonly property bool focusInside: card.activeFocus || zoom.activeFocus
+    /// The focus frame: the same, from the keyboard only (`RexonKeyFocus.qml`).
+    readonly property RexonKeyFocus keyFocus: RexonKeyFocus { target: card }
+    readonly property bool frameShown: card.keyFocus.shown || zoom.keyFocus.shown
     onFocusInsideChanged: card.hoverMoved(hover.hovered || card.focusInside)
 
     /// Whether `item` lies inside this card.
@@ -105,9 +110,9 @@ Item {
         color: card.selected ? card.sty.card.selectedBackground
                              : card.sty.card.background
         // The focus frame is the focus chain, not a decoration: always visible
-        // while the card has the focus.
-        border.width: card.focusInside ? 2 : 1
-        border.color: card.focusInside
+        // while the keyboard has put the focus on the card.
+        border.width: card.frameShown ? 2 : 1
+        border.color: card.frameShown
                       ? card.pal.accent
                       : card.selected
                       ? (hover.hovered ? card.sty.card.selectedHover
@@ -134,6 +139,7 @@ Item {
         }
 
         ColumnLayout {
+            id: cardBody
             anchors.fill: parent
             anchors.margins: card.sty.card.margin
             spacing: card.sty.card.spacing
@@ -180,15 +186,18 @@ Item {
                 Layout.fillWidth: true
                 spacing: 4
                 RexonText {
-                    // The elision width is set by the core: otherwise a long name would
-                    // push the star apart.
+                    // The title takes the whole width of the card, the marks after it
+                    // stand at its end: a wide window shows a long title whole. Only a
+                    // card really too narrow cuts it — then the tool tip says it whole.
+                    id: titleText
                     Layout.fillWidth: true
-                    Layout.maximumWidth: card.titleElideWidth
                     text: card.title
                     color: card.pal.text_primary
+                    wrapMode: card.titleLines > 1 ? Text.Wrap : Text.NoWrap
+                    maximumLineCount: card.titleLines
                     elide: Text.ElideRight
                     ToolTip.text: card.title
-                    ToolTip.visible: nameHover.hovered
+                    ToolTip.visible: nameHover.hovered && titleText.truncated
                     HoverHandler { id: nameHover }
                 }
                 RexonText {
@@ -231,18 +240,26 @@ Item {
             }
 
             RexonText {
+                id: noteText
                 Layout.fillWidth: true
                 visible: card.note !== ""
                 text: card.note
                 color: card.pal.text_secondary
                 font.pixelSize: 11
                 elide: Text.ElideRight
+                ToolTip.text: card.note
+                ToolTip.visible: noteHover.hovered && noteText.truncated
+                HoverHandler { id: noteHover }
             }
 
             Rectangle {
                 Layout.fillWidth: false
                 visible: card.badge !== ""
-                implicitWidth: Math.min(card.thumbWidth, badgeText.implicitWidth + 14)
+                // As wide as its text, up to the whole width of the card (not of
+                // the picture): a sale's name is read whole wherever the card
+                // has room; a card really too narrow cuts it, and the tool tip
+                // says it whole.
+                implicitWidth: Math.min(cardBody.width, badgeText.implicitWidth + 14)
                 implicitHeight: badgeText.implicitHeight + 2
                 radius: 7
                 color: card.badgeBackground
@@ -254,8 +271,9 @@ Item {
                     color: card.badgeColor
                     font.pixelSize: 11
                     elide: Text.ElideRight
-                    ToolTip.text: card.badgeTooltip
-                    ToolTip.visible: badgeHover.hovered && card.badgeTooltip !== ""
+                    ToolTip.text: badgeText.truncated ? card.badge : card.badgeTooltip
+                    ToolTip.visible: badgeHover.hovered
+                                     && (badgeText.truncated || card.badgeTooltip !== "")
                     HoverHandler { id: badgeHover }
                 }
             }

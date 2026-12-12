@@ -22,7 +22,9 @@
 #include <QtCore/QSet>
 #include <QtCore/QUrl>
 #include <QtCore/QVariant>
+#include <QtGui/QFont>
 #include <QtGui/QFontDatabase>
+#include <QtGui/QFontInfo>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QStyleHints>
@@ -1024,7 +1026,61 @@ extern "C" bool rexon_add_emoji_fallback_font(const char* path, std::size_t len)
     if (id < 0)
         return false;
     const QStringList families = QFontDatabase::applicationFontFamilies(id);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
     for (const QString& family : families)
         QFontDatabase::addApplicationEmojiFontFamily(family);
+#else
+    // Before Qt 6.9 there is no emoji font as such: the same substitute as
+    // for a system emoji font (below).
+    if (!families.isEmpty()) {
+        const QByteArray family = families.first().toUtf8();
+        rexon_prefer_emoji_family(family.constData(), static_cast<std::size_t>(family.size()));
+    }
+#endif
     return !families.isEmpty();
+}
+
+extern "C" bool rexon_emoji_family_needs_preferring()
+{
+    return QT_VERSION < QT_VERSION_CHECK(6, 9, 0);
+}
+
+// Qt before 6.9 has no emoji font of its own: a character the interface font
+// lacks goes to the system fallback list, and there monochrome symbol fonts
+// (Noto Sans Symbols 2, DejaVu Sans) come before the colour one — a gear,
+// a monitor, a picture, a gamepad came out black (Debian 13, Qt 6.8.2,
+// checked 07.12.2026). A substitute of the interface family is asked BEFORE
+// that list (QFontDatabasePrivate::load: familyList() puts QFont::substitutes
+// into fallBackFamilies, loadEngine() puts them ahead of fallbacksForFamily),
+// and only for characters the interface font itself lacks: digits, ™, ©,
+// dashes stay where they were.
+//
+// Not addApplicationFallbackFontFamily(Script_Common): when the requested
+// family is a name no font carries (the generic "Sans Serif" of a session
+// without a platform theme), findFont() takes the FIRST fallback as the font
+// itself, and spaces, digits and ™ came from the emoji font. For the same
+// reason a generic interface family is first replaced by the family it
+// resolves to: a substitute of "Sans Serif" would be taken as the font too.
+extern "C" bool rexon_prefer_emoji_family(const char* family, std::size_t len)
+{
+#if QT_VERSION < QT_VERSION_CHECK(6, 9, 0)
+    if (QGuiApplication::instance() == nullptr)
+        return false;
+    const QString emoji = QString::fromUtf8(family, static_cast<qsizetype>(len));
+    QFont app = QGuiApplication::font();
+    const QString resolved = QFontInfo(app).family();
+    if (emoji.isEmpty() || resolved.isEmpty() || resolved == emoji)
+        return false;
+    if (!app.families().contains(resolved)) {
+        app.setFamilies({resolved});
+        QGuiApplication::setFont(app);
+    }
+    if (!QFont::substitutes(resolved).contains(emoji))
+        QFont::insertSubstitution(resolved, emoji);
+    return true;
+#else
+    Q_UNUSED(family);
+    Q_UNUSED(len);
+    return false;
+#endif
 }

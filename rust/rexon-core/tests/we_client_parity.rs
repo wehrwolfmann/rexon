@@ -59,7 +59,9 @@ fn binary_candidate_order() {
         })
         .collect();
 
-    let got: Vec<(String, String)> = wc::daemon_binary_candidates(PKG, HOME)
+    // The `_in` form: the live form also reads `$XDG_DATA_HOME` and
+    // `$FLATPAK_USER_DIR` of whoever runs the check.
+    let got: Vec<(String, String)> = wc::daemon_binary_candidates_in(PKG, HOME, wc::ENGINE_DIR)
         .into_iter()
         .map(|c| match c {
             wc::DaemonCandidate::File(p) => ("isfile".to_string(), p),
@@ -866,14 +868,29 @@ fn engine_watch_targets_cover_the_system_layout() {
 /// `open-wallpaper-engine`).
 #[test]
 fn engine_layouts_order_and_paths() {
-    let l = wc::engine_layouts();
-    assert_eq!(l.len(), 2);
+    let l = wc::engine_layouts_in("/home/u/.local/share/flatpak", wc::ENGINE_DIR);
+    assert_eq!(l.len(), 4);
     assert_eq!(l[0].kind, wc::EngineKind::System);
     assert_eq!(l[0].daemon, "/usr/bin/waywallen");
     assert_eq!(l[0].plugins_dir(), "/usr/share/waywallen/plugins");
-    assert_eq!(l[1].kind, wc::EngineKind::Bundled);
-    assert_eq!(l[1].daemon, "/usr/lib/rexon/engine/waywallen.AppImage");
-    assert_eq!(l[1].plugins_dir(), "/usr/lib/rexon/engine/plugins");
+    assert_eq!(l[1].kind, wc::EngineKind::Flatpak);
+    assert_eq!(
+        l[1].daemon,
+        "/home/u/.local/share/flatpak/exports/bin/org.waywallen.waywallen"
+    );
+    assert_eq!(
+        l[1].plugins_dir(),
+        "/home/u/.local/share/flatpak/app/org.waywallen.waywallen/current/active/files/share/waywallen/plugins"
+    );
+    assert_eq!(l[2].kind, wc::EngineKind::Flatpak);
+    assert_eq!(
+        l[2].daemon,
+        "/var/lib/flatpak/exports/bin/org.waywallen.waywallen"
+    );
+    assert_eq!(l[3].kind, wc::EngineKind::Bundled);
+    assert_eq!(l[3].daemon, "/usr/lib/rexon/engine/waywallen.AppImage");
+    assert_eq!(l[3].plugins_dir(), "/usr/lib/rexon/engine/plugins");
+    assert_eq!(wc::engine_layouts().len(), 4);
     assert_eq!(
         wc::layout_of(&l, "/usr/bin/waywallen").map(|x| x.kind),
         Some(wc::EngineKind::System)
@@ -2445,4 +2462,173 @@ fn transport_error_toast_once_per_outage() {
         gate.on_error(refused),
         "повторное подключение без ошибок ничего не ломает"
     );
+}
+
+/// The Flathub app: where its per-user installation is, which path is its
+/// daemon, that its sandbox gets no `--plugin` with a host path and a host
+/// daemon gets none of its plugins, and that it comes after the system
+/// package and before the bundled set.
+#[test]
+fn flatpak_engine_layout() {
+    assert_eq!(
+        wc::flatpak_user_installation(None, None, "/home/u"),
+        "/home/u/.local/share/flatpak"
+    );
+    assert_eq!(
+        wc::flatpak_user_installation(None, Some("/x/data"), "/home/u"),
+        "/x/data/flatpak"
+    );
+    assert_eq!(
+        wc::flatpak_user_installation(Some("/f/"), Some("/x/data"), "/home/u"),
+        "/f"
+    );
+    let launcher = wc::flatpak_launcher_path("/home/u/.local/share/flatpak");
+    assert!(wc::is_flatpak_daemon(&launcher));
+    // The launcher after links.
+    assert!(wc::is_flatpak_daemon(
+        "/home/u/.local/share/flatpak/app/org.waywallen.waywallen/x86_64/stable/abc/export/bin/org.waywallen.waywallen"
+    ));
+    assert!(!wc::is_flatpak_daemon("/usr/bin/waywallen"));
+
+    let flatpak = wc::EngineLayout::flatpak_in("/home/u/.local/share/flatpak");
+    let system = wc::EngineLayout::system_in(wc::SYSTEM_DAEMON, wc::SYSTEM_ENGINE_DIR);
+    let bundled = wc::EngineLayout::bundled_in(wc::ENGINE_DIR);
+    let all = [system.clone(), flatpak.clone(), bundled.clone()];
+    assert_eq!(wc::plugin_root_for(&all, Some(&launcher)), None);
+    assert_eq!(
+        wc::plugin_root_for(&[flatpak.clone()], Some("/opt/waywallen-bin/AppRun")),
+        None
+    );
+    assert_eq!(
+        wc::plugin_root_for(&all, Some("/usr/bin/waywallen")).as_deref(),
+        Some(wc::ENGINE_DIR)
+    );
+    assert_eq!(
+        wc::engine_kind_of(&all, &launcher),
+        Some(wc::EngineKind::Flatpak)
+    );
+    assert_eq!(
+        wc::engine_kind_of(&all, "/usr/bin/waywallen"),
+        Some(wc::EngineKind::System)
+    );
+    assert_eq!(
+        wc::engine_kind_of(&all, "/home/u/.local/bin/waywallen"),
+        None
+    );
+
+    // An update swaps the app's `active` link: that is what is watched.
+    let t = wc::engine_watch_targets(&flatpak, &["x".to_string()]);
+    assert_eq!(t.len(), 1, "{t:?}");
+    assert_eq!(
+        t[0].dir,
+        "/home/u/.local/share/flatpak/app/org.waywallen.waywallen/current"
+    );
+    assert_eq!(t[0].names, vec!["active".to_string()]);
+
+    // System package → Flatpak → bundled; the first one present runs.
+    const ENGINE: &str = "/opt/test-engine";
+    let user = wc::flatpak_launcher_path(&format!("{HOME}/.local/share/flatpak"));
+    let sys_flatpak = wc::flatpak_launcher_path(wc::FLATPAK_SYSTEM_INSTALLATION);
+    let packaged = wc::engine_appimage_path(ENGINE);
+    let mut fs = FakeFs {
+        exec_files: vec![packaged.clone(), sys_flatpak.clone(), user.clone()],
+        which: None,
+    };
+    assert_eq!(
+        wc::find_daemon_binary_in(&mut fs, PKG, HOME, ENGINE),
+        Some(user.clone())
+    );
+    let mut fs = FakeFs {
+        exec_files: vec![packaged.clone(), sys_flatpak.clone()],
+        which: None,
+    };
+    assert_eq!(
+        wc::find_daemon_binary_in(&mut fs, PKG, HOME, ENGINE),
+        Some(sys_flatpak)
+    );
+    let mut fs = FakeFs {
+        exec_files: vec![packaged, user, wc::SYSTEM_DAEMON.to_string()],
+        which: None,
+    };
+    assert_eq!(
+        wc::find_daemon_binary_in(&mut fs, PKG, HOME, ENGINE),
+        Some(wc::SYSTEM_DAEMON.to_string())
+    );
+}
+
+/// What the Flathub engine's sandbox can open: the permissions as
+/// `flatpak info --show-permissions` prints them (overrides included), the
+/// XDG folders from `user-dirs.dirs`, `!` taking an entry back.
+#[test]
+fn flatpak_sandbox_visible_folders() {
+    let perms = "[Context]\nshared=ipc;network;\n\
+filesystems=xdg-pictures:ro;xdg-videos:ro;~/.local/share/Steam;~/snap/steam;~/.steam;\
+xdg-run/waywallen:create;xdg-config/kdeglobals:ro;~/.var/app/com.valvesoftware.Steam/data/Steam;\n\
+\n[Session Bus Policy]\norg.kde.StatusNotifierWatcher=talk\n";
+    let dirs = "XDG_PICTURES_DIR=\"$HOME/Изображения\"\nXDG_VIDEOS_DIR=\"$HOME/\"\n";
+    let roots = wc::flatpak_visible_roots(perms, "/home/u", Some(dirs));
+    let sees = |p: &str| wc::flatpak_sees_path(&roots, p);
+    assert!(sees("/home/u/Изображения/Wallpapers"), "{roots:?}");
+    // An unset XDG folder is the English default, as Flatpak has it.
+    assert!(sees("/home/u/Videos/loop.mp4"), "{roots:?}");
+    assert!(sees(
+        "/home/u/.local/share/Steam/steamapps/workshop/content/431960"
+    ));
+    assert!(sees(
+        "/home/u/.steam/steam/steamapps/workshop/content/431960"
+    ));
+    assert!(sees(
+        "/home/u/.var/app/com.valvesoftware.Steam/data/Steam/steamapps"
+    ));
+    assert!(sees("/home/u/.var/app/org.waywallen.waywallen/data/x"));
+    assert!(sees("/home/u/.config/kdeglobals"));
+    assert!(!sees("/home/u/.config"));
+    assert!(!sees("/home/u/Загрузки/обои"));
+    assert!(!sees("/home/u/.local/share/rexon/wallpapers"));
+    assert!(!sees("/run/user/1000/waywallen"));
+    assert!(!sees("/home/u/Изображения2"), "only whole components");
+
+    // An override for one folder, then taking the Videos folder away.
+    let more = format!("{perms}filesystems=/mnt/walls:ro;!xdg-videos;\n");
+    let roots = wc::flatpak_visible_roots(&more, "/home/u", Some(dirs));
+    assert!(wc::flatpak_sees_path(&roots, "/mnt/walls/a"));
+    assert!(!wc::flatpak_sees_path(&roots, "/home/u/Videos/a"));
+    // home and host.
+    let roots = wc::flatpak_visible_roots("filesystems=home;", "/home/u", None);
+    assert!(wc::flatpak_sees_path(&roots, "/home/u/Загрузки"));
+    assert!(!wc::flatpak_sees_path(&roots, "/mnt/x"));
+    let roots = wc::flatpak_visible_roots("filesystems=host;", "/home/u", None);
+    assert!(wc::flatpak_sees_path(&roots, "/mnt/x"));
+    let roots = wc::flatpak_visible_roots("filesystems=host-os;", "/home/u", None);
+    assert!(!wc::flatpak_sees_path(&roots, "/usr/share"));
+
+    assert_eq!(
+        wc::xdg_user_dir(
+            "XDG_DOWNLOAD_DIR=\"$HOME/Загрузки\"\n",
+            "DOWNLOAD",
+            "/home/u"
+        )
+        .as_deref(),
+        Some("/home/u/Загрузки")
+    );
+    assert_eq!(
+        wc::flatpak_data_home("/home/u/"),
+        "/home/u/.var/app/org.waywallen.waywallen/data"
+    );
+    assert!(wc::flatpak_library_out_of_reach_message("/x/y").contains("/x/y"));
+}
+
+/// The Flathub engine shows scenes through output clients of the host: on
+/// Plasma, GNOME and any X11 desktop; not on Wayland desktops that draw
+/// wallpapers through layer-shell.
+#[test]
+fn flatpak_engine_output_by_desktop() {
+    assert!(wc::flatpak_engine_outputs("KDE", true));
+    assert!(wc::flatpak_engine_outputs("ubuntu:GNOME", true));
+    assert!(wc::flatpak_engine_outputs("MATE", false));
+    assert!(wc::flatpak_engine_outputs("Hyprland", false));
+    assert!(!wc::flatpak_engine_outputs("Hyprland", true));
+    assert!(!wc::flatpak_engine_outputs("sway", true));
+    assert!(!wc::flatpak_engine_outputs("X-Cinnamon", true));
+    assert!(!wc::flatpak_engine_outputs("", true));
 }

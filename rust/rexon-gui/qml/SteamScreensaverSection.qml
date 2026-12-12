@@ -50,7 +50,7 @@ Rectangle {
     /// Answer of `actions.choices()`: options, limits, hints, card sizes.
     property var ch: ({ modes: [], logos: [], intervalMin: 4, intervalMax: 60, howTo: "", restartHint: "",
                         thumbWidth: 176, thumbHeight: 110, cardWidth: 200, heroWidth: 400, heroHeight: 250,
-                        titleElideWidth: 154, showText: "", slideshowKey: "steam-gameslideshow",
+                        showText: "", slideshowKey: "steam-gameslideshow",
                         bounceKey: "rexon:bounce", steamInterval: 20 })
     /// Answer of `actions.status()`.
     property var st: ({ steamFound: false, installed: false, foreign: false, text: "", options: {}, updated: 0, roots: [],
@@ -449,7 +449,9 @@ Rectangle {
     radius: section.sty.group.radius
     implicitHeight: body.implicitHeight + 2 * (section.sty.group.marginV + border.width)
 
-    readonly property real labelWidth: 220
+    /// Width of the middle column of the large card when the settings
+    /// stand to its right.
+    readonly property real infoWidth: 380
     readonly property var logoInfo: section.ch.logos.find(m => m.key === section.logo) || {}
 
     ColumnLayout {
@@ -475,22 +477,37 @@ Rectangle {
         }
 
         // ── State ─────────────────────────────────────────────────────
-        RexonText {
-            objectName: "screensaverStatus"
+        // The date stands on the line of the state: one line less, so the
+        // page fits the window.
+        RowLayout {
             Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            color: section.pal.text_primary
-            font.bold: true
-            text: section.st.text
-        }
-        RexonText {
-            Layout.fillWidth: true
-            visible: section.st.installed && section.st.updated > 0
-            color: section.pal.text_secondary
-            text: bidi.arg(qsTranslate("rexon", "Updated: %1"), new Date(section.st.updated * 1000).toLocaleDateString(Qt.locale(), Locale.ShortFormat))
+            spacing: 16
+            RexonText {
+                objectName: "screensaverStatus"
+                Layout.fillWidth: !updatedLabel.visible
+                Layout.maximumWidth: implicitWidth
+                wrapMode: Text.WordWrap
+                color: section.pal.text_primary
+                font.bold: true
+                text: section.st.text
+            }
+            RexonText {
+                id: updatedLabel
+                visible: section.st.installed && section.st.updated > 0
+                color: section.pal.text_secondary
+                text: bidi.arg(qsTranslate("rexon", "Updated: %1"), new Date(section.st.updated * 1000).toLocaleDateString(Qt.locale(), Locale.ShortFormat))
+            }
+            Item { Layout.fillWidth: true }
         }
 
         // ── Large card of the selected screensaver ────────────────────
+        // Three columns, so the whole page fits a maximized window on a
+        // 1920×1080 screen without scrolling (the settings used to stand
+        // under the card and pushed the page to ~125 % of the height):
+        // the picture; the name, the state, the hint and the buttons one
+        // under another; on the right the Rexon settings of the card (the
+        // game slideshow's extras, the bouncing logo's choice, the clock).
+        // A card without settings gives the middle column the whole width.
         Rectangle {
             objectName: "screensaverHero"
             Layout.fillWidth: true
@@ -545,8 +562,13 @@ Rectangle {
                     }
                 }
 
+                // ── Name, state, hint, buttons ──────────────────────────
                 ColumnLayout {
-                    Layout.fillWidth: true
+                    // Left: a column narrower than its cell is centred otherwise.
+                    Layout.alignment: Qt.AlignTop | Qt.AlignLeft
+                    Layout.fillWidth: !section.selectedHasSettings
+                    Layout.preferredWidth: section.selectedHasSettings ? section.infoWidth : -1
+                    Layout.maximumWidth: section.selectedHasSettings ? section.infoWidth : Number.POSITIVE_INFINITY
                     spacing: 7
 
                     RexonText {
@@ -567,6 +589,7 @@ Rectangle {
                     RexonText {
                         objectName: "screensaverHint"
                         Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignLeft
                         text: section.plan.hint !== "" ? section.plan.hint
                               : section.selected ? section.selected.hint : ""
                         color: section.pal.text_secondary
@@ -580,14 +603,16 @@ Rectangle {
                         color: section.pal.text_secondary
                         wrapMode: Text.WordWrap
                     }
-                    Item { Layout.fillHeight: true }
 
-                    RowLayout {
-                        spacing: 10
+                    // One under another, at the start of the column.
+                    ColumnLayout {
+                        Layout.topMargin: 4
+                        spacing: 8
                         RexonButton {
                             objectName: "screensaverShow"
                             pal: section.pal
-                            enabled: !section.showBusy
+                            // Nothing chosen — nothing to show: the press did nothing at all.
+                            enabled: !section.showBusy && !!section.selected
                             text: section.ch.showText
                             onClicked: section.showFullScreen()
                         }
@@ -599,7 +624,7 @@ Rectangle {
                             enabled: section.st.steamFound && !section.busy
                             text: section.plan.button
                             ToolTip.visible: hovered && section.plan.action === "update"
-                            ToolTip.text: qsTranslate("rexon", "Collects fresh artwork and screenshots and applies the settings above.")
+                            ToolTip.text: qsTranslate("rexon", "Collects fresh artwork and screenshots and applies these settings.")
                             onClicked: section.install()
                         }
                         RexonDangerButton {
@@ -611,7 +636,6 @@ Rectangle {
                                                         : section.plan.remove
                             onClicked: section.remove()
                         }
-                        Item { Layout.fillWidth: true }
                     }
 
                     RexonText {
@@ -624,135 +648,138 @@ Rectangle {
                               : section.plan.note
                     }
                 }
-            }
-        }
 
-        // ── Rexon settings ────────────────────────────────────────────
-        // The Steam game slideshow: extras Steam's own slideshow lacks — what
-        // to show, how often to change the picture (+ the clock below).
-        ColumnLayout {
-            Layout.fillWidth: true
-            visible: section.selectedKey === section.ch.slideshowKey
-            enabled: !section.busy
-            spacing: section.sty.group.spacing
+                Rectangle {
+                    visible: section.selectedHasSettings
+                    Layout.fillHeight: true
+                    implicitWidth: 1
+                    color: section.sty.card.border
+                }
 
-            RexonText {
-                Layout.fillWidth: true
-                text: qsTranslate("rexon", "Extra settings from Rexon")
-                color: section.pal.text_primary
-                font.bold: true
-            }
-            RexonText {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                color: section.pal.text_secondary
-                text: bidi.arg(qsTranslate("rexon", "Steam's own slideshow has none of these. With Steam's values — a new picture every %1 s, the clock on, game artwork and screenshots — Rexon installs nothing. Change any of them and Rexon makes its own copy of the slideshow for Steam."), section.ch.steamInterval)
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: section.labelWidth + 8
-                spacing: 16
-                RexonCheckBox {
-                    objectName: "screensaverGameArt"
-                    pal: section.pal
-                    text: qsTranslate("rexon", "Game artwork")
-                    // Something has to be shown: the last one stays on.
-                    enabled: !section.gameArt || section.screenshots
-                    checked: section.gameArt
-                    onToggled: section.gameArt = checked
-                }
-                RexonCheckBox {
-                    objectName: "screensaverShots"
-                    pal: section.pal
-                    text: qsTranslate("rexon", "My screenshots")
-                    enabled: !section.screenshots || section.gameArt
-                    checked: section.screenshots
-                    onToggled: section.screenshots = checked
-                }
-                Item { Layout.fillWidth: true }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                RexonText {
-                    Layout.preferredWidth: section.labelWidth
-                    text: qsTranslate("rexon", "Next picture every:")
-                    color: section.pal.text_primary
-                }
-                RexonSlider {
-                    objectName: "screensaverInterval"
+                // ── Rexon settings of the card ──────────────────────────
+                ColumnLayout {
+                    objectName: "screensaverSettings"
+                    Layout.alignment: Qt.AlignTop | Qt.AlignLeft
                     Layout.fillWidth: true
-                    pal: section.pal
-                    from: section.ch.intervalMin
-                    to: section.ch.intervalMax
-                    stepSize: 1
-                    value: section.interval
-                    onMoved: section.interval = Math.round(value)
-                }
-                RexonText {
-                    Layout.preferredWidth: 140
-                    text: section.interval === section.ch.steamInterval
-                          ? bidi.arg(qsTranslate("rexon", "%1 s (as in Steam)"), section.interval)
-                          : bidi.arg(qsTranslate("rexon", "%1 s"), section.interval)
-                    color: section.pal.text_secondary
-                }
-            }
-            RexonText {
-                Layout.fillWidth: true
-                Layout.leftMargin: section.labelWidth + 8
-                visible: text !== ""
-                wrapMode: Text.WordWrap
-                color: section.pal.text_secondary
-                text: section.scanBusy ? qsTranslate("rexon", "Looking for pictures in Steam…") : section.foundText
-            }
-        }
+                    visible: section.selectedHasSettings
+                    enabled: !section.busy
+                    spacing: section.sty.group.spacing
 
-        // Bouncing logo: whose.
-        RowLayout {
-            Layout.fillWidth: true
-            visible: section.selectedKey === section.ch.bounceKey
-            enabled: !section.busy
-            spacing: 8
-            RexonText {
-                Layout.preferredWidth: section.labelWidth
-                text: qsTranslate("rexon", "Logo:")
-                color: section.pal.text_primary
-            }
-            RexonComboBox {
-                id: logoCombo
-                objectName: "screensaverLogo"
-                Layout.fillWidth: true
-                pal: section.pal
-                textRole: "label"
-                valueRole: "key"
-                model: section.ch.logos
-                selectedValue: section.logo
-                onActivated: section.logo = logoCombo.currentValue
-            }
-        }
-        RexonText {
-            Layout.fillWidth: true
-            Layout.leftMargin: section.labelWidth + 8
-            visible: section.selectedKey === section.ch.bounceKey
-            wrapMode: Text.WordWrap
-            color: section.pal.text_secondary
-            text: section.logoInfo.hint || ""
-        }
+                    // The Steam game slideshow: extras Steam's own slideshow
+                    // lacks — what to show, how often to change the picture.
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: section.selectedKey === section.ch.slideshowKey
+                        spacing: section.sty.group.spacing
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: section.labelWidth + 8
-            visible: section.selectedHasSettings
-            enabled: !section.busy
-            RexonCheckBox {
-                objectName: "screensaverClock"
-                pal: section.pal
-                text: qsTranslate("rexon", "Show the clock")
-                checked: section.clock
-                onToggled: section.clock = checked
+                        RexonText {
+                            Layout.fillWidth: true
+                            text: qsTranslate("rexon", "Extra settings from Rexon")
+                            color: section.pal.text_primary
+                            font.bold: true
+                        }
+                        RexonText {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: section.pal.text_secondary
+                            text: bidi.arg(qsTranslate("rexon", "Steam's own slideshow has none of these. With Steam's values — a new picture every %1 s, the clock on, game artwork and screenshots — Rexon installs nothing. Change any of them and Rexon makes its own copy of the slideshow for Steam."), section.ch.steamInterval)
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 16
+                            RexonCheckBox {
+                                objectName: "screensaverGameArt"
+                                pal: section.pal
+                                text: qsTranslate("rexon", "Game artwork")
+                                // Something has to be shown: the last one stays on.
+                                enabled: !section.gameArt || section.screenshots
+                                checked: section.gameArt
+                                onToggled: section.gameArt = checked
+                            }
+                            RexonCheckBox {
+                                objectName: "screensaverShots"
+                                pal: section.pal
+                                text: qsTranslate("rexon", "My screenshots")
+                                enabled: !section.screenshots || section.gameArt
+                                checked: section.screenshots
+                                onToggled: section.screenshots = checked
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            RexonText {
+                                text: qsTranslate("rexon", "Next picture every:")
+                                color: section.pal.text_primary
+                            }
+                            RexonSlider {
+                                // The label is the text before the slider, not its own.
+                                Accessible.name: qsTranslate("rexon", "Next picture every:")
+                                objectName: "screensaverInterval"
+                                Layout.fillWidth: true
+                                pal: section.pal
+                                from: section.ch.intervalMin
+                                to: section.ch.intervalMax
+                                stepSize: 1
+                                value: section.interval
+                                onMoved: section.interval = Math.round(value)
+                            }
+                            RexonText {
+                                Layout.preferredWidth: 140
+                                text: section.interval === section.ch.steamInterval
+                                      ? bidi.arg(qsTranslate("rexon", "%1 s (as in Steam)"), section.interval)
+                                      : bidi.arg(qsTranslate("rexon", "%1 s"), section.interval)
+                                color: section.pal.text_secondary
+                            }
+                        }
+                        RexonText {
+                            Layout.fillWidth: true
+                            visible: text !== ""
+                            wrapMode: Text.WordWrap
+                            color: section.pal.text_secondary
+                            text: section.scanBusy ? qsTranslate("rexon", "Looking for pictures in Steam…") : section.foundText
+                        }
+                    }
+
+                    // Bouncing logo: whose.
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: section.selectedKey === section.ch.bounceKey
+                        spacing: 8
+                        RexonText {
+                            text: qsTranslate("rexon", "Logo:")
+                            color: section.pal.text_primary
+                        }
+                        RexonComboBox {
+                            id: logoCombo
+                            objectName: "screensaverLogo"
+                            Layout.fillWidth: true
+                            pal: section.pal
+                            textRole: "label"
+                            valueRole: "key"
+                            model: section.ch.logos
+                            selectedValue: section.logo
+                            onActivated: section.logo = logoCombo.currentValue
+                        }
+                    }
+                    RexonText {
+                        Layout.fillWidth: true
+                        visible: section.selectedKey === section.ch.bounceKey && text !== ""
+                        wrapMode: Text.WordWrap
+                        color: section.pal.text_secondary
+                        text: section.logoInfo.hint || ""
+                    }
+
+                    RexonCheckBox {
+                        objectName: "screensaverClock"
+                        pal: section.pal
+                        text: qsTranslate("rexon", "Show the clock")
+                        checked: section.clock
+                        onToggled: section.clock = checked
+                    }
+                }
             }
-            Item { Layout.fillWidth: true }
         }
 
         // ── Card grid ─────────────────────────────────────────────────
@@ -766,8 +793,16 @@ Rectangle {
             // same rule as the «Video splash» grid.
             readonly property int columns: Math.max(1, Math.floor(width / (section.ch.cardWidth + section.sty.card.gap)))
             cellWidth: Math.max(section.ch.cardWidth + section.sty.card.gap, Math.floor(width / columns))
-            cellHeight: section.ch.thumbHeight + 96
+            // A title too long for one line of its card gets a second one: the
+            // whole row grows by a line then, so the cards keep one height.
+            readonly property int titleRoom: cellWidth - section.sty.card.gap - 2 * section.sty.card.margin
+            readonly property bool twoLineTitles: section.cards.some(
+                c => titleMetrics.advanceWidth(c.title) > grid.titleRoom)
+            cellHeight: section.ch.thumbHeight + 96 + (twoLineTitles ? Math.ceil(titleMetrics.height) : 0)
             model: section.cards
+
+            // The font of the card titles (RexonText's, the application one).
+            FontMetrics { id: titleMetrics }
 
             delegate: SteamMediaCard {
                 id: ssCard
@@ -779,7 +814,7 @@ Rectangle {
                 sty: section.sty
                 thumbWidth: section.ch.thumbWidth
                 thumbHeight: section.ch.thumbHeight
-                titleElideWidth: section.ch.titleElideWidth
+                titleLines: grid.twoLineTitles ? 2 : 1
                 title: ssCard.modelData.title
                 note: ssCard.modelData.state
                 poster: section.thumbOf(ssCard.modelData)

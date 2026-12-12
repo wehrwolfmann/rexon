@@ -126,7 +126,7 @@ pub mod qobject {
                     READ = catalog_debounce_ms, CONSTANT)]
         // ── Search suggestions ──────────────────────────────────────────
         #[qproperty(i32, suggest_debounce_ms, cxx_name = "suggestDebounceMs",
-                    READ = suggest_debounce_ms, CONSTANT)]
+                    READ = suggest_debounce_ms, NOTIFY = chrome_changed)]
         #[qproperty(i32, suggest_row_height, cxx_name = "suggestRowHeight",
                     READ = suggest_row_height, CONSTANT)]
         #[qproperty(i32, suggest_thumb_width, cxx_name = "suggestThumbWidth",
@@ -393,6 +393,11 @@ pub mod qobject {
         /// (empty — nothing can be installed now).
         #[qproperty(QString, detail_partial, cxx_name = "detailPartial",
                     READ = detail_partial, NOTIFY = detail_changed)]
+        /// A warning under the title of the opened item, in the warning
+        /// colour: a Conky widget whose paths Rexon repaired
+        /// (`de_apply::conky_repairs_note`). Empty — none.
+        #[qproperty(QString, detail_warning, cxx_name = "detailWarning",
+                    READ = detail_warning, NOTIFY = detail_changed)]
         #[qproperty(QString, detail_partial_fix, cxx_name = "detailPartialFix",
                     READ = detail_partial_fix, NOTIFY = detail_changed)]
         #[qproperty(bool, detail_is_local, cxx_name = "detailIsLocal",
@@ -559,7 +564,19 @@ pub mod qobject {
         #[qproperty(bool, comments_blocked, cxx_name = "commentsBlocked",
                     READ = comments_blocked, NOTIFY = comments_changed)]
         #[qproperty(QString, comments_blocked_text, cxx_name = "commentsBlockedText",
-                    READ = comments_blocked_text, CONSTANT)]
+                    READ = comments_blocked_text, NOTIFY = comments_changed)]
+        // A site that shows comments only to its members (Wallhaven): offer to
+        // sign in / to sign out.
+        #[qproperty(bool, comments_sign_in, cxx_name = "commentsSignIn",
+                    READ = comments_sign_in, NOTIFY = comments_changed)]
+        #[qproperty(bool, comments_signed_in, cxx_name = "commentsSignedIn",
+                    READ = comments_signed_in, NOTIFY = comments_changed)]
+        #[qproperty(QString, sign_in_text, cxx_name = "signInText",
+                    READ = sign_in_text, CONSTANT)]
+        #[qproperty(QString, sign_out_text, cxx_name = "signOutText",
+                    READ = sign_out_text, CONSTANT)]
+        #[qproperty(QString, site_comments_text, cxx_name = "siteCommentsText",
+                    READ = site_comments_text, CONSTANT)]
         // "📄 More" on the package tile.
         #[qproperty(QString, aur_details_text, cxx_name = "aurDetailsText",
                     READ = aur_details_text, CONSTANT)]
@@ -1075,6 +1092,8 @@ pub mod qobject {
         fn detail_system_note(self: &AppearanceModel) -> QString;
         #[cxx_name = "detailPartial"]
         fn detail_partial(self: &AppearanceModel) -> QString;
+        #[cxx_name = "detailWarning"]
+        fn detail_warning(self: &AppearanceModel) -> QString;
         #[cxx_name = "detailPartialFix"]
         fn detail_partial_fix(self: &AppearanceModel) -> QString;
         #[cxx_name = "detailIsLocal"]
@@ -1182,6 +1201,16 @@ pub mod qobject {
         fn comments_blocked(self: &AppearanceModel) -> bool;
         #[cxx_name = "commentsBlockedText"]
         fn comments_blocked_text(self: &AppearanceModel) -> QString;
+        #[cxx_name = "commentsSignIn"]
+        fn comments_sign_in(self: &AppearanceModel) -> bool;
+        #[cxx_name = "commentsSignedIn"]
+        fn comments_signed_in(self: &AppearanceModel) -> bool;
+        #[cxx_name = "signInText"]
+        fn sign_in_text(self: &AppearanceModel) -> QString;
+        #[cxx_name = "signOutText"]
+        fn sign_out_text(self: &AppearanceModel) -> QString;
+        #[cxx_name = "siteCommentsText"]
+        fn site_comments_text(self: &AppearanceModel) -> QString;
         #[cxx_name = "aurDetailsText"]
         fn aur_details_text(self: &AppearanceModel) -> QString;
         #[cxx_name = "aurDetailsTooltip"]
@@ -1414,6 +1443,12 @@ pub mod qobject {
         /// The tile picture of item `item_id` (the file `source`) arrived but can't
         /// be shown (not a picture, a broken file): the next picture of the item,
         /// or the section's sign on the tile.
+        /// The tile of item `item_id` came on screen (`shown`) or left it: the
+        /// pictures of the tiles in view are drawn first.
+        #[qinvokable]
+        #[cxx_name = "tileOnScreen"]
+        fn tile_on_screen(self: Pin<&mut AppearanceModel>, item_id: &QString, shown: bool);
+
         #[qinvokable]
         #[cxx_name = "tilePreviewBroken"]
         fn tile_preview_broken(
@@ -1647,10 +1682,26 @@ pub mod qobject {
         #[cxx_name = "zoomFrames"]
         fn zoom_frames(self: &AppearanceModel) -> QList_QVariant;
 
+        /// What the large view does about the wallpaper file of item `item_id`
+        /// (the open card or a tile): `{wanted, replaces, loading, source,
+        /// caption}` — `wanted` false: nothing; `replaces` false: the card has
+        /// several pictures and none is swapped; `source` — the file is already
+        /// on disk (then `caption` names its size), otherwise the page asks the
+        /// actions for it and shows `loading` meanwhile.
+        #[qinvokable]
+        #[cxx_name = "originalPlan"]
+        fn original_plan(self: &AppearanceModel, item_id: &QString) -> QMap_QString_QVariant;
+
         /// Read the comments thread further.
         #[qinvokable]
         #[cxx_name = "loadMoreComments"]
         fn load_more_comments(self: Pin<&mut AppearanceModel>);
+
+        /// Ask the open card's comments again from the first page (after
+        /// signing in to or out of a site).
+        #[qinvokable]
+        #[cxx_name = "reloadComments"]
+        fn reload_comments(self: Pin<&mut AppearanceModel>);
 
         /// A page of comments (a JSON string).
         #[qinvokable]
@@ -1955,6 +2006,26 @@ const ROLE_NAMES: [&str; 38] = [
 
 const ROLE_PREVIEW: usize = 7;
 const ROLE_PREVIEW_FONT: usize = 31;
+
+/// The number of role `name` in [`ROLE_NAMES`].
+fn role_number(name: &str) -> i32 {
+    ROLE_BASE
+        + ROLE_NAMES
+            .iter()
+            .position(|n| *n == name)
+            .unwrap_or_default() as i32
+}
+
+/// The roles a tile picture shows through: the picture, the font sample and
+/// the sign with its label (the "preparing" sign while it is drawn).
+fn picture_roles() -> cxx_qt_lib::QVector<i32> {
+    let mut roles = cxx_qt_lib::QVector::<i32>::default();
+    roles.append(ROLE_BASE + ROLE_PREVIEW as i32);
+    roles.append(ROLE_BASE + ROLE_PREVIEW_FONT as i32);
+    roles.append(role_number("previewText"));
+    roles.append(role_number("previewNote"));
+    roles
+}
 const ROLE_BUTTON_TEXT: usize = 11;
 const ROLE_BUTTON_STATE: usize = 12;
 const ROLE_BUTTON_ENABLED: usize = 13;
@@ -2199,14 +2270,6 @@ impl Card {
         }
     }
 
-    /// The tile picture address.
-    fn preview_url(&self) -> String {
-        match self {
-            Card::Theme(it) => it.preview_url.clone(),
-            Card::Aur(p) => p.preview_url(),
-        }
-    }
-
     /// The tile pictures in turn: if one did not load, take the next one (the
     /// core's decision, `preview_candidates`).
     fn preview_candidates(&self) -> Vec<String> {
@@ -2248,7 +2311,7 @@ fn qstr(value: &str) -> QVariant {
 /// empty. Special characters are percent-encoded: the cache file names are
 /// written by the store, and a hash in a name would cut the path off at
 /// that place (the same technique in the "Steam" tab).
-fn file_url(path: &str) -> String {
+pub(crate) fn file_url(path: &str) -> String {
     if path.is_empty() {
         return String::new();
     }
@@ -2266,7 +2329,7 @@ fn file_url(path: &str) -> String {
 
 /// A `file://…` address → a path on disk (the inverse of [`file_url`]). Not
 /// a file — `None`.
-fn path_of_file_url(url: &str) -> Option<String> {
+pub(crate) fn path_of_file_url(url: &str) -> Option<String> {
     let encoded = url.strip_prefix("file://")?;
     // The inverse of `file_url`: we expand %XX.
     let bytes = encoded.as_bytes();
@@ -2626,6 +2689,12 @@ pub struct AppearanceModelRust {
     /// now (the tile number): re-entering the section does not order them a
     /// second time.
     drawing: std::collections::HashSet<String>,
+    /// The tiles on screen now (tile number → the order it appeared in), read
+    /// by the background drawing thread: those are drawn first
+    /// (`ap::next_tile_to_draw`).
+    on_screen: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, u64>>>,
+    /// The counter behind the order in [`Self::on_screen`].
+    on_screen_seq: u64,
     /// Tiles with a flawed own picture (`ThemeItem::preview_flaw`) whose
     /// replacement could not be made (the picture key, `drawn_key`): they keep
     /// the own picture at its own size and are not retried in this session.
@@ -2772,6 +2841,8 @@ pub struct AppearanceModelRust {
     /// How many comments the item has in total (`None` — the store did not
     /// say).
     comments_total: Option<i64>,
+    /// What the comment source said about itself besides the list.
+    site_comments: SiteComments,
 
     // ── Search suggestions ──
     /// What is typed in the search line right now.
@@ -2789,6 +2860,22 @@ pub struct AppearanceModelRust {
     // ── AUR package card ──
     /// The open AUR package (`None` for a store item and a theme from disk).
     aur_detail: Option<Box<AurDetail>>,
+}
+
+/// What a comment source (Wallhaven) says besides the list: comments only for
+/// members, whether the person is signed in, whether there are more.
+#[derive(Debug, Clone, Default)]
+pub struct SiteComments {
+    /// The comments are only on the site.
+    blocked: bool,
+    /// The line instead of comments.
+    blocked_text: String,
+    /// Offer to sign in.
+    sign_in: bool,
+    /// Signed in — offer to sign out.
+    signed_in: bool,
+    /// The source said whether there is a next page.
+    has_more: Option<bool>,
 }
 
 /// The open AUR package card.
@@ -2826,13 +2913,19 @@ impl Default for AppearanceModelRust {
         Self {
             skin_watch: 0,
             home,
-            view: ap::CatalogView::new(first, "kde"),
+            view: ap::CatalogView {
+                // The AUR is Arch's: elsewhere no "AUR" and "All" chips.
+                aur: rexon_core::aur::offered_live(),
+                ..ap::CatalogView::new(first, "kde")
+            },
             sidebar,
             requests: ap::CatalogRequests::new(),
             cards: Vec::new(),
             previews: BTreeMap::new(),
             broken_previews: std::collections::BTreeSet::new(),
             drawing: Default::default(),
+            on_screen: Default::default(),
+            on_screen_seq: 0,
             unsharpened: Default::default(),
             local_frames: Default::default(),
             deco_config_gen: BTreeMap::new(),
@@ -2884,6 +2977,7 @@ impl Default for AppearanceModelRust {
             comments: Vec::new(),
             comments_page: 0,
             comments_total: None,
+            site_comments: SiteComments::default(),
             suggest_query: String::new(),
             suggest_generation: 0,
             suggest_items: Vec::new(),
@@ -3096,23 +3190,12 @@ impl qobject::AppearanceModel {
         // The colour of an irreversible action ("🗑 Remove") — one decision for
         // the product, it lives in the core of the "Extensions" tab. We do not
         // create our own copy of the red here (rule #12).
-        out.insert(
-            QString::from("danger"),
-            qstr(rexon_core::qt_extensions::DANGER_COLOR),
-        );
+        crate::extensions_page::insert_danger_tones(&mut out);
         // The warning colour — the same as in the "Settings" tab: the "MATE panel"
         // section marks the layout's missing applets with it.
         out.insert(
             QString::from("state_warn"),
             qstr(rexon_core::qt_settings::COLOR_WARN),
-        );
-        out.insert(
-            QString::from("danger_fill_alpha"),
-            QVariant::from(&rexon_core::qt_extensions::DANGER_FILL_ALPHA),
-        );
-        out.insert(
-            QString::from("danger_fill_hover_alpha"),
-            QVariant::from(&rexon_core::qt_extensions::DANGER_FILL_HOVER_ALPHA),
         );
         // Background dimming under a modal window — one for the product.
         out.insert(
@@ -3343,7 +3426,7 @@ impl qobject::AppearanceModel {
         // actually applies is drawn as selected.
         let active = view.effective_source().to_string();
         let mut out = QList::<QVariant>::default();
-        for chip in ap::source_chips_in(&view.category.key, view.axon) {
+        for chip in ap::source_chips_in(&view.category.key, view.axon, view.aur) {
             out.append(QVariant::from(&vmap(vec![
                 ("key", qstr(chip.key)),
                 ("label", qstr(&chip.label)),
@@ -3518,7 +3601,7 @@ impl qobject::AppearanceModel {
     }
 
     fn status_text(&self) -> QString {
-        QString::from(&self.shown_status())
+        QString::from(&rexon_core::utils::shown_text(&self.shown_status()))
     }
 
     /// The status line as shown: on an item page without the catalog counts
@@ -3600,6 +3683,27 @@ impl qobject::AppearanceModel {
         }
     }
 
+    /// What stands in the picture box of a store tile, by the core's rule:
+    /// its picture, the "preparing" sign or its own sign.
+    fn theme_stand_in(&self, item: &ThemeItem) -> ap::StoreTileStandIn {
+        let me = self.rust();
+        ap::store_tile_stand_in(
+            !tile_picture(&me.previews, item).is_empty(),
+            &ap::preview_candidates(&item.preview_url, &item.preview_urls),
+            me.broken_previews.contains(&item.id),
+        )
+    }
+
+    /// The same for an AUR package's tile.
+    fn aur_stand_in(&self, pkg: &AurPackage) -> ap::StoreTileStandIn {
+        let me = self.rust();
+        ap::store_tile_stand_in(
+            me.previews.contains_key(&pkg.name),
+            &[pkg.preview_url()],
+            me.broken_previews.contains(&pkg.name),
+        )
+    }
+
     fn theme_role(&self, item: &ThemeItem, name: &str) -> QVariant {
         let local_kind = item.local_kind.clone().unwrap_or_default();
         let local = !local_kind.is_empty();
@@ -3608,6 +3712,30 @@ impl qobject::AppearanceModel {
         }
         if name == "partialFix" {
             return qstr("");
+        }
+        // A theme from disk whose picture is being drawn in the background right
+        // now and that has nothing to show yet: an honest "preparing" sign instead
+        // of an empty dark tile (a boot splash frame takes seconds per theme).
+        if local
+            && matches!(name, "previewText" | "previewNote")
+            && self.rust().drawing.contains(&item.id)
+            && tile_picture(&self.rust().previews, item).is_empty()
+        {
+            return qstr(&match name {
+                "previewText" => ap::PREVIEW_WAIT_SIGN.to_string(),
+                _ => ap::preview_wait_note(),
+            });
+        }
+        // A store tile whose picture is on its way: the same sign, not an
+        // empty dark box (`ap::store_tile_stand_in`).
+        if !local
+            && matches!(name, "previewText" | "previewNote")
+            && self.theme_stand_in(item) == ap::StoreTileStandIn::Waiting
+        {
+            return qstr(&match name {
+                "previewText" => ap::PREVIEW_WAIT_SIGN.to_string(),
+                _ => ap::preview_wait_note(),
+            });
         }
         if let Some(v) = self.spice_role(item, local, name) {
             return v;
@@ -3686,6 +3814,13 @@ impl qobject::AppearanceModel {
             "soundTheme" => qstr(&ap::local_sound_theme(&item.id).unwrap_or_default()),
             "splashDemo" => qstr(&ap::local_splash_demo(&item.id).unwrap_or_default()),
             "aurNote" | "aurNoteTooltip" | "aurLog" | "riskLevel" => qstr(""),
+            // Where the tile comes from when stores are mixed in "All" (a
+            // Wallhaven picture next to KDE Store works) — the core's decision,
+            // the same badge as the AUR one.
+            "mixBadge" if !local => qstr(&ap::store_mix_badge(&self.rust().view, &item.id)),
+            "mixBadgeTooltip" if !local => {
+                qstr(&ap::store_mix_badge_tooltip(&self.rust().view, &item.id))
+            }
             "previewFont" | "previewSample" | "previewNote" | "mixBadge" | "mixBadgeTooltip" => {
                 qstr("")
             }
@@ -3950,6 +4085,17 @@ impl qobject::AppearanceModel {
             } else {
                 String::new()
             }),
+            // On its way: the "preparing" sign; with no link, or once every
+            // link failed, the package's own sign and why there is no picture.
+            "previewText" | "previewNote"
+                if self.aur_stand_in(pkg) == ap::StoreTileStandIn::Waiting =>
+            {
+                qstr(&if name == "previewText" {
+                    ap::PREVIEW_WAIT_SIGN.to_string()
+                } else {
+                    ap::preview_wait_note()
+                })
+            }
             "previewNote" => qstr(&rexon_core::aur::no_preview_note(pkg)),
             "previewBig" => qstr(""),
             "mixBadge" => qstr(&ap::aur_mix_badge(&self.rust().view, &pkg.category)),
@@ -4590,7 +4736,7 @@ impl qobject::AppearanceModel {
             me.requests.forget_page_prefetches();
             // "Refresh" for Cinnamon Spices and Wallhaven — ask the site again, not
             // the cache.
-            me.site_force = me.view.own_site_store();
+            me.site_force = me.view.own_site_store() || me.view.mixed_wallhaven();
             // "Refresh" for the installed grid — read the disk and the installed
             // journal again rather than giving the previous scan from the cache:
             // otherwise a theme put bypassing Rexon appeared only after a restart.
@@ -4710,6 +4856,14 @@ impl qobject::AppearanceModel {
             "sort": me.view.active_sort(),
             "query": me.view.query,
             "orientation": me.view.active_orientation().map_or("", WallpaperOrientation::key),
+            // "All" in a section with Wallhaven: the page is KDE Store and
+            // Wallhaven together (`CatalogView::mixed_wallhaven`), and the
+            // Wallhaven part goes by a sort it has.
+            "mixWallhaven": me.view.mixed_wallhaven(),
+            "wallhavenSort": me.view.wallhaven_sort(),
+            // The AUR packages under the first "All" page — only where the AUR
+            // is offered (`CatalogView::aur_tail`).
+            "aurTail": me.view.aur_tail(),
             "which": me.view.local_scan_which(),
             "aurKey": me.view.aur_cache_key(),
             "lockMode": me.view.lock_mode_effective(),
@@ -5017,10 +5171,7 @@ impl qobject::AppearanceModel {
         }
         let Some(row) = row else { return };
         let index = self.as_ref().index(row as i32, 0, &QModelIndex::default());
-        let mut roles = cxx_qt_lib::QVector::<i32>::default();
-        roles.append(ROLE_BASE + ROLE_PREVIEW as i32);
-        roles.append(ROLE_BASE + ROLE_PREVIEW_FONT as i32);
-        self.as_mut().data_changed(&index, &index, &roles);
+        self.as_mut().data_changed(&index, &index, &picture_roles());
     }
 
     fn set_favorites(mut self: Pin<&mut Self>, payload: &QString) {
@@ -5323,6 +5474,22 @@ impl qobject::AppearanceModel {
             .unwrap_or_default()
     }
 
+    fn detail_warning(&self) -> QString {
+        let me = self.rust();
+        me.detail
+            .as_ref()
+            .and_then(|d| d.id.strip_prefix("local:conky:"))
+            .and_then(|name| {
+                rexon_core::de_apply::conky_repairs_note_of(
+                    &rexon_core::animations::SystemIo,
+                    &rexon_core::de_apply::Ctx::live(),
+                    name,
+                )
+            })
+            .map(|t| QString::from(&t))
+            .unwrap_or_default()
+    }
+
     fn detail_partial_fix(&self) -> QString {
         self.detail_partial_ui()
             .map(|x| QString::from(&x.fix))
@@ -5435,7 +5602,11 @@ impl qobject::AppearanceModel {
             cat.map(|c| c.install_dir)
                 .unwrap_or_else(|| "?".to_string())
         };
-        QString::from(&ap::detail_path_label(&cat_name, &path))
+        QString::from(&ap::detail_path_label(
+            &cat_name,
+            &path,
+            &me.home.to_string_lossy(),
+        ))
     }
 
     fn detail_description(&self) -> QString {
@@ -5760,10 +5931,10 @@ impl qobject::AppearanceModel {
         self.rust().install_percent as i32
     }
     fn detail_status(&self) -> QString {
-        QString::from(&ap::detail_status_line(
+        QString::from(&rexon_core::utils::shown_text(&ap::detail_status_line(
             &self.rust().detail_status,
             &self.shown_status(),
-        ))
+        )))
     }
 
     fn detail_site_url(&self) -> QString {
@@ -5773,6 +5944,9 @@ impl qobject::AppearanceModel {
         match self.rust().detail.as_ref() {
             Some(it) if it.local_kind.is_none() && self.spice_page(&it.id).is_some() => {
                 QString::from(&self.spice_page(&it.id).unwrap_or_default())
+            }
+            Some(it) if it.local_kind.is_none() && wh::parse_item_id(&it.id).is_some() => {
+                QString::from(&wh::page_url(wh::parse_item_id(&it.id).unwrap_or_default()))
             }
             Some(it) if it.local_kind.is_none() && !it.id.is_empty() => {
                 QString::from(&format!("https://www.pling.com/p/{}/", it.id))
@@ -5786,6 +5960,7 @@ impl qobject::AppearanceModel {
             (Some(d), _) => d.pkg.aur_url(),
             (None, Some(it)) if it.local_kind.is_none() => self
                 .spice_page(&it.id)
+                .or_else(|| wh::parse_item_id(&it.id).map(wh::page_url))
                 .unwrap_or_else(|| ap::store_page_url(&it.id)),
             _ => String::new(),
         };
@@ -5985,6 +6160,7 @@ impl qobject::AppearanceModel {
             me.comments.clear();
             me.comments_page = 0;
             me.comments_total = None;
+            me.site_comments = SiteComments::default();
             // The package tile's picture is frame zero at once: the card sends the
             // rest (README) as frames by number.
             if is_aur && !frame.is_empty() {
@@ -6176,13 +6352,13 @@ impl qobject::AppearanceModel {
         }
         self.as_mut().detail_changed();
         self.as_mut().sync_frame();
-        // Cinnamon Spices has no comments for programs, Wallhaven has no API of
-        // its own for them, extensions.gnome.org neither (asking the KDE Store for
-        // comments by an `ego:` number is pointless).
+        // Cinnamon Spices has no comments for programs, extensions.gnome.org
+        // neither (asking the KDE Store for comments by an `ego:` number is
+        // pointless). Wallhaven has them on the picture page, for members
+        // (`wallhaven_comments`; the page routes the request there).
         if !local
             && !id.is_empty()
             && !id.starts_with(cs::ID_PREFIX)
-            && !wh::is_item_id(&id)
             && !rexon_core::gnome_ego::is_item_id(&id)
         {
             self.as_mut()
@@ -6457,9 +6633,13 @@ impl qobject::AppearanceModel {
         // and details panel: "installed" at once, "applied" — by the fact from the
         // journal and the map of active themes (the core's decision). Without this
         // the button stayed at «Install» until the section was re-entered.
-        let (kind, item_id) = {
+        let (kind, item_id, was_busy) = {
             let me = self.rust();
-            (me.action_kind.clone(), me.action_item.clone())
+            (
+                me.action_kind.clone(),
+                me.action_item.clone(),
+                me.action_busy,
+            )
         };
         if ap::restate_item_after_action(&kind, ok) && !item_id.is_empty() {
             self.as_mut().mark_action_item_installed(&item_id, &kind);
@@ -6479,11 +6659,32 @@ impl qobject::AppearanceModel {
             me.install_percent = 0;
             if !message.is_empty() {
                 // The outcome outlives the re-read that a theme apply asks for,
-                // and belongs to the item it is about.
+                // and belongs to the item it is about. An outcome of an action the
+                // page no longer tracks (its item is gone: a newer action finished
+                // first) stays with this view only.
                 let key = request_key(&me.view);
-                me.notice.hold_for(&message, &key, &item_id);
+                if item_id.is_empty() && !was_busy {
+                    me.notice.hold_here(&message, &key);
+                } else {
+                    me.notice.hold_for(&message, &key, &item_id);
+                }
                 me.status = message;
             }
+        }
+        // An action of the "Conky widgets" section may have installed the program
+        // itself (or the person did meanwhile): the section label «isn't installed
+        // yet» goes away at once, not on the next visit.
+        let conky_changed = {
+            let mut me = self.as_mut().rust_mut();
+            me.view.category.key == "conky" && {
+                let installed = rexon_core::de_apply::have_conky();
+                let changed = me.view.conky_installed != installed;
+                me.view.conky_installed = installed;
+                changed
+            }
+        };
+        if conky_changed {
+            self.as_mut().chrome_changed();
         }
         self.as_mut().install_changed();
         self.as_mut().status_changed();
@@ -6594,7 +6795,11 @@ impl qobject::AppearanceModel {
             .rust()
             .cards
             .iter()
-            .map(|c| (c.id().to_string(), c.preview_url()))
+            .map(|c| {
+                let candidates = c.preview_candidates();
+                let first = ap::first_tile_picture(&candidates).unwrap_or_default();
+                (c.id().to_string(), first.to_string())
+            })
             .collect();
         for (cid, url) in wants {
             let cached = self.cached_preview(&url);
@@ -6880,10 +7085,7 @@ impl qobject::AppearanceModel {
                 let last = self
                     .as_ref()
                     .index(rows as i32 - 1, 0, &QModelIndex::default());
-                let mut roles = cxx_qt_lib::QVector::<i32>::default();
-                roles.append(ROLE_BASE + ROLE_PREVIEW as i32);
-                roles.append(ROLE_BASE + ROLE_PREVIEW_FONT as i32);
-                self.as_mut().data_changed(&first, &last, &roles);
+                self.as_mut().data_changed(&first, &last, &picture_roles());
             }
         }
         if todo.is_empty() {
@@ -6895,12 +7097,22 @@ impl qobject::AppearanceModel {
                 me.drawing.insert(job.id.clone());
             }
         }
+        // The tiles being drawn show the "preparing" sign at once.
+        let rows = self.rust().cards.len();
+        if rows > 0 {
+            let first = self.as_ref().index(0, 0, &QModelIndex::default());
+            let last = self
+                .as_ref()
+                .index(rows as i32 - 1, 0, &QModelIndex::default());
+            self.as_mut().data_changed(&first, &last, &picture_roles());
+        }
         let handle = self.as_ref().get_ref().qt_thread();
         let shots_runner = shots.and_then(|s| s.runner);
         let gtk_shots = widget_shots.as_ref().is_some_and(|s| s.gtk_display);
         let gtk_dark = widget_shots.as_ref().is_some_and(|s| s.gtk_dark);
         let widget_helper = widget_shots.and_then(|s| s.helper);
         let de = self.rust().view.de.clone();
+        let on_screen = self.rust().on_screen.clone();
         let spawned = std::thread::Builder::new()
             .name("rexon-tile-pictures".into())
             .spawn(move || {
@@ -6914,7 +7126,14 @@ impl qobject::AppearanceModel {
                     .any(|j| j.id.starts_with(NATIVE_TILE_PREFIX))
                     .then(|| rexon_core::native_global::scan_live(&de, &home))
                     .unwrap_or_default();
-                for job in todo {
+                let mut todo = todo;
+                while !todo.is_empty() {
+                    // The tiles in view first (`ap::next_tile_to_draw`).
+                    let next = {
+                        let shown = on_screen.lock().unwrap_or_else(|p| p.into_inner());
+                        ap::next_tile_to_draw(todo.iter().map(|j| j.id.as_str()), &shown)
+                    };
+                    let job = todo.remove(next);
                     if let Some(key) = job.id.strip_prefix(NATIVE_TILE_PREFIX) {
                         let theme = natives.iter().find(|t| t.key == key);
                         let helper = widget_helper.as_deref().filter(|_| gtk_shots);
@@ -7154,6 +7373,13 @@ impl qobject::AppearanceModel {
             let Some(path) = path else {
                 // Consulted for flawed own pictures only: they stay as they are.
                 me.unsharpened.insert(key.to_string());
+                // The "preparing" sign goes away.
+                let row = me.cards.iter().position(|c| c.id() == id);
+                drop(me);
+                if let Some(row) = row {
+                    let index = self.as_ref().index(row as i32, 0, &QModelIndex::default());
+                    self.as_mut().data_changed(&index, &index, &picture_roles());
+                }
                 return;
             };
             me.previews.insert(key.to_string(), path.clone());
@@ -7191,10 +7417,7 @@ impl qobject::AppearanceModel {
         // be set on the next visit; there is nothing to repaint.
         let Some(row) = row else { return };
         let index = self.as_ref().index(row as i32, 0, &QModelIndex::default());
-        let mut roles = cxx_qt_lib::QVector::<i32>::default();
-        roles.append(ROLE_BASE + ROLE_PREVIEW as i32);
-        roles.append(ROLE_BASE + ROLE_PREVIEW_FONT as i32);
-        self.as_mut().data_changed(&index, &index, &roles);
+        self.as_mut().data_changed(&index, &index, &picture_roles());
     }
 
     /// A background warm-up of the first carousel frame of the shown tiles.
@@ -7386,6 +7609,22 @@ impl qobject::AppearanceModel {
         self.as_mut().pump_previews();
     }
 
+    fn tile_on_screen(mut self: Pin<&mut Self>, item_id: &QString, shown: bool) {
+        let id = item_id.to_string();
+        let seq = {
+            let mut me = self.as_mut().rust_mut();
+            me.on_screen_seq += 1;
+            me.on_screen_seq
+        };
+        let on_screen = self.rust().on_screen.clone();
+        let mut map = on_screen.lock().unwrap_or_else(|p| p.into_inner());
+        if shown {
+            map.insert(id, seq);
+        } else {
+            map.remove(&id);
+        }
+    }
+
     fn tile_preview_broken(mut self: Pin<&mut Self>, item_id: &QString, source: &QString) {
         let id = item_id.to_string();
         let source = source.to_string();
@@ -7543,9 +7782,13 @@ impl qobject::AppearanceModel {
             let me = self.rust();
             // Local sections and AUR lie on disk, Cinnamon Spices is paged by its own
             // index — there is nothing to warm up for them.
+            // "All" with Wallhaven shares each page between two stores
+            // (`ap::mixed_page`): a KDE Store page of the full size would
+            // warm up works the next page does not show.
             if me.view.is_local()
                 || me.view.aur_mode()
                 || me.view.own_site_store()
+                || me.view.mixed_wallhaven()
                 || me.total <= 0
                 || self.installed_only()
             {
@@ -7856,6 +8099,8 @@ pub struct CommentRow {
     was_translated: bool,
     show_original: bool,
     depth: i64,
+    /// The author's picture on disk (Wallhaven), or empty.
+    avatar: String,
 }
 
 impl qobject::AppearanceModel {
@@ -8147,6 +8392,14 @@ impl qobject::AppearanceModel {
                 ("date", qstr(&ap::comment_date(&row.date))),
                 ("body", qstr(&body)),
                 (
+                    "avatar",
+                    qstr(&if row.avatar.is_empty() {
+                        String::new()
+                    } else {
+                        file_url(&row.avatar)
+                    }),
+                ),
+                (
                     "indent",
                     QVariant::from(&(ap::comment_indent(row.depth) as i32)),
                 ),
@@ -8186,6 +8439,9 @@ impl qobject::AppearanceModel {
         if let Some(d) = me.aur_detail.as_ref() {
             return d.comments_more && !me.comments.is_empty();
         }
+        if let Some(more) = me.site_comments.has_more {
+            return more && !me.comments.is_empty();
+        }
         // The "Show more" button makes sense while the page arrived full.
         me.detail.as_ref().is_some_and(|it| it.local_kind.is_none())
             && !me.comments.is_empty()
@@ -8194,6 +8450,28 @@ impl qobject::AppearanceModel {
 
     fn comments_empty(&self) -> bool {
         self.rust().comments.is_empty()
+    }
+
+    fn reload_comments(mut self: Pin<&mut Self>) {
+        let id = {
+            let mut me = self.as_mut().rust_mut();
+            let Some(id) = me
+                .detail
+                .as_ref()
+                .filter(|it| it.local_kind.is_none())
+                .map(|it| it.id.clone())
+            else {
+                return;
+            };
+            me.comments.clear();
+            me.comments_page = 0;
+            me.comments_total = None;
+            me.site_comments = SiteComments::default();
+            id
+        };
+        self.as_mut().comments_changed();
+        self.as_mut()
+            .comments_wanted(QString::from(&id), QString::from("0"));
     }
 
     fn load_more_comments(mut self: Pin<&mut Self>) {
@@ -8248,6 +8526,7 @@ impl qobject::AppearanceModel {
                     original,
                     show_original: false,
                     depth: ap::comment_depth(raw.get("depth").and_then(Value::as_i64).unwrap_or(0)),
+                    avatar: s(raw, "avatar").to_string(),
                 });
             }
         }
@@ -8261,6 +8540,17 @@ impl qobject::AppearanceModel {
             me.comments_page = page + 1;
             if total.is_some() {
                 me.comments_total = total;
+            }
+            // A source that is not AUR (AUR keeps these in its own card):
+            // comments only for members and the sign-in state.
+            if me.aur_detail.is_none() {
+                me.site_comments = SiteComments {
+                    blocked: v.get("blocked").and_then(Value::as_bool).unwrap_or(false),
+                    blocked_text: s(&v, "blockedText").to_string(),
+                    sign_in: v.get("signIn").and_then(Value::as_bool).unwrap_or(false),
+                    signed_in: v.get("signedIn").and_then(Value::as_bool).unwrap_or(false),
+                    has_more: v.get("hasMore").and_then(Value::as_bool),
+                };
             }
         }
         // An AUR package page also carries what the store does not have: whether
@@ -8387,7 +8677,7 @@ impl qobject::AppearanceModel {
 
 impl qobject::AppearanceModel {
     fn suggest_debounce_ms(&self) -> i32 {
-        ap::SUGGEST_DEBOUNCE_MS as i32
+        self.rust().view.suggest_delay_ms() as i32
     }
     fn suggest_row_height(&self) -> i32 {
         ap::SUGGEST_ROW_H
@@ -8745,14 +9035,37 @@ impl qobject::AppearanceModel {
     }
 
     fn comments_blocked(&self) -> bool {
-        self.rust()
-            .aur_detail
-            .as_ref()
-            .is_some_and(|d| d.comments_blocked)
+        let me = self.rust();
+        me.site_comments.blocked || me.aur_detail.as_ref().is_some_and(|d| d.comments_blocked)
     }
 
     fn comments_blocked_text(&self) -> QString {
-        QString::from(&rexon_core::aur::comments_on_site_text())
+        let own = &self.rust().site_comments.blocked_text;
+        if own.is_empty() {
+            QString::from(&rexon_core::aur::comments_on_site_text())
+        } else {
+            QString::from(own)
+        }
+    }
+
+    fn comments_sign_in(&self) -> bool {
+        self.rust().site_comments.sign_in
+    }
+
+    fn comments_signed_in(&self) -> bool {
+        self.rust().site_comments.signed_in
+    }
+
+    fn sign_in_text(&self) -> QString {
+        QString::from(&rexon_core::wallhaven_comments::sign_in_btn())
+    }
+
+    fn sign_out_text(&self) -> QString {
+        QString::from(&rexon_core::wallhaven_comments::sign_out_btn())
+    }
+
+    fn site_comments_text(&self) -> QString {
+        QString::from(&rexon_core::wallhaven_comments::open_on_site_btn())
     }
 
     fn aur_details_text(&self) -> QString {
@@ -8851,7 +9164,13 @@ impl qobject::AppearanceModel {
         }
         let signals = self.aur_trust_signals();
         let facts = d.trust.as_ref().and_then(|e| e.facts.as_ref());
-        QString::from(&rexon_core::aur_trust::status_text(facts, &signals))
+        let limit = rexon_core::github_api::exhausted_until(
+            &rexon_core::github_api::live_cache_path(),
+            rexon_core::aur_trust::now_secs(),
+        );
+        QString::from(&rexon_core::aur_trust::status_text_with_limit(
+            facts, &signals, limit,
+        ))
     }
 
     fn aur_trust_level(&self) -> QString {
@@ -8954,6 +9273,52 @@ impl qobject::AppearanceModel {
             self.as_mut()
                 .data_changed(&index, &index, &cxx_qt_lib::QVector::<i32>::default());
         }
+    }
+
+    fn original_plan(&self, item_id: &QString) -> QMap<QMapPair_QString_QVariant> {
+        use rexon_core::ocs;
+        let me = self.rust();
+        let id = item_id.to_string();
+        let item = match me.detail.as_ref() {
+            Some(d) if d.id == id => Some((**d).clone()),
+            _ => me.cards.iter().find_map(|c| match c {
+                Card::Theme(it) if it.id == id => Some((**it).clone()),
+                _ => None,
+            }),
+        };
+        let Some(item) = item.filter(ocs::original_wanted) else {
+            return vmap(vec![("wanted", QVariant::from(&false))]);
+        };
+        // The file already fetched (an earlier look, or this one): no wait.
+        let cached = ocs::wallpaper_original(&item).ok().and_then(|file| {
+            let preview_dir = rexon_core::appearance_cache::preview_dir(
+                &std::env::var("HOME").unwrap_or_default(),
+            );
+            let path = ocs::original_cache_path(&preview_dir, &item.id, &file.name);
+            ocs::original_matches(&path, file.size_kib)
+                .then(|| ocs::picture_size(&path).map(|size| (path, size)))
+                .flatten()
+        });
+        let (source, caption) = match cached {
+            Some((path, size)) => (file_url(&path), ap::viewer_original_shown(size)),
+            None => (String::new(), String::new()),
+        };
+        let size_kib = ocs::wallpaper_original(&item)
+            .map(|f| f.size_kib)
+            .unwrap_or(0);
+        vmap(vec![
+            ("wanted", QVariant::from(&true)),
+            (
+                "replaces",
+                QVariant::from(&ap::original_replaces_frame(&item)),
+            ),
+            (
+                "loading",
+                qstr(&ap::viewer_original_loading(size_kib, None)),
+            ),
+            ("source", qstr(&source)),
+            ("caption", qstr(&caption)),
+        ])
     }
 
     fn detail_aur_button(&self) -> QMap<QMapPair_QString_QVariant> {

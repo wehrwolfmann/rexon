@@ -811,7 +811,7 @@ progress 60
 # may still be merged there). Optional plugins whose libraries are absent are
 # dropped; everything else gets its provider ("libX.so=N-64").
 rx_say sx_checking_libs
-OPTIONAL='/(plugins|modules|tumbler-1|gtk-2\.0|thunarx-3)/'
+OPTIONAL='/(plugins|modules|tumbler-1|gtk-2[.]0|thunarx-3)/'
 unresolved() {
   cat "$OSDB"/local/*/files | sed -n 's#^usr/lib/\(.*/\)\{0,1\}\([^/]*\.so[^/]*\)$#\2#p' | sort -u > "$B/hostlibs"
   find "$R0" \( -type f -o -type l \) -name '*.so*' -printf '%f\n' | sort -u > "$B/imagelibs"
@@ -870,6 +870,7 @@ if [ -d "$R0/etc" ]; then
 fi
 # Plasma autostart entries of the OS without OnlyShowIn are hidden in our
 # session: an entry of the same name earlier in XDG_CONFIG_DIRS wins
+# (Exec=true only keeps the hiding entry valid for desktop-file-validate)
 mkdir -p "$X/autostart"
 hidden=""
 for a in "$R"/etc/xdg/autostart/*.desktop; do
@@ -878,7 +879,7 @@ for a in "$R"/etc/xdg/autostart/*.desktop; do
   grep -q '^OnlyShowIn=' "$a" && continue
   case "$n" in org.kde.*|kde*|plasma*|pam_kwallet*|print-applet*|baloo*|powerdevil*|polkit-kde*|kaccess*|kglobalaccel*|xembedsniproxy*|gmenudbusmenuproxy*) ;;
     *) continue ;; esac
-  printf '[Desktop Entry]\nType=Application\nName=%s (hidden by Rexon outside Plasma)\nHidden=true\n' "$n" > "$X/autostart/$n"
+  printf '[Desktop Entry]\nType=Application\nName=%s (hidden by Rexon outside Plasma)\nExec=true\nHidden=true\n' "$n" > "$X/autostart/$n"
   hidden+="$n "
 done
 if [ -n "$hidden" ]; then rx_say sx_hidden_autostart "$hidden"; fi
@@ -902,6 +903,12 @@ export XDG_CONFIG_DIRS="/usr/share/rexon-$DE/xdg:\${XDG_CONFIG_DIRS:-/etc/xdg}"
 $SESSION_ENV
 VARS="__VARS__"
 dbus-update-activation-environment --systemd \$VARS 2>/dev/null || true
+# The one-time Desktop Mode login (/etc/sddm.conf.d/zzt-steamos-temp-login.conf)
+# is cleared by steamos-manager-session-cleanup.service, wanted by
+# graphical-session.target, which Plasma reaches and this session does not:
+# without this every logout comes back into this desktop and Game Mode is out
+# of reach until a reboot (SteamOS 3.8.14, 11.12.2026).
+steamosctl clean-temporary-sessions >/dev/null 2>&1 || true
 $SESSION_PRESTART
 cleanup() {
   systemctl --user unset-environment \$VARS 2>/dev/null || true
@@ -1088,7 +1095,9 @@ while read -r de; do
   if [ "$cur" = "$IMG/rexon-$de-$V.raw" ] && [ -f "$R$cur" ]; then
     rx_say sx_up_to_date "$(pretty "$de")"; continue
   fi
-  rx_say sx_rebuilding "$(pretty "$de")" "${cur##*/}"
+  # No image yet (the first install): say so, not "another version ()".
+  if [ -n "$cur" ]; then rx_say sx_rebuilding "$(pretty "$de")" "${cur##*/}"
+  else rx_say sx_building "$(pretty "$de")" "$V"; fi
   if [ ! -e "$NETFLAG.started-$de" ]; then
     notify "$(msg rx_say sx_n_updating_title "$(pretty "$de")" "$V")" "$(msg rx_say sx_n_updating_body)" low
     touch "$NETFLAG.started-$de" 2>/dev/null || true
@@ -1596,10 +1605,14 @@ pub fn install_plan(de_id: &str, state: &SteamOsState) -> Result<Vec<Step>, Refu
         Support::NotYet(why) => return Err(Refusal::NotYet(why)),
     };
     need_admin(state)?;
-    Ok(vec![
-        Step::Helper(HelperOp::Install, spec.id.to_string()),
-        Step::DefaultSession(session_file(spec.id)),
-    ])
+    let mut steps = vec![Step::Helper(HelperOp::Install, spec.id.to_string())];
+    // A desktop already in the build list is a check («Check / Repair»): the
+    // image is rebuilt if needed, but the Desktop Mode desktop the person chose
+    // stays as it is.
+    if !state.desktops.iter().any(|d| d == spec.id) {
+        steps.push(Step::DefaultSession(session_file(spec.id)));
+    }
+    Ok(steps)
 }
 
 /// Removal plan: if the desktop is the default session, first restore Plasma
@@ -1646,6 +1659,34 @@ pub fn install_confirm_text(de_name: &str, version: &str) -> String {
          When it's done, Desktop Mode will start %1. KDE Plasma stays available.",
         &[&de_name, &version],
     )
+}
+
+/// Question before «Check / Repair» of a desktop that is already built.
+pub fn repair_confirm_text(de_name: &str, version: &str) -> String {
+    trf(
+        // TRANSLATORS: %1 is a desktop name (Xfce), %2 the SteamOS version (3.9.5).
+        "Rexon will check %1 and rebuild it for SteamOS %2 from Valve's package sources \
+         if it is out of date. You need the internet and the administrator password.\n\n\
+         The desktop Desktop Mode starts stays as it is.",
+        &[&de_name, &version],
+    )
+}
+
+/// Result of «Check / Repair» of a desktop that is already built.
+pub fn repair_done_text(de_name: &str) -> String {
+    trf(
+        // TRANSLATORS: %1 is a desktop name.
+        "%1 is checked and ready. The desktop Desktop Mode starts did not change.",
+        &[&de_name],
+    )
+}
+
+/// Whether the desktop is already in the build list on THIS machine: then the
+/// card's install is a check, not an installation.
+pub fn built_live(de_id: &str) -> bool {
+    read(DESKTOPS_LIST)
+        .map(|t| parse_desktop_list(&t).iter().any(|d| d == de_id))
+        .unwrap_or(false)
 }
 
 /// Question before removing.
@@ -1696,9 +1737,10 @@ pub fn password_failed(detail: &str) -> String {
 /// Install result.
 pub fn install_done_text(de_name: &str) -> String {
     trf(
-        // TRANSLATORS: %1 is a desktop name.
-        "%1 is installed. Log out (or switch to Desktop Mode from Game Mode) — %1 starts. \
-         To go back to KDE Plasma, press “Switch” on the KDE Plasma card.",
+        // TRANSLATORS: %1 is a desktop name. On SteamOS a plain logout goes to
+        // Game Mode, so the text names "Switch" (or Game Mode → Desktop Mode).
+        "%1 is installed. Press “Switch” on the %1 card, or enter Desktop Mode from \
+         Game Mode — %1 starts. To go back to KDE Plasma, press “Switch” on the KDE Plasma card.",
         &[&de_name],
     )
 }
@@ -2035,14 +2077,13 @@ fn refused(sink: &Arc<dyn DeOpSink>, text: String) -> DeOpOutcome {
 /// Installing a desktop on SteamOS — from the «Desktops» window.
 pub fn install_live(sink: Arc<dyn DeOpSink>, cancel: CancelToken, de_id: &str) -> DeOpOutcome {
     let state = live_state();
+    let done = if state.desktops.iter().any(|d| d == de_id) {
+        repair_done_text(&de_name(de_id))
+    } else {
+        install_done_text(&de_name(de_id))
+    };
     match install_plan(de_id, &state) {
-        Ok(steps) => run_plan(
-            sink,
-            cancel,
-            &de_name(de_id),
-            &steps,
-            install_done_text(&de_name(de_id)),
-        ),
+        Ok(steps) => run_plan(sink, cancel, &de_name(de_id), &steps, done),
         Err(r) => refused(&sink, r.text(state.device)),
     }
 }
@@ -2296,6 +2337,18 @@ mod tests {
         );
         // Password "unknown" — don't get in the way, pkexec will say so itself.
         assert!(install_plan("xfce", &state(PasswordState::Unknown, None)).is_ok());
+        // Already built: a check — the image only, the session stays.
+        let mut built = state(PasswordState::Set, Some("plasma.desktop"));
+        built.desktops = vec!["xfce".into()];
+        assert_eq!(
+            install_plan("xfce", &built).unwrap(),
+            vec![Step::Helper(HelperOp::Install, "xfce".into())]
+        );
+        // Another desktop built: this one is a real install, with the session.
+        built.desktops = vec!["lxqt".into()];
+        assert!(install_plan("xfce", &built)
+            .unwrap()
+            .contains(&Step::DefaultSession("rexon-xfce.desktop".into())));
         assert_eq!(
             install_plan("xfce", &state(PasswordState::Missing, None)),
             Err(Refusal::NeedPassword)
@@ -2473,6 +2526,15 @@ mod tests {
     #[test]
     fn build_script_carries_the_lessons_of_the_vm() {
         let b = build_script();
+        // The session clears the one-time Desktop Mode login before the
+        // desktop starts: a logout then goes back to Game Mode.
+        let wrapper = &b[b.find("cat > \"$R0/usr/lib/rexon-$DE/session\"").unwrap()..];
+        let wrapper = &wrapper[..wrapper.find("\nEOS\n").unwrap()];
+        let clean = wrapper
+            .find("steamosctl clean-temporary-sessions")
+            .expect("cleanup in the session");
+        assert!(clean < wrapper.find("$SESSION_EXEC").unwrap(), "{wrapper}");
+        assert!(!wrapper[..clean].contains("trap cleanup"), "{wrapper}");
         assert!(
             b.contains("\"$R/etc/os-release\""),
             "VERSION_ID только из /etc"
@@ -2717,6 +2779,10 @@ mod tests {
         );
         let (rc, out) = s.run(&sync_script(), &[]);
         assert_eq!(rc, 0, "{out}");
+        assert!(
+            out.contains("Xfce: the image is for another SteamOS version (rexon-xfce-3.8.14.raw), rebuilding"),
+            "{out}"
+        );
         let calls = s.calls();
         assert!(
             calls.contains("build xfce") && calls.contains("build hyprland"),
@@ -2732,6 +2798,56 @@ mod tests {
             .root()
             .join("var/lib/rexon/session-guard/wanted-session")
             .exists());
+    }
+
+    #[test]
+    fn sync_builds_a_new_desktop_without_naming_an_old_image() {
+        if !bash() {
+            return;
+        }
+        // The first install: the desktop is listed, no image exists yet.
+        // Seen in the VM (SteamOS 3.8.14, 11.12.2026): "the image is for
+        // another SteamOS version (), rebuilding".
+        let s = Stand::new("sync-first");
+        s.fake_build(0);
+        s.write("root/var/lib/rexon/sysext/desktops", "xfce\n");
+        let (rc, out) = s.run(&sync_script(), &["xfce"]);
+        assert_eq!(rc, 0, "{out}");
+        assert!(
+            out.contains("Xfce: building the image for SteamOS 3.9.5"),
+            "{out}"
+        );
+        assert!(!out.contains("another SteamOS version"), "{out}");
+        assert!(s.calls().contains("build xfce"), "{}", s.calls());
+    }
+
+    #[test]
+    fn optional_library_pattern_is_plain_for_awk() {
+        // awk -v turns "\." into "." with a warning in the journal of every
+        // build (seen in the VM, 11.12.2026): the pattern must need no escapes.
+        let b = build_script();
+        let line = b
+            .lines()
+            .find(|l| l.starts_with("OPTIONAL="))
+            .expect("OPTIONAL in the build script");
+        assert!(!line.contains('\\'), "{line}");
+        let re = line.trim_start_matches("OPTIONAL=").trim_matches('\'');
+        let Ok(out) = Command::new("awk")
+            .args([
+                "-v",
+                &format!("re={re}"),
+                "BEGIN { print (\"/usr/lib/gtk-2.0/x.so\" ~ re), (\"/usr/lib/libx.so\" ~ re) }",
+            ])
+            .output()
+        else {
+            return;
+        };
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "1 0");
+        assert!(
+            out.stderr.is_empty(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 
     #[test]

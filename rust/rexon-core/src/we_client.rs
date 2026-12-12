@@ -205,7 +205,228 @@ pub const SYSTEM_DAEMON: &str = "/usr/bin/waywallen";
 /// Engine data directory from distribution packages: holds `plugins/`.
 pub const SYSTEM_ENGINE_DIR: &str = "/usr/share/waywallen";
 
-/// Whose engine: bundled into the Rexon package or from distribution packages.
+// ── Engine from Flathub (`org.waywallen.waywallen`) ─────────────────────────
+//
+// The Flatpak app runs the daemon as its default command (`command=waywallen`
+// in its metadata), so the exported launcher
+// `<installation>/exports/bin/org.waywallen.waywallen` is the daemon for
+// Rexon: `<launcher> --no-ui --no-tray` is `flatpak run --branch=stable
+// --command=waywallen org.waywallen.waywallen --no-ui --no-tray`, `--version`
+// asks the daemon in the sandbox. One path keeps everything that takes a
+// daemon path working unchanged: the launch, the autostart unit, the version.
+//
+// What differs inside the sandbox:
+//   * the daemon talks to Rexon over the session bus (its name
+//     `org.waywallen.waywallen.Daemon` is under the app id, which Flatpak lets
+//     the app own) and the output socket `$XDG_RUNTIME_DIR/waywallen/`
+//     (`xdg-run/waywallen:create`) — the same places as a host daemon;
+//   * host paths are not there: `/usr` is the runtime, `$XDG_DATA_HOME` is
+//     `~/.var/app/org.waywallen.waywallen/data`. So no `--plugin <host dir>`
+//     ([`plugin_root_for`]), and the app's own plugins are not given to a host
+//     daemon either (they are built against the runtime);
+//   * the app updates with Flatpak (Discover, GNOME Software, `flatpak update`),
+//     not with Rexon or the distribution.
+
+/// Flatpak app id of waywallen on Flathub; also the name of its exported launcher.
+pub const FLATPAK_APP_ID: &str = "org.waywallen.waywallen";
+
+/// System-wide Flatpak installation.
+pub const FLATPAK_SYSTEM_INSTALLATION: &str = "/var/lib/flatpak";
+
+/// The per-user Flatpak installation: `$FLATPAK_USER_DIR`, else
+/// `$XDG_DATA_HOME/flatpak`, else `~/.local/share/flatpak` (where `flatpak
+/// --user` puts apps).
+pub fn flatpak_user_installation(
+    flatpak_user_dir: Option<&str>,
+    xdg_data_home: Option<&str>,
+    home: &str,
+) -> String {
+    match flatpak_user_dir.filter(|d| !d.is_empty()) {
+        Some(d) => d.trim_end_matches('/').to_string(),
+        None => format!(
+            "{}/flatpak",
+            crate::utils::data_home(xdg_data_home, home).trim_end_matches('/')
+        ),
+    }
+}
+
+/// [`flatpak_user_installation`] of this process.
+pub fn flatpak_user_installation_live() -> String {
+    let env = |n: &str| std::env::var(n).ok();
+    flatpak_user_installation(
+        env("FLATPAK_USER_DIR").as_deref(),
+        env("XDG_DATA_HOME").as_deref(),
+        &env("HOME").unwrap_or_default(),
+    )
+}
+
+/// `$XDG_DATA_HOME` inside the app's sandbox: `~/.var/app/<id>/data`. The
+/// daemon there looks for user plugins in `<this>/waywallen/plugins`, so a
+/// plugin Rexon installs for the Flatpak engine (Open Wallpaper Engine, which
+/// the Flathub app does not ship) goes there, not to the host's data folder.
+pub fn flatpak_data_home(home: &str) -> String {
+    format!(
+        "{}/.var/app/{FLATPAK_APP_ID}/data",
+        home.trim_end_matches('/')
+    )
+}
+
+/// The exported launcher of the app in `installation`.
+pub fn flatpak_launcher_path(installation: &str) -> String {
+    format!(
+        "{}/exports/bin/{FLATPAK_APP_ID}",
+        installation.trim_end_matches('/')
+    )
+}
+
+/// The deployed app of `installation`: `current/active` follows updates.
+pub fn flatpak_app_dir(installation: &str) -> String {
+    format!(
+        "{}/app/{FLATPAK_APP_ID}/current",
+        installation.trim_end_matches('/')
+    )
+}
+
+/// Whether `path` is the Flatpak app's launcher (also after links: the
+/// launcher resolves to `…/export/bin/org.waywallen.waywallen`).
+pub fn is_flatpak_daemon(path: &str) -> bool {
+    std::path::Path::new(path)
+        .file_name()
+        .is_some_and(|n| n == FLATPAK_APP_ID)
+}
+
+/// `flatpak info --show-permissions <app>`: the app's permissions as they
+/// apply, the person's and the system's overrides included.
+pub fn flatpak_permissions_argv() -> Vec<String> {
+    ["flatpak", "info", "--show-permissions", FLATPAK_APP_ID]
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
+}
+
+/// The `XDG_<KEY>_DIR` folder from the text of `user-dirs.dirs`; unset, empty
+/// or the home itself (how xdg-user-dirs writes «none») — `None`.
+pub fn xdg_user_dir(user_dirs_text: &str, key: &str, home: &str) -> Option<String> {
+    let home = home.trim_end_matches('/');
+    let prefix = format!("XDG_{key}_DIR=");
+    user_dirs_text.lines().find_map(|l| {
+        let v = l
+            .trim()
+            .strip_prefix(&prefix)?
+            .trim()
+            .trim_matches('"')
+            .replace("$HOME", home);
+        let v = v.trim_end_matches('/').to_string();
+        (!v.is_empty() && v != home).then_some(v)
+    })
+}
+
+/// The host folders the Flatpak engine's sandbox can open, from the
+/// permissions text ([`flatpak_permissions_argv`]): every `filesystems=` entry
+/// turned into a host path, `!entry` taking it away again. The sandbox always
+/// has its own `~/.var/app/<id>` too. `user_dirs_text` — the person's
+/// `user-dirs.dirs` (the `xdg-pictures` of a Russian desktop is
+/// `~/Изображения`). Unknown entries are left out: a folder counted as
+/// visible by mistake would be the worse error.
+pub fn flatpak_visible_roots(
+    permissions: &str,
+    home: &str,
+    user_dirs_text: Option<&str>,
+) -> Vec<String> {
+    let home = home.trim_end_matches('/');
+    let entries = permissions
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("filesystems="))
+        .flat_map(|v| v.split(';'))
+        .map(str::trim)
+        .filter(|e| !e.is_empty());
+    let xdg = |name: &str| -> Option<String> {
+        let (key, default) = match name {
+            "desktop" => ("DESKTOP", "Desktop"),
+            "documents" => ("DOCUMENTS", "Documents"),
+            "download" => ("DOWNLOAD", "Downloads"),
+            "music" => ("MUSIC", "Music"),
+            "pictures" => ("PICTURES", "Pictures"),
+            "public-share" => ("PUBLICSHARE", "Public"),
+            "templates" => ("TEMPLATES", "Templates"),
+            "videos" => ("VIDEOS", "Videos"),
+            "config" => return Some(format!("{home}/.config")),
+            "data" => return Some(format!("{home}/.local/share")),
+            "cache" => return Some(format!("{home}/.cache")),
+            _ => return None,
+        };
+        Some(
+            user_dirs_text
+                .and_then(|t| xdg_user_dir(t, key, home))
+                .unwrap_or_else(|| format!("{home}/{default}")),
+        )
+    };
+    let root_of = |entry: &str| -> Option<String> {
+        // `path:ro`, `path:rw`, `path:create`.
+        let path = match entry.rsplit_once(':') {
+            Some((p, "ro" | "rw" | "create")) => p,
+            _ => entry,
+        };
+        let path = path.trim_end_matches('/');
+        match path {
+            "host" => Some("/".to_string()),
+            // Only the host's system folders, mounted under `/run/host`.
+            "host-os" | "host-etc" => None,
+            "home" | "~" => Some(home.to_string()),
+            _ if path.starts_with("~/") => Some(format!("{home}/{}", &path[2..])),
+            _ if path.starts_with('/') => Some(path.to_string()),
+            _ if path.starts_with("xdg-run") => None,
+            _ => {
+                let rest = path.strip_prefix("xdg-")?;
+                let (name, sub) = rest.split_once('/').unwrap_or((rest, ""));
+                let base = xdg(name)?;
+                Some(if sub.is_empty() {
+                    base
+                } else {
+                    format!("{base}/{sub}")
+                })
+            }
+        }
+    };
+    let mut roots = vec![format!("{home}/.var/app/{FLATPAK_APP_ID}")];
+    for entry in entries {
+        if let Some(neg) = entry.strip_prefix('!') {
+            if let Some(r) = root_of(neg) {
+                roots.retain(|x| *x != r);
+            }
+        } else if let Some(r) = root_of(entry) {
+            if !roots.contains(&r) {
+                roots.push(r);
+            }
+        }
+    }
+    roots
+}
+
+/// Whether `path` lies in one of `roots` (whole path components only).
+/// Both are expected after symlinks: the sandbox follows them on the host.
+pub fn flatpak_sees_path(roots: &[String], path: &str) -> bool {
+    let path = path.trim_end_matches('/');
+    roots.iter().any(|r| {
+        let r = r.trim_end_matches('/');
+        r.is_empty() || path == r || path.strip_prefix(r).is_some_and(|t| t.starts_with('/'))
+    })
+}
+
+/// Said when the Flatpak engine's sandbox cannot open a folder the person
+/// adds as a wallpaper library: the daemon would refuse it with its own
+/// words. Rule #13: what happened and what to do.
+pub fn flatpak_library_out_of_reach_message(path: &str) -> String {
+    crate::i18n::trf(
+        "The wallpaper engine is installed from Flathub (Flatpak), and its sandbox \
+cannot open the folder %1. It can read your Pictures and Videos folders and the \
+Steam library: put the wallpapers in one of them and add that folder instead.",
+        &[&crate::i18n::isolate(path)],
+    )
+}
+
+/// Whose engine: bundled into the Rexon package, from distribution packages
+/// or from Flathub.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EngineKind {
     /// Bundled into the Rexon delivery ([`ENGINE_DIR`]): AppImage and plugins side by side.
@@ -213,6 +434,17 @@ pub enum EngineKind {
     /// Separate distribution packages ([`SYSTEM_DAEMON`],
     /// [`SYSTEM_ENGINE_DIR`]): the package manager updates them.
     System,
+    /// The Flathub app [`FLATPAK_APP_ID`] (per-user or system-wide): Flatpak
+    /// updates it, the daemon runs in its sandbox.
+    Flatpak,
+}
+
+/// The kind of the engine whose daemon is `binary`, by the layouts; a daemon
+/// of no layout (the managed AppImage, `PATH`) is `None`.
+pub fn engine_kind_of(layouts: &[EngineLayout], binary: &str) -> Option<EngineKind> {
+    layout_of(layouts, binary)
+        .map(|l| l.kind)
+        .or_else(|| is_flatpak_daemon(binary).then_some(EngineKind::Flatpak))
 }
 
 /// Layout of an engine installed by a package rather than by the user: where
@@ -245,6 +477,19 @@ impl EngineLayout {
         }
     }
 
+    /// The Flathub app in the Flatpak `installation`: the daemon is its
+    /// exported launcher, the data is the deployed app's `share/waywallen`.
+    pub fn flatpak_in(installation: &str) -> EngineLayout {
+        EngineLayout {
+            kind: EngineKind::Flatpak,
+            daemon: flatpak_launcher_path(installation),
+            dir: format!(
+                "{}/active/files/share/waywallen",
+                flatpak_app_dir(installation)
+            ),
+        }
+    }
+
     /// `<dir>/plugins`.
     pub fn plugins_dir(&self) -> String {
         engine_plugins_path(&self.dir)
@@ -261,10 +506,52 @@ impl EngineLayout {
 /// the system one is launched, it gets the bundle's plugins via the `--plugin`
 /// flag ([`plugin_root_for`]), and of two plugin copies the daemon takes the
 /// newer one.
+///
+/// The Flathub app goes between them (per-user installation first): it is
+/// updated, unlike the bundled set, but its sandbox does not see host paths
+/// (the bundle's plugins, local wallpapers outside the folders it was given),
+/// so a host package wins when both are there.
+///
+/// Where the Flatpak engine cannot put scenes on the screen
+/// ([`flatpak_engine_outputs`]: Wayland desktops other than Plasma and GNOME),
+/// it goes after the bundled set: a found daemon that shows nothing is the
+/// worse choice when one that works is on disk.
 pub fn engine_layouts() -> Vec<EngineLayout> {
+    let env = |n: &str| std::env::var(n).unwrap_or_default();
+    let mut layouts = engine_layouts_in(&flatpak_user_installation_live(), &bundled_engine_dir());
+    let wayland = crate::wallpaper_backend::is_wayland_session(
+        &env("XDG_SESSION_TYPE"),
+        &env("WAYLAND_DISPLAY"),
+    );
+    if !flatpak_engine_outputs(&env("XDG_CURRENT_DESKTOP"), wayland) {
+        // Stable: system, bundled, then the Flatpak ones in their order.
+        layouts.sort_by_key(|l| l.kind == EngineKind::Flatpak);
+    }
+    layouts
+}
+
+/// Whether the Flathub engine can show scenes on this desktop. Its sandbox
+/// has no layer-shell (Flatpak filters the protocol, and the daemon itself
+/// refuses it there) and ships no output client, so it needs one from the
+/// host: the Plasma wallpaper plugin, the GNOME Shell extension, or Rexon's own
+/// host on X11 — they reach the daemon through the shared output socket.
+/// Hyprland, sway, niri, COSMIC and Cinnamon on Wayland have none of these.
+pub fn flatpak_engine_outputs(xdg_current_desktop: &str, wayland: bool) -> bool {
+    !wayland
+        || xdg_current_desktop.split(':').any(|t| {
+            let t = t.trim().to_ascii_lowercase();
+            t == "kde" || t == "gnome"
+        })
+}
+
+/// [`engine_layouts`] with an explicit per-user Flatpak installation and
+/// bundle engine directory (for checks).
+pub fn engine_layouts_in(flatpak_user: &str, engine_dir: &str) -> Vec<EngineLayout> {
     vec![
         EngineLayout::system_in(SYSTEM_DAEMON, SYSTEM_ENGINE_DIR),
-        EngineLayout::bundled_in(&bundled_engine_dir()),
+        EngineLayout::flatpak_in(flatpak_user),
+        EngineLayout::flatpak_in(FLATPAK_SYSTEM_INSTALLATION),
+        EngineLayout::bundled_in(engine_dir),
     ]
 }
 
@@ -315,10 +602,17 @@ pub fn daemon_own_engine_dir(resolved: &str) -> Option<String> {
 /// daemon binary that will be launched (`None` — unknown). The first layout
 /// whose directory the daemon does not see on its own is taken
 /// ([`daemon_own_engine_dir`]); `None` — the flag is not needed.
+///
+/// A Flatpak daemon gets no flag (host paths are not in its sandbox), and the
+/// Flatpak app's own plugins are never given to a host daemon.
 pub fn plugin_root_for(present: &[EngineLayout], resolved_binary: Option<&str>) -> Option<String> {
+    if resolved_binary.is_some_and(is_flatpak_daemon) {
+        return None;
+    }
     let own = resolved_binary.and_then(daemon_own_engine_dir);
     present
         .iter()
+        .filter(|l| l.kind != EngineKind::Flatpak)
         .map(|l| l.dir.clone())
         .find(|d| own.as_deref() != Some(d.as_str()))
 }
@@ -364,8 +658,22 @@ pub enum PluginSource {
 /// version that does not parse as `X.Y.Z` is compared as a string — like the
 /// daemon does.
 pub fn active_plugin_source(bundled_version: &str, user_version: &str) -> PluginSource {
+    if plugin_version_cmp(bundled_version, user_version).is_gt() {
+        PluginSource::Bundled
+    } else {
+        PluginSource::User
+    }
+}
+
+/// The daemon's order of two plugin versions (`version_cmp` in
+/// `renderer_registry.rs`): `X.Y.Z` numerically (a leading `v` and a
+/// `-…`/`+…` tail ignored), anything else as a string. The one comparison
+/// for every «which copy is newer» question of Rexon — the daemon's choice
+/// ([`active_plugin_source`]) and the cleanup of a leftover home copy
+/// (`engine_update::leftover_copy_action`).
+pub fn plugin_version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     let norm = |v: &str| v.trim().trim_start_matches(['v', 'V']).to_string();
-    let (b, u) = (norm(bundled_version), norm(user_version));
+    let (a, b) = (norm(a), norm(b));
     let semver = |v: &str| -> Option<Vec<u128>> {
         let core = v.split(['-', '+']).next().unwrap_or("");
         let parts: Vec<&str> = core.split('.').collect();
@@ -374,14 +682,9 @@ pub fn active_plugin_source(bundled_version: &str, user_version: &str) -> Plugin
         }
         parts.iter().map(|p| p.parse::<u128>().ok()).collect()
     };
-    let order = match (semver(&b), semver(&u)) {
+    match (semver(&a), semver(&b)) {
         (Some(x), Some(y)) => x.cmp(&y),
-        _ => b.cmp(&u),
-    };
-    if order.is_gt() {
-        PluginSource::Bundled
-    } else {
-        PluginSource::User
+        _ => a.cmp(&b),
     }
 }
 
@@ -398,8 +701,11 @@ pub fn active_plugin_source(bundled_version: &str, user_version: &str) -> Plugin
 // flag) keeps holding the old copy until it is restarted.
 //
 // So the cure is restarting the daemon, not editing the user's files:
-//   * their copy need not be deleted — after a restart the daemon will not
-//     take it as long as the package has a newer one;
+//   * their copy need not be deleted for the daemon's sake — after a restart
+//     the daemon will not take it as long as the package has a newer one.
+//     A copy that only takes up space is cleaned up separately
+//     (`engine_update::leftover_copy_action`): Rexon removes the copy it put
+//     there itself and asks about anyone else's;
 //   * «updating» it with the regular waywallen button means installing the
 //     freshest version from GitHub bypassing the package, and from then on it
 //     would override the packaged one;
@@ -623,6 +929,11 @@ pub fn engine_refresh_body_for(kind: EngineKind, live: &str, on_disk: &str) -> S
             "It was still running version %1; a system update installed version %2.",
             &[&live, &on_disk],
         ),
+        EngineKind::Flatpak => crate::i18n::trf(
+            // TRANSLATORS: Body of the "The wallpaper engine was restarted" notification. %1 is the old engine version, %2 the new one that a Flatpak (Flathub) update installed.
+            "It was still running version %1; a Flatpak update installed version %2.",
+            &[&live, &on_disk],
+        ),
     }
 }
 
@@ -672,6 +983,9 @@ pub fn plugin_refresh_body_for(kind: EngineKind, stale: &[StalePlugin]) -> Strin
         ),
         EngineKind::System => crate::i18n::tr(
             "It was still running an older plugin; a system update installed a newer one:",
+        ),
+        EngineKind::Flatpak => crate::i18n::tr(
+            "It was still running an older plugin; a Flatpak update installed a newer one:",
         ),
     }];
     for s in stale {
@@ -728,12 +1042,23 @@ pub const ENGINE_WATCH_QUERY_MS: i32 = 5000;
 ///
 /// A daemon outside the engine directory (distribution packages:
 /// `/usr/bin/waywallen`) is a separate target: its directory, only the
-/// daemon's name.
+/// daemon's name. The Flathub app: only its `active` link.
 pub fn engine_watch_targets(
     layout: &EngineLayout,
     plugin_dirs: &[String],
 ) -> Vec<crate::fs_watch::WatchTarget> {
     use crate::fs_watch::WatchTarget;
+    // A Flatpak update deploys a new copy and swaps the `active` link of the
+    // app: the files of the running copy never change, so the link is watched.
+    if layout.kind == EngineKind::Flatpak {
+        return match layout.dir.split_once("/active/") {
+            Some((app, _)) => vec![WatchTarget {
+                dir: app.to_string(),
+                names: vec!["active".to_string()],
+            }],
+            None => Vec::new(),
+        };
+    }
     let engine = layout.dir.trim_end_matches('/');
     let plugins = engine_plugins_path(engine);
     let mut out = Vec::new();
@@ -820,6 +1145,7 @@ pub fn expanduser(path: &str, home: &str) -> String {
 ///   1. the AppImage bundled into the tree (`rexon/vendor/`) — a developer
 ///      override: put an image next to the sources, and that is what runs;
 ///   2. the engine from the distribution package ([`SYSTEM_DAEMON`]);
+///   2a. the Flathub app, per-user then system-wide ([`FLATPAK_APP_ID`]);
 ///   3. the engine bundled into the Rexon delivery ([`ENGINE_DIR`]);
 ///   4. the managed AppImage in `~/.local/share/waywallen/`;
 ///   5. `waywallen` in `PATH` (usually a symlink to the managed one);
@@ -827,7 +1153,7 @@ pub fn expanduser(path: &str, home: &str) -> String {
 ///
 /// ⚠️ The order between 2–3 and 4 is not final: see [`find_daemon_binary_in`].
 pub fn daemon_binary_candidates(rexon_pkg_dir: &str, home: &str) -> Vec<DaemonCandidate> {
-    daemon_binary_candidates_in(rexon_pkg_dir, home, &bundled_engine_dir())
+    daemon_binary_candidates_for(rexon_pkg_dir, home, &engine_layouts())
 }
 
 /// [`daemon_binary_candidates`] with an explicit bundle engine directory (for
@@ -837,19 +1163,15 @@ pub fn daemon_binary_candidates_in(
     home: &str,
     engine_dir: &str,
 ) -> Vec<DaemonCandidate> {
-    daemon_binary_candidates_for(rexon_pkg_dir, home, &layouts_with(engine_dir))
+    daemon_binary_candidates_for(rexon_pkg_dir, home, &layouts_with(home, engine_dir))
 }
 
-/// [`engine_layouts`] layouts with a substituted bundle directory (for checks:
-/// a real `/usr/lib/rexon/engine` may well exist on the test bench).
-fn layouts_with(engine_dir: &str) -> Vec<EngineLayout> {
-    engine_layouts()
-        .into_iter()
-        .map(|l| match l.kind {
-            EngineKind::Bundled => EngineLayout::bundled_in(engine_dir),
-            EngineKind::System => l,
-        })
-        .collect()
+/// [`engine_layouts`] layouts with a substituted bundle directory and the
+/// per-user Flatpak installation of `home` without the environment (for
+/// checks: a real `/usr/lib/rexon/engine` may well exist on the test bench,
+/// and `$XDG_DATA_HOME` of the person running them must not leak in).
+fn layouts_with(home: &str, engine_dir: &str) -> Vec<EngineLayout> {
+    engine_layouts_in(&flatpak_user_installation(None, None, home), engine_dir)
 }
 
 /// [`daemon_binary_candidates`] with an explicit set of package engine layouts.
@@ -907,7 +1229,7 @@ pub fn find_daemon_binary<FS: DaemonFs>(
     rexon_pkg_dir: &str,
     home: &str,
 ) -> Option<String> {
-    find_daemon_binary_in(fs, rexon_pkg_dir, home, &bundled_engine_dir())
+    find_daemon_binary_for(fs, rexon_pkg_dir, home, &engine_layouts())
 }
 
 /// The package engine (bundled set or distribution package) or the managed
@@ -944,7 +1266,7 @@ pub fn find_daemon_binary_in<FS: DaemonFs>(
     home: &str,
     engine_dir: &str,
 ) -> Option<String> {
-    find_daemon_binary_for(fs, rexon_pkg_dir, home, &layouts_with(engine_dir))
+    find_daemon_binary_for(fs, rexon_pkg_dir, home, &layouts_with(home, engine_dir))
 }
 
 /// [`find_daemon_binary`] with an explicit set of package engine layouts.
@@ -3485,10 +3807,7 @@ mod start_watch_tests {
                 break message;
             }
         };
-        assert!(
-            t >= START_QUIET_MS && t >= START_STALL_MS,
-            "сдался на {t} мс"
-        );
+        assert!(t >= START_QUIET_MS.max(START_STALL_MS), "сдался на {t} мс");
         assert!(t < START_QUIET_MS + START_STALL_MS);
         assert!(message.starts_with(START_TIMEOUT_HEAD), "{message}");
     }
