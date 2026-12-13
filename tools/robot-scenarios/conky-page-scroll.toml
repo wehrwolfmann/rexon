@@ -138,14 +138,16 @@ timeout = 20
 # no tile was on screen at all.
 # As a person does it: the wheel over the strip, read on the screen, until
 # "Widget sets" shows. Before the fix the strip did not scroll at all.
+# One round of nine notches: the strip itself scrolls out of sight after the
+# first few, and a second round would have nothing to turn the wheel over.
 [[step]]
 do = "scroll"
 label = "the wheel over the strip down to «Widget sets»"
 name = "On the desktop now"
 ocr = true
-notches = 3
+notches = 9
 until = "Widget sets"
-timeout = 40
+timeout = 90
 
 [[step]]
 do = "position"
