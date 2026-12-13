@@ -313,11 +313,23 @@ jobs:
           name="Rexon-${TAG#v}-third-party-sources"
           mv "tp/Rexon-$TAG-third-party-sources" "tp/$name"
           ls "tp/$name"
+          # Most source archives are the same for both architectures: a file
+          # whose bytes are already in the archive becomes a hard link to it,
+          # which tar stores once.
+          (cd tp && find "$name" -type f -print0 | sort -z | xargs -0 sha256sum) |
+            awk '{h = substr($0, 1, 64); f = substr($0, 67)
+                  if (h in first) print first[h] "\t" f; else first[h] = f}' |
+            while IFS=$'\t' read -r keep dup; do ln -f "tp/$keep" "tp/$dup"; done
           tar -C tp -cf "release/$name.tar" --sort=name --owner=0 --group=0 --numeric-owner "$name"
           size=$(stat -c %s "release/$name.tar")
           echo "$name.tar: $((size / 1048576)) MiB"
-          # GitHub takes release files up to 2 GiB.
-          (( size < 2 * 1024 ** 3 )) || { echo "::error::$name.tar is over 2 GiB"; exit 1; }
+          # GitHub takes release files up to 2 GiB: a larger archive goes in
+          # parts (cat them back together before unpacking).
+          if (( size >= 2 * 1024 ** 3 )); then
+            split -b 1900M -d -a 1 "release/$name.tar" "release/$name.tar.part"
+            rm "release/$name.tar"
+            ls -l release/"$name".tar.part*
+          fi
 
       # One SHA256SUMS for the whole release. A rerun for some targets only
       # (inputs targets, appimage) keeps the lines of the files it leaves alone.
