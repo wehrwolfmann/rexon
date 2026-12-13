@@ -937,13 +937,20 @@ EXTRA_TEXTS = {
     'qt6-webengine': ['pkg:qt6-main'],
     'ffmpeg': ['/work/dl/gcc-16.2.0-COPYING3'],
 }
-owner = {}
-for f in os.listdir(os.path.join(env, 'conda-meta')):
+# File name -> the package that installed it. Toolchain packages (the
+# compiler's -devel and sysroot copies) can ship a file of the same name as
+# the runtime library the image takes from lib/: the lib/ copy wins, so the
+# result does not depend on the order conda-meta is listed in.
+owner, rank = {}, {}
+for f in sorted(os.listdir(os.path.join(env, 'conda-meta'))):
     if not f.endswith('.json'):
         continue
     m = json.load(open(os.path.join(env, 'conda-meta', f)))
     for path in m.get('files', []):
-        owner.setdefault(os.path.basename(path), m)
+        fn = os.path.basename(path)
+        r = 0 if os.path.dirname(path) == 'lib' else 1
+        if r < rank.get(fn, 2):
+            owner[fn], rank[fn] = m, r
 skip = (os.path.join(appdir, 'usr/lib/rexon') + '/', os.path.join(appdir, 'usr/bin') + '/')
 # Rexon's own: its root helpers and the libraries of its QML modules
 # (QmlMaterial, waywallen.control; licenses in usr/share/licenses/rexon).
