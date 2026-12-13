@@ -3,7 +3,7 @@
 pkgname=rexon-git
 pkgver=0.1.4.r0.g0000000
 pkgrel=1
-pkgdesc="Universal desktop environment manager for Linux: install/switch DE, themes, live wallpapers (git version)"
+pkgdesc="Desktops, themes, wallpapers and widgets in one place (git version)"
 arch=('x86_64')
 url="https://github.com/wehrwolfmann/rexon"
 license=('Apache-2.0' 'MPL-2.0' 'MIT' 'BSD-3-Clause' 'OFL-1.1')
@@ -15,10 +15,10 @@ _owe_min=0.3.4
 depends=(
   glibc libgcc libstdc++ bash
   qt6-base qt6-declarative qt6-translations qt6-svg qt6-imageformats
-  qt6-webengine qt6-multimedia qt6-websockets qt6-grpc layer-shell-qt qt6ct
+  qt6-webengine qt6-multimedia qt6-websockets qt6-grpc layer-shell-qt
   vulkan-icd-loader alsa-lib mpv wayland libglvnd dbus dconf openssl polkit
   pacman-contrib hicolor-icon-theme noto-fonts noto-fonts-emoji
-  libarchive xorg-server-xvfb ffmpeg libva curl
+  libarchive ffmpeg libva curl
   waywallen
   open-wallpaper-engine
 )
@@ -27,6 +27,8 @@ makedepends=(git glib2 rust cmake ninja protobuf qt6-shadertools
              java-runtime-headless gettext)
 checkdepends=(desktop-file-utils appstream)
 optdepends=(
+  'xorg-server-xvfb: previews of Conky widgets'
+  'qt6ct: make other Qt apps follow the chosen style outside Plasma'
   'yt-dlp: YouTube wallpapers'
   'yay: install AUR themes from the Appearance tab'
   'xdg-terminal-exec: correct default terminal for GLib launches'

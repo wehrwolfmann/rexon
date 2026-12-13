@@ -1,5 +1,5 @@
 pkgbase = rexon
-	pkgdesc = Universal desktop environment manager for Linux: install/switch DE, themes, live wallpapers
+	pkgdesc = Desktops, themes, wallpapers and widgets in one place
 	pkgver = 0.1.4
 	pkgrel = 1
 	url = https://github.com/wehrwolfmann/rexon
@@ -42,7 +42,6 @@ pkgbase = rexon
 	depends = qt6-websockets
 	depends = qt6-grpc
 	depends = layer-shell-qt
-	depends = qt6ct
 	depends = vulkan-icd-loader
 	depends = alsa-lib
 	depends = mpv
@@ -57,12 +56,13 @@ pkgbase = rexon
 	depends = noto-fonts
 	depends = noto-fonts-emoji
 	depends = libarchive
-	depends = xorg-server-xvfb
 	depends = ffmpeg
 	depends = libva
 	depends = curl
 	depends = waywallen
 	depends = open-wallpaper-engine
+	optdepends = xorg-server-xvfb: previews of Conky widgets
+	optdepends = qt6ct: make other Qt apps follow the chosen style outside Plasma
 	optdepends = yt-dlp: YouTube wallpapers
 	optdepends = yay: install AUR themes from the Appearance tab
 	optdepends = xdg-terminal-exec: correct default terminal for GLib launches
@@ -75,6 +75,7 @@ pkgbase = rexon
 	optdepends = waywallen-display: Wallpaper Engine scenes on X11 desktops without Plasma
 	conflicts = rexon-git
 	options = !lto
+	options = !debug
 	source = rexon::git+https://github.com/wehrwolfmann/rexon.git#tag=v0.1.4?signed
 	source = QmlMaterial::git+https://github.com/hypengw/QmlMaterial.git#commit=712fb288660c470e7883b590569f5ec06f25a24c
 	source = AYqN3ysX-model.enru.intgemm.alphas.bin.gz::https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ru/student_base_AYqN3ysXRp2EGkEqeaA5Rg/exported/model.enru.intgemm.alphas.bin.gz
