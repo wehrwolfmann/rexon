@@ -177,8 +177,8 @@ install_build_deps() {
 # Rexon writes through gsettings are lost when the process exits.
 # --------------------------------------------------------------------------
 
-DEB_RUNTIME=(bash dbus polkitd pkexec curl ffmpeg mpv libarchive-tools xvfb fuse3
-  hicolor-icon-theme fonts-noto-core fonts-noto-color-emoji qt6ct dconf-gsettings-backend
+DEB_RUNTIME=(bash dbus polkitd pkexec curl ffmpeg mpv libarchive-tools fuse3
+  hicolor-icon-theme fonts-noto-core fonts-noto-color-emoji dconf-gsettings-backend
   qt6-translations-l10n qt6-svg-plugins qt6-image-formats-plugins qt6-wayland
   qt6-qpa-plugins qml6-module-qtquick qml6-module-qtquick-controls
   qml6-module-qtquick-layouts qml6-module-qtquick-window qml6-module-qtquick-dialogs
@@ -186,15 +186,22 @@ DEB_RUNTIME=(bash dbus polkitd pkexec curl ffmpeg mpv libarchive-tools xvfb fuse
   qml6-module-qtqml-workerscript qml6-module-qtqml-models qml6-module-qtcore
   qml6-module-qtmultimedia qml6-module-qtwebengine qml6-module-qt-labs-platform
   qml6-module-org-kde-layershell libvulkan1 libgl1-mesa-dri)
-FEDORA_RUNTIME=(bash dbus polkit curl /usr/bin/ffmpeg mpv bsdtar xorg-x11-server-Xvfb fuse3
-  hicolor-icon-theme google-noto-sans-fonts google-noto-color-emoji-fonts qt6ct dconf
+FEDORA_RUNTIME=(bash dbus polkit curl /usr/bin/ffmpeg mpv bsdtar fuse3
+  hicolor-icon-theme google-noto-sans-fonts google-noto-color-emoji-fonts dconf
   qt6-qttranslations qt6-qtsvg qt6-qtimageformats qt6-qtwayland qt6-qtdeclarative
   qt6-qtmultimedia qt6-qtwebengine layer-shell-qt vulkan-loader mesa-dri-drivers)
-SUSE_RUNTIME=(bash dbus-1 polkit curl /usr/bin/ffmpeg mpv bsdtar xorg-x11-server-Xvfb fuse3
-  hicolor-icon-theme google-noto-sans-fonts google-noto-coloremoji-fonts qt6ct
+SUSE_RUNTIME=(bash dbus-1 polkit curl /usr/bin/ffmpeg mpv bsdtar fuse3
+  hicolor-icon-theme google-noto-sans-fonts google-noto-coloremoji-fonts
   gsettings-backend-dconf
   qt6-translations libQt6Svg6 qt6-imageformats qt6-wayland qt6-declarative-imports
   qt6-multimedia-imports qt6-webengine-imports layer-shell-qt6 libvulkan1 Mesa-dri)
+# The PKGBUILD optdepends Rexon offers itself when they are missing: Xvfb for
+# Conky widget previews, qt6ct for other Qt apps to follow the chosen style
+# outside Plasma. Recommended, so apt and dnf/zypper install them by default
+# but the package still installs without them.
+DEB_RECOMMENDS=(xvfb qt6ct)
+FEDORA_RECOMMENDS=(xorg-x11-server-Xvfb qt6ct)
+SUSE_RECOMMENDS=(xorg-x11-server-Xvfb qt6ct)
 
 # --------------------------------------------------------------------------
 # makepkg's source handling for the PKGBUILD arrays already in this shell
@@ -434,6 +441,7 @@ Architecture: amd64
 Maintainer: Alexander Berg (Wehrwolfmann) <256216494+wehrwolfmann@users.noreply.github.com>
 Installed-Size: $(du -sk --exclude=DEBIAN "$stage" | cut -f1)
 Depends: $depends
+Recommends: $(IFS=,; echo "${DEB_RECOMMENDS[*]}" | sed 's/,/, /g')
 Section: utils
 Priority: optional
 Homepage: https://github.com/wehrwolfmann/rexon
@@ -457,10 +465,11 @@ EOF
 
 build_rpm() {
   build_tree
-  local ver=$pkgver rel top=/work/rpm requires spec so
+  local ver=$pkgver rel top=/work/rpm requires recommends spec so
   case $FAMILY in
-    fedora) rel="1.fc$(. /etc/os-release && echo "$VERSION_ID")"; requires=("${FEDORA_RUNTIME[@]}") ;;
-    suse) rel=1.tw; requires=("${SUSE_RUNTIME[@]}") ;;
+    fedora) rel="1.fc$(. /etc/os-release && echo "$VERSION_ID")"; requires=("${FEDORA_RUNTIME[@]}")
+            recommends=("${FEDORA_RECOMMENDS[@]}") ;;
+    suse) rel=1.tw; requires=("${SUSE_RUNTIME[@]}"); recommends=("${SUSE_RECOMMENDS[@]}") ;;
   esac
   # Qt's private API (Rexon, QmlMaterial, QExtra): exactly the Qt of the build.
   local qt
@@ -492,6 +501,7 @@ build_rpm() {
     echo "URL: https://github.com/wehrwolfmann/rexon"
     echo "BuildArch: x86_64"
     for r in "${requires[@]}"; do echo "Requires: $r"; done
+    for r in "${recommends[@]}"; do echo "Recommends: $r"; done
     # Built outside rpmbuild: no debug package, no brp scripts (strip would
     # cut the squashfs off the engine's AppImage).
     echo '%global debug_package %{nil}'
