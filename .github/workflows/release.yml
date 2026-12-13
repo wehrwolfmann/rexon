@@ -153,7 +153,9 @@ jobs:
         arch: ${{ fromJSON(github.event.inputs.appimage || '["x86_64", "aarch64"]') }}
     env:
       REXON_APPIMAGE_CACHE: /home/runner/rexon-appimage
-      REXON_APPIMAGE_JOBS: "4"
+      # The arm runner runs out of memory linking several release binaries
+      # with LTO at once (rustc killed by SIGKILL): fewer jobs there.
+      REXON_APPIMAGE_JOBS: ${{ matrix.arch == 'aarch64' && '2' || '4' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -170,6 +172,16 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
             /opt/hostedtoolcache/CodeQL /usr/local/share/boost
           df -h /
+
+      # Swap as a margin for the link steps of the arm build.
+      - name: Swap
+        if: matrix.arch == 'aarch64'
+        run: |
+          sudo fallocate -l 8G /swapfile-rexon
+          sudo chmod 600 /swapfile-rexon
+          sudo mkswap /swapfile-rexon
+          sudo swapon /swapfile-rexon
+          free -h
 
       - name: Build
         env:
