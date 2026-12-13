@@ -109,7 +109,7 @@
       </div>
       <figure class="shot">
           <div class="frame">
-            <video width="1280" height="720" muted loop playsinline controls preload="none" poster="assets/video/global-theme-poster.webp" aria-label="Rexon: a MATE global theme applied — the whole desktop changes its look"><source src="assets/video/global-theme.mp4" type="video/mp4"></video>
+            <video width="1100" height="618" muted loop playsinline controls preload="none" poster="assets/video/global-theme-poster.webp" aria-label="Rexon: a MATE global theme applied — the whole desktop changes its look"><source src="assets/video/global-theme.mp4" type="video/mp4"></video>
             <button class="play" type="button" hidden aria-label="Play video: Rexon: a MATE global theme applied — the whole desktop changes its look"><span aria-hidden="true">&#9654;</span></button>
           </div>
           <figcaption>A MATE global theme applied — the whole desktop changes its look.</figcaption>
@@ -198,7 +198,7 @@
         </figure>
         <figure class="shot">
           <div class="frame">
-            <video width="1280" height="720" muted loop playsinline controls preload="none" poster="assets/video/steam-poster.webp" aria-label="The Steam tab in motion"><source src="assets/video/steam.mp4" type="video/mp4"></video>
+            <video width="1280" height="686" muted loop playsinline controls preload="none" poster="assets/video/steam-poster.webp" aria-label="The Steam tab in motion"><source src="assets/video/steam.mp4" type="video/mp4"></video>
             <button class="play" type="button" hidden aria-label="Play video: The Steam tab in motion"><span aria-hidden="true">&#9654;</span></button>
           </div>
           <figcaption>The Steam tab in motion</figcaption>
@@ -223,14 +223,14 @@
           <tbody>
             <tr><td>Arch Linux, CachyOS and other Arch-based distributions</td><td>Primary platform: developed and tested here.</td></tr>
             <tr><td>SteamOS (Steam Deck, Steam Machine)</td><td>Desktops are installed as <code>systemd-sysext</code> images, because <code>/usr</code> is read-only and replaced on every OS update.</td></tr>
-            <tr><td>Debian testing, Ubuntu 26.04, Fedora 45, openSUSE Tumbleweed</td><td>Ready-made packages for every release; CI installs them in a clean container. Debian 13 is not supported yet: it has Qt 6.8, and 6.9 or newer is required.</td></tr>
+            <tr><td>Debian testing, Ubuntu 26.04, Fedora 45, openSUSE Tumbleweed</td><td>Ready-made packages for every release; CI installs them in a clean container. Debian 13 has Qt 6.8, older than the packages need (6.9): use the AppImage there.</td></tr>
             <tr><td>Astra Linux CE, ALT Linux, Simply Linux, ROSA, RED OS, Calculate Linux</td><td>Rexon knows the specifics of each of these systems and installs desktops from their own repositories. On Astra Linux SE the closed software environment blocks unsigned packages; OSnova has closed repositories, so Rexon does not install desktops there. Not yet tested in virtual machines.</td></tr>
             <tr><td>Gentoo, Alpine, Void, Solus</td><td>Rexon knows how to install software on these systems, but this is tested less. Try the AppImage.</td></tr>
             <tr><td>NixOS</td><td>Rexon does not install desktops itself; it gives you a <code>configuration.nix</code> snippet.</td></tr>
           </tbody>
         </table>
       </div>
-      <p style="margin-top:12px">Everything is built for x86_64. The deb, rpm and Arch packages need Qt 6.9 or newer; the AppImage carries its own Qt and suits older systems.</p>
+      <p style="margin-top:12px">Everything is built for x86_64. The deb, rpm and Arch packages need Qt 6.9 or newer; the AppImage carries its own Qt and suits older systems — for example Debian 13, Ubuntu 24.04 and Linux Mint 22.</p>
     </div>
   </section>
 

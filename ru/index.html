@@ -108,7 +108,7 @@
       </div>
       <figure class="shot">
           <div class="frame">
-            <video width="1280" height="720" muted loop playsinline controls preload="none" poster="../assets/video/global-theme-poster.webp" aria-label="Rexon: применение глобальной темы MATE — весь стол меняет вид"><source src="../assets/video/global-theme.mp4" type="video/mp4"></video>
+            <video width="1100" height="618" muted loop playsinline controls preload="none" poster="../assets/video/global-theme-poster.webp" aria-label="Rexon: применение глобальной темы MATE — весь стол меняет вид"><source src="../assets/video/global-theme.mp4" type="video/mp4"></video>
             <button class="play" type="button" hidden aria-label="Запустить видео: Rexon: применение глобальной темы MATE — весь стол меняет вид"><span aria-hidden="true">&#9654;</span></button>
           </div>
           <figcaption>Применение глобальной темы MATE — весь стол меняет вид.</figcaption>
@@ -191,7 +191,7 @@
       <div class="gallery">
         <figure class="shot">
           <div class="frame">
-            <video width="1280" height="720" muted loop playsinline controls preload="none" poster="../assets/video/steam.ru-poster.webp" aria-label="Вкладка Steam в движении"><source src="../assets/video/steam.ru.mp4" type="video/mp4"></video>
+            <video width="1280" height="686" muted loop playsinline controls preload="none" poster="../assets/video/steam.ru-poster.webp" aria-label="Вкладка Steam в движении"><source src="../assets/video/steam.ru.mp4" type="video/mp4"></video>
             <button class="play" type="button" hidden aria-label="Запустить видео: Вкладка Steam в движении"><span aria-hidden="true">&#9654;</span></button>
           </div>
           <figcaption>Вкладка Steam в движении</figcaption>
@@ -223,14 +223,14 @@
           <tbody>
             <tr><td>Arch Linux, CachyOS и другие дистрибутивы на базе Arch</td><td>Основная платформа: здесь Rexon разрабатывается и проверяется.</td></tr>
             <tr><td>SteamOS (Steam Deck, Steam Machine)</td><td>Рабочие столы ставятся образами <code>systemd-sysext</code>, потому что <code>/usr</code> доступен только для чтения и заменяется при каждом обновлении ОС.</td></tr>
-            <tr><td>Debian testing, Ubuntu 26.04, Fedora 45, openSUSE Tumbleweed</td><td>Готовые пакеты к каждому выпуску; CI ставит их в чистом контейнере. Debian 13 пока не поддерживается: в нём Qt 6.8, а нужен 6.9 или новее.</td></tr>
+            <tr><td>Debian testing, Ubuntu 26.04, Fedora 45, openSUSE Tumbleweed</td><td>Готовые пакеты к каждому выпуску; CI ставит их в чистом контейнере. В Debian 13 Qt 6.8 — старше, чем нужно пакетам (6.9): там ставьте AppImage.</td></tr>
             <tr><td>Astra Linux CE, ALT Linux, Simply Linux, ROSA, РЕД ОС, Calculate Linux</td><td>Rexon знает особенности каждой из этих систем и ставит рабочие столы из их репозиториев. В Astra Linux SE замкнутая программная среда не даёт ставить неподписанные пакеты; в ОСнове репозитории закрыты, и рабочие столы Rexon там не ставит. В виртуальных машинах пока не проверено.</td></tr>
             <tr><td>Gentoo, Alpine, Void, Solus</td><td>Rexon знает, как ставить программы в этих системах, но проверено это меньше. Пробуйте AppImage.</td></tr>
             <tr><td>NixOS</td><td>Rexon не ставит рабочие столы сам, а выдаёт фрагмент для <code>configuration.nix</code>.</td></tr>
           </tbody>
         </table>
       </div>
-      <p style="margin-top:12px">Всё собирается для x86_64. Пакетам deb, rpm и Arch нужен Qt 6.9 или новее; AppImage несёт свой Qt и подходит для систем постарше.</p>
+      <p style="margin-top:12px">Всё собирается для x86_64. Пакетам deb, rpm и Arch нужен Qt 6.9 или новее; AppImage несёт свой Qt и подходит для систем постарше — например, Debian 13, Ubuntu 24.04 и Linux Mint 22.</p>
     </div>
   </section>
 
