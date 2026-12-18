@@ -648,6 +648,59 @@ Quand le paquet Rexon est supprimé, ses assistants, ses politiques et ses
 unités de secours de la connexion le sont aussi (ce sont des fichiers qui
 appartiennent au paquet).
 
+## Questions et réponses
+
+### Les bureaux ne vont-ils pas se gêner ? Pourquoi pas un conteneur ?
+
+Rexon installe les bureaux comme des paquets ordinaires des dépôts de votre
+distribution, via son gestionnaire de paquets (pacman, apt, dnf, zypper ou
+PackageKit), comme le fait la distribution elle-même. Un conteneur ne convient
+pas à un bureau : il a besoin de l'écran de connexion, des pilotes graphiques,
+des services systemd, de polkit, du son et du réseau, et depuis un conteneur
+cela fonctionne mal ou pas du tout. De plus, chaque bureau embarquerait sa
+propre copie de Qt ou de GTK.
+
+L'exception est SteamOS : `/usr` y est en lecture seule et remplacé à chaque
+mise à jour du système, c'est pourquoi les bureaux y sont construits sous forme
+d'images `systemd-sysext`.
+
+### Que se passe-t-il si Qt ou GTK est mis à jour et qu'un autre bureau attend l'ancienne version ?
+
+Au sein d'un même dépôt, cela n'arrive pas : tous les paquets sont compilés avec
+la même version de Qt et de GTK. Quand Qt change, la distribution recompile KDE
+Plasma, LXQt et le reste et les publie ensemble.
+
+Ce qui casse, c'est une mise à jour arrivée à moitié : par exemple, `qt6-base`
+est déjà nouveau alors que `qt6-declarative` est encore ancien, et l'écran de
+connexion reste noir. Sur les systèmes basés sur Arch, Rexon le vérifie avant la
+mise à jour : si des ensembles de paquets (modules Qt, Plasma) se retrouveraient
+à des versions différentes, il avertit et peut restaurer l'ensemble depuis le
+cache de pacman. Les forks de thèmes Plasma de l'AUR (par exemple
+AeroThemePlasma) cassés après une mise à jour de Plasma peuvent être recompilés
+depuis Rexon.
+
+### Si je supprime GNOME, mon XFCE va-t-il casser ?
+
+Non. Lors de la suppression d'un bureau, Rexon :
+
+- ne permet pas de supprimer le bureau dans lequel vous travaillez, ni ses
+  paquets ;
+- ignore tout ce dont le système a besoin pour fonctionner et l'écran de
+  connexion partagé (par exemple `lightdm` pour Cinnamon et Xfce) ;
+- conserve chaque paquet dont a besoin quelque chose en dehors du bureau
+  supprimé, avec ses dépendances : GTK et les bibliothèques de XFCE restent ;
+- affiche la liste de ce qui a été ignoré parce que d'autres bureaux en ont
+  besoin. Si tout s'avère partagé, Rexon ne supprime rien.
+
+Plus de détails dans [Ce qui n'est jamais supprimé](#ce-qui-nest-jamais-supprimé).
+
+### Faut-il réinstaller le système pour essayer un autre bureau ?
+
+Non. Le nouveau bureau s'installe à côté de l'actuel, l'écran de connexion
+propose une session de plus, et Rexon conserve vos applications par défaut lors
+du changement. Un bureau qui ne vous plaît pas se supprime d'un bouton dans
+l'onglet « Bureaux ».
+
 ## Traductions
 
 L'interface est traduite avec GNU gettext : un seul catalogue pour le code

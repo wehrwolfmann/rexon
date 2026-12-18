@@ -575,6 +575,56 @@ użytkownik.
 Przy usuwaniu pakietu Rexon usuwane są także jego pomocnicy, polityki i jednostki
 ratunkowe logowania (to pliki należące do pakietu).
 
+## Pytania i odpowiedzi
+
+### Czy środowiska nie będą sobie przeszkadzać? Dlaczego nie w kontenerze?
+
+Rexon instaluje środowiska zwykłymi pakietami z repozytoriów Twojej dystrybucji,
+przez jej menedżer pakietów (pacman, apt, dnf, zypper albo PackageKit), tak samo
+jak robi to sama dystrybucja. Kontener nie nadaje się dla środowiska
+graficznego: potrzebuje ono ekranu logowania, sterowników karty graficznej,
+usług systemd, polkit, dźwięku i sieci, a z kontenera działa to słabo albo
+wcale. Do tego każde środowisko ciągnęłoby własną kopię Qt lub GTK.
+
+Wyjątkiem jest SteamOS: tam `/usr` jest tylko do odczytu i jest zastępowany przy
+każdej aktualizacji systemu, dlatego środowiska są budowane jako obrazy
+`systemd-sysext`.
+
+### Co się stanie, gdy Qt lub GTK się zaktualizuje, a inne środowisko wymaga starszej wersji?
+
+W obrębie jednego repozytorium tak się nie zdarza: wszystkie pakiety są
+zbudowane z tą samą wersją Qt i GTK. Gdy Qt się zmienia, dystrybucja przebudowuje
+KDE Plasma, LXQt i resztę i wydaje je razem.
+
+Psuje się tylko aktualizacja, która przyszła w połowie: na przykład `qt6-base`
+jest już nowy, a `qt6-declarative` jeszcze stary, i ekran logowania pokazuje
+czarny ekran. Na systemach opartych na Archu Rexon sprawdza to przed
+aktualizacją: jeśli zestawy pakietów (moduły Qt, Plasma) rozjechałyby się
+wersjami, ostrzega i potrafi przywrócić zestaw z pamięci podręcznej pacmana.
+Forki motywów Plasmy z AUR (na przykład AeroThemePlasma), które psują się po
+aktualizacji Plasmy, można przebudować z poziomu Rexon.
+
+### Jeśli usunę GNOME, czy mój XFCE się zepsuje?
+
+Nie. Przy usuwaniu środowiska Rexon:
+
+- nie pozwala usunąć środowiska, w którym właśnie pracujesz, ani jego pakietów;
+- pomija wszystko, czego system potrzebuje do działania, i wspólny ekran
+  logowania (na przykład `lightdm` dla Cinnamon i Xfce);
+- zostawia każdy pakiet, którego potrzebuje coś spoza usuwanego środowiska,
+  razem z jego zależnościami, więc GTK i biblioteki XFCE zostają;
+- pokazuje listę tego, co pominięto, bo potrzebują tego inne środowiska. Jeśli
+  wszystko okaże się wspólne, Rexon niczego nie usuwa.
+
+Więcej w sekcji [Czego nigdy się nie usuwa](#czego-nigdy-się-nie-usuwa).
+
+### Czy trzeba przeinstalować system, żeby wypróbować inne środowisko?
+
+Nie. Nowe środowisko instaluje się obok obecnego, na ekranie logowania pojawia
+się kolejna sesja, a Rexon przy przełączaniu zachowuje Twoje domyślne aplikacje.
+Środowisko, które Ci się nie spodobało, usuwa się przyciskiem na karcie
+**Środowiska graficzne**.
+
 ## Tłumaczenia
 
 Interfejs jest tłumaczony przez GNU gettext: jeden katalog zarówno dla kodu w Rust, jak i dla

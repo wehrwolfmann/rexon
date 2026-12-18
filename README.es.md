@@ -630,6 +630,58 @@ Al desinstalar el paquete de Rexon, se eliminan también sus asistentes, sus
 políticas y sus unidades de recuperación del inicio de sesión (son archivos que
 pertenecen al paquete).
 
+## Preguntas y respuestas
+
+### ¿No se estorbarán los escritorios entre sí? ¿Por qué no en un contenedor?
+
+Rexon instala los escritorios como paquetes normales de los repositorios de su
+distribución, mediante su gestor de paquetes (pacman, apt, dnf, zypper o
+PackageKit), igual que lo hace la propia distribución. Un contenedor no sirve
+para un escritorio: necesita la pantalla de inicio de sesión, los controladores
+gráficos, los servicios de systemd, polkit, el sonido y la red, y desde un
+contenedor eso funciona mal o no funciona. Además, cada escritorio llevaría su
+propia copia de Qt o GTK.
+
+La excepción es SteamOS: allí `/usr` es de solo lectura y se reemplaza en cada
+actualización del sistema, por eso los escritorios se construyen como imágenes
+`systemd-sysext`.
+
+### ¿Qué pasa si se actualiza Qt o GTK y otro escritorio espera la versión antigua?
+
+Dentro de un mismo repositorio esto no ocurre: todos los paquetes se compilan con
+la misma versión de Qt y GTK. Cuando Qt cambia, la distribución recompila KDE
+Plasma, LXQt y lo demás y los publica juntos.
+
+Lo que se rompe es una actualización que llega a medias: por ejemplo,
+`qt6-base` ya es nuevo y `qt6-declarative` sigue siendo antiguo, y la pantalla de
+inicio de sesión se queda en negro. En sistemas basados en Arch, Rexon lo
+comprueba antes de actualizar: si los conjuntos de paquetes (módulos de Qt,
+Plasma) quedarían en versiones distintas, avisa y puede restaurar el conjunto
+desde la caché de pacman. Las bifurcaciones de temas de Plasma del AUR (por
+ejemplo, AeroThemePlasma) que se rompen tras una actualización de Plasma se
+pueden recompilar desde Rexon.
+
+### Si elimino GNOME, ¿se romperá mi XFCE?
+
+No. Al eliminar un escritorio, Rexon:
+
+- no permite eliminar el escritorio en el que está trabajando ni sus paquetes;
+- omite todo lo que el sistema necesita para funcionar y la pantalla de inicio de
+  sesión compartida (por ejemplo, `lightdm` de Cinnamon y Xfce);
+- conserva cada paquete que necesita algo fuera del escritorio eliminado, junto
+  con sus dependencias, así que GTK y las bibliotecas de XFCE se quedan;
+- muestra la lista de lo omitido porque lo necesitan otros escritorios. Si todo
+  resulta compartido, Rexon no elimina nada.
+
+Más en [Qué nunca se elimina](#qué-nunca-se-elimina).
+
+### ¿Hay que reinstalar el sistema para probar otro escritorio?
+
+No. El escritorio nuevo se instala junto al actual, la pantalla de inicio de
+sesión recibe otra sesión y Rexon conserva sus aplicaciones predeterminadas al
+cambiar. Un escritorio que no le guste se elimina con un botón en la pestaña
+«Escritorios».
+
 ## Traducciones
 
 La interfaz se traduce con GNU gettext: un solo catálogo tanto para el código

@@ -568,6 +568,54 @@ the install and uninstall scripts of `.rxn` extension packages of the
 Removing the Rexon package removes its helpers, policies and the login-rescue units
 (they are files owned by the package).
 
+## Questions and answers
+
+### Won't the desktops get in each other's way? Why not a container?
+
+Rexon installs desktops as regular packages from your distribution's
+repositories, through its package manager (pacman, apt, dnf, zypper or
+PackageKit), the same way the distribution itself does. A container does not
+suit a desktop: it needs the login screen, GPU drivers, systemd services, polkit,
+sound and network, and from a container these work poorly or not at all. Each
+desktop would also carry its own copy of Qt or GTK.
+
+The exception is SteamOS: there `/usr` is read-only and replaced on every OS
+update, so desktops are built as `systemd-sysext` images.
+
+### What if Qt or GTK is updated and another desktop expects the old version?
+
+Within one repository this does not happen: all packages are built against the
+same Qt and GTK. When Qt changes, the distribution rebuilds KDE Plasma, LXQt and
+the rest and releases them together.
+
+What breaks is an update that arrives halfway: for example, `qt6-base` is
+already new while `qt6-declarative` is still old, and the login screen shows a
+black screen. On Arch-based systems Rexon checks this before the update: if
+package sets (Qt modules, Plasma) would end up at different versions, it warns
+and can restore the set from the pacman cache. Plasma theme forks from the AUR
+(for example, AeroThemePlasma) that break after a Plasma update can be rebuilt
+from Rexon.
+
+### If I remove GNOME, will my XFCE break?
+
+No. When removing a desktop, Rexon:
+
+- does not let you remove the desktop you are working in, or its packages;
+- skips everything the system needs to run and a shared login screen (for
+  example, `lightdm` for Cinnamon and Xfce);
+- keeps every package that something outside the removed desktop needs, together
+  with its dependencies, so GTK and the XFCE libraries stay;
+- shows a list of what was skipped because other desktops need it. If everything
+  turns out to be shared, Rexon removes nothing.
+
+More in [What is never removed](#what-is-never-removed).
+
+### Do I have to reinstall the system to try another desktop?
+
+No. The new desktop is installed next to the current one, the login screen gets
+another session, and Rexon keeps your default applications when you switch. A
+desktop you did not like is removed with a button on the **Desktops** tab.
+
 ## Translations
 
 The interface is translated with GNU gettext: one catalog for both the Rust code and

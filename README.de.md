@@ -612,6 +612,58 @@ unter Ihrem Benutzer.
 Beim Entfernen des Rexon-Pakets werden auch seine Hilfsprogramme, Richtlinien und die
 Rettungs-Units für die Anmeldung entfernt (es sind Dateien, die zum Paket gehören).
 
+## Fragen und Antworten
+
+### Kommen sich die Desktops nicht in die Quere? Warum kein Container?
+
+Rexon installiert Desktops als gewöhnliche Pakete aus den Paketquellen Ihrer
+Distribution, über deren Paketverwaltung (pacman, apt, dnf, zypper oder
+PackageKit), genau so, wie es die Distribution selbst tut. Ein Container passt
+nicht zu einem Desktop: Er braucht den Anmeldebildschirm, Grafiktreiber,
+systemd-Dienste, polkit, Ton und Netzwerk, und aus einem Container funktioniert
+das schlecht oder gar nicht. Außerdem brächte jeder Desktop seine eigene Kopie
+von Qt oder GTK mit.
+
+Die Ausnahme ist SteamOS: Dort ist `/usr` schreibgeschützt und wird bei jedem
+Systemupdate ersetzt, deshalb werden Desktops als `systemd-sysext`-Abbilder
+gebaut.
+
+### Was passiert, wenn Qt oder GTK aktualisiert wird und ein anderer Desktop die alte Version erwartet?
+
+Innerhalb einer Paketquelle kommt das nicht vor: Alle Pakete sind gegen dieselbe
+Qt- und GTK-Version gebaut. Ändert sich Qt, baut die Distribution KDE Plasma,
+LXQt und den Rest neu und veröffentlicht sie gemeinsam.
+
+Kaputt geht nur ein Update, das halb ankommt: zum Beispiel ist `qt6-base` schon
+neu, `qt6-declarative` aber noch alt, und der Anmeldebildschirm bleibt schwarz.
+Auf Arch-basierten Systemen prüft Rexon das vor dem Update: Würden Paketgruppen
+(Qt-Module, Plasma) bei verschiedenen Versionen landen, warnt es und kann die
+Gruppe aus dem pacman-Cache wiederherstellen. Plasma-Theme-Forks aus dem AUR
+(zum Beispiel AeroThemePlasma), die nach einem Plasma-Update kaputtgehen, lassen
+sich aus Rexon neu bauen.
+
+### Wenn ich GNOME entferne, geht dann mein XFCE kaputt?
+
+Nein. Beim Entfernen eines Desktops:
+
+- lässt Rexon den Desktop, in dem Sie gerade arbeiten, und seine Pakete nicht
+  entfernen;
+- überspringt es alles, was das System zum Laufen braucht, und einen gemeinsamen
+  Anmeldebildschirm (zum Beispiel `lightdm` bei Cinnamon und Xfce);
+- behält es jedes Paket, das etwas außerhalb des entfernten Desktops braucht,
+  samt seinen Abhängigkeiten, sodass GTK und die XFCE-Bibliotheken bleiben;
+- zeigt es eine Liste dessen, was übersprungen wurde, weil andere Desktops es
+  brauchen. Ist alles gemeinsam genutzt, entfernt Rexon nichts.
+
+Mehr unter [Was niemals entfernt wird](#was-niemals-entfernt-wird).
+
+### Muss ich das System neu installieren, um einen anderen Desktop auszuprobieren?
+
+Nein. Der neue Desktop wird neben dem aktuellen installiert, der
+Anmeldebildschirm bekommt eine weitere Sitzung, und Rexon behält beim Wechsel
+Ihre Standardanwendungen. Ein Desktop, der Ihnen nicht gefällt, wird per
+Schaltfläche im Reiter „Desktops“ entfernt.
+
 ## Übersetzungen
 
 Die Oberfläche wird mit GNU gettext übersetzt: ein Katalog für den Rust-Code und die

@@ -605,6 +605,56 @@ usuário.
 Ao remover o pacote do Rexon, também são removidos os seus auxiliares, as políticas
 e as units de recuperação do login (são arquivos que pertencem ao pacote).
 
+## Perguntas e respostas
+
+### Os ambientes gráficos não vão atrapalhar uns aos outros? Por que não um contêiner?
+
+O Rexon instala os ambientes como pacotes comuns dos repositórios da sua
+distribuição, pelo gerenciador de pacotes dela (pacman, apt, dnf, zypper ou
+PackageKit), do mesmo jeito que a própria distribuição faz. Um contêiner não
+serve para um ambiente gráfico: ele precisa da tela de login, dos drivers de
+vídeo, dos serviços do systemd, do polkit, do som e da rede, e de dentro de um
+contêiner isso funciona mal ou não funciona. Além disso, cada ambiente traria
+sua própria cópia do Qt ou do GTK.
+
+A exceção é o SteamOS: lá o `/usr` é somente leitura e é substituído a cada
+atualização do sistema, por isso os ambientes são construídos como imagens
+`systemd-sysext`.
+
+### E se o Qt ou o GTK for atualizado e outro ambiente esperar a versão antiga?
+
+Dentro de um mesmo repositório isso não acontece: todos os pacotes são
+compilados com a mesma versão do Qt e do GTK. Quando o Qt muda, a distribuição
+recompila o KDE Plasma, o LXQt e o resto e os publica juntos.
+
+O que quebra é uma atualização que chega pela metade: por exemplo, o `qt6-base`
+já é novo e o `qt6-declarative` ainda é antigo, e a tela de login fica preta. Em
+sistemas baseados no Arch, o Rexon verifica isso antes da atualização: se
+conjuntos de pacotes (módulos do Qt, Plasma) ficariam em versões diferentes, ele
+avisa e pode restaurar o conjunto a partir do cache do pacman. Forks de temas do
+Plasma do AUR (por exemplo, o AeroThemePlasma) que quebram depois de uma
+atualização do Plasma podem ser recompilados pelo Rexon.
+
+### Se eu remover o GNOME, o meu XFCE vai quebrar?
+
+Não. Ao remover um ambiente, o Rexon:
+
+- não deixa remover o ambiente em que você está trabalhando nem os pacotes dele;
+- ignora tudo de que o sistema precisa para funcionar e a tela de login
+  compartilhada (por exemplo, o `lightdm` do Cinnamon e do Xfce);
+- mantém cada pacote de que algo fora do ambiente removido precisa, junto com as
+  dependências, então o GTK e as bibliotecas do XFCE continuam lá;
+- mostra a lista do que foi ignorado porque outros ambientes precisam. Se tudo
+  for compartilhado, o Rexon não remove nada.
+
+Mais em [O que nunca é removido](#o-que-nunca-é-removido).
+
+### Preciso reinstalar o sistema para experimentar outro ambiente?
+
+Não. O novo ambiente é instalado ao lado do atual, a tela de login ganha mais uma
+sessão e o Rexon mantém seus aplicativos padrão ao trocar. Um ambiente de que
+você não gostou é removido com um botão na aba **Ambientes gráficos**.
+
 ## Traduções
 
 A interface é traduzida com o GNU gettext: um único catálogo tanto para o código
