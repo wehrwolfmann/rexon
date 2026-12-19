@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rexon — gestionnaire d'environnements de bureau pour Linux</title>
+<meta name="description" content="Rexon est un gestionnaire d'environnements de bureau gratuit pour Linux. Dans une seule fenêtre, il installe, change et supprime des environnements de bureau (KDE Plasma, GNOME, Cinnamon, Hyprland et d'autres) et leur applique des thèmes, des extensions et des fonds d'écran animés.">
+<!-- i18n:alternates -->
+<link rel="canonical" href="https://wehrwolfmann.github.io/rexon/fr/">
+<link rel="alternate" hreflang="en" href="https://wehrwolfmann.github.io/rexon/">
+<link rel="alternate" hreflang="ru" href="https://wehrwolfmann.github.io/rexon/ru/">
+<link rel="alternate" hreflang="de" href="https://wehrwolfmann.github.io/rexon/de/">
+<link rel="alternate" hreflang="zh-CN" href="https://wehrwolfmann.github.io/rexon/zh-CN/">
+<link rel="alternate" hreflang="fr" href="https://wehrwolfmann.github.io/rexon/fr/">
+<link rel="alternate" hreflang="es" href="https://wehrwolfmann.github.io/rexon/es/">
+<link rel="alternate" hreflang="uk" href="https://wehrwolfmann.github.io/rexon/uk/">
+<link rel="alternate" hreflang="pl" href="https://wehrwolfmann.github.io/rexon/pl/">
+<link rel="alternate" hreflang="pt-BR" href="https://wehrwolfmann.github.io/rexon/pt-BR/">
+<link rel="alternate" hreflang="it" href="https://wehrwolfmann.github.io/rexon/it/">
+<link rel="alternate" hreflang="x-default" href="https://wehrwolfmann.github.io/rexon/">
+<!-- /i18n:alternates -->
+<meta name="author" content="Alexander Berg (Wehrwolfmann)">
+<meta name="theme-color" content="#f6f8fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f151d" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rexon">
+<meta property="og:title" content="Rexon — gestionnaire d'environnements de bureau pour Linux">
+<meta property="og:description" content="Installe, change et supprime des environnements de bureau Linux et leur applique des thèmes, des extensions et des fonds d'écran animés — dans une seule fenêtre.">
+<meta property="og:url" content="https://wehrwolfmann.github.io/rexon/fr/">
+<meta property="og:image" content="https://wehrwolfmann.github.io/rexon/assets/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Rexon, gestionnaire d'environnements de bureau pour Linux&nbsp;: la page des thèmes globaux">
+<!-- i18n:og-locale -->
+<meta property="og:locale" content="fr_FR">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="uk_UA">
+<meta property="og:locale:alternate" content="pl_PL">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="it_IT">
+<!-- /i18n:og-locale -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Rexon — gestionnaire d'environnements de bureau pour Linux">
+<meta name="twitter:description" content="Installe, change et supprime des environnements de bureau Linux et leur applique des thèmes, des extensions et des fonds d'écran animés — dans une seule fenêtre.">
+<meta name="twitter:image" content="https://wehrwolfmann.github.io/rexon/assets/og-image.jpg">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/icon-32.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Rexon",
+  "alternateName": "Rexon — gestionnaire d'environnements de bureau",
+  "description": "Gestionnaire d'environnements de bureau gratuit pour Linux : installe, change et supprime des environnements de bureau et leur applique des thèmes, des extensions et des fonds d'écran animés.",
+  "applicationCategory": "UtilitiesApplication",
+  "applicationSubCategory": "Desktop environment manager",
+  "operatingSystem": "Linux",
+  "url": "https://wehrwolfmann.github.io/rexon/fr/",
+  "downloadUrl": "https://github.com/wehrwolfmann/rexon/releases/latest",
+  "installUrl": "https://github.com/wehrwolfmann/rexon/blob/main/README.fr.md#installation",
+  "codeRepository": "https://github.com/wehrwolfmann/rexon",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "programmingLanguage": ["Rust", "QML"],
+  "image": "https://wehrwolfmann.github.io/rexon/assets/og-image.jpg",
+  "screenshot": "https://wehrwolfmann.github.io/rexon/assets/shots/global-themes.png",
+  "inLanguage": ["en", "ru", "de", "zh-CN", "fr", "es", "uk", "pl", "pt-BR"],
+  "author": { "@type": "Person", "name": "Alexander Berg (Wehrwolfmann)", "url": "https://github.com/wehrwolfmann" },
+  "sameAs": ["https://github.com/wehrwolfmann/rexon", "https://aur.archlinux.org/packages/rexon"]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Aller au contenu</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="Rexon — accueil">
+      <img src="../assets/logo-96.webp" width="36" height="36" alt="">
+      <span>Rexon</span>
+    </a>
+    <nav class="site-nav" aria-label="Navigation principale">
+      <a href="#features">Fonctionnalités</a>
+      <a href="#screenshots">Captures</a>
+      <a href="#systems">Systèmes</a>
+      <a href="#install">Installation</a>
+      <a href="https://github.com/wehrwolfmann/rexon">GitHub</a>
+    </nav>
+    <!-- i18n:langnav -->
+    <nav class="lang-nav" aria-label="Langue">
+      <details class="lang-menu">
+        <summary><svg class="lang-icon" aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><span>Français</span></summary>
+        <ul>
+          <li><a href="../" hreflang="en" lang="en">English</a></li>
+          <li><a href="../ru/" hreflang="ru" lang="ru">Русский</a></li>
+          <li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li>
+          <li><a href="../zh-CN/" hreflang="zh-CN" lang="zh-CN">简体中文</a></li>
+          <li><a href="./" hreflang="fr" lang="fr" aria-current="page">Français</a></li>
+          <li><a href="../es/" hreflang="es" lang="es">Español</a></li>
+          <li><a href="../uk/" hreflang="uk" lang="uk">Українська</a></li>
+          <li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li>
+          <li><a href="../pt-BR/" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li>
+          <li><a href="../it/" hreflang="it" lang="it">Italiano</a></li>
+        </ul>
+      </details>
+    </nav>
+    <!-- /i18n:langnav -->
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" aria-labelledby="title">
+    <div class="wrap">
+      <h1 id="title">Rexon — gestionnaire d'environnements de bureau pour Linux</h1>
+      <p class="lead">Rexon est un gestionnaire d'environnements de bureau gratuit pour Linux. Dans une seule fenêtre, il installe, change et supprime des environnements de bureau, et leur applique des thèmes, des extensions et des fonds d'écran animés.</p>
+      <ul class="cta">
+        <li><a class="btn btn-primary" href="https://github.com/wehrwolfmann/rexon/releases/latest">Télécharger la dernière version</a></li>
+        <li><a class="btn" href="https://aur.archlinux.org/packages/rexon">Arch Linux / CachyOS&nbsp;: AUR</a></li>
+        <li><a class="btn" href="https://github.com/wehrwolfmann/rexon">Code source sur GitHub</a></li>
+      </ul>
+      <p class="star-note">⭐ Si Rexon vous est utile, <a href="https://github.com/wehrwolfmann/rexon">mettez-lui une étoile sur GitHub</a> — cela aide les autres à le trouver et me montre que ce travail sert.</p>
+      <figure class="hero-media">
+        <div class="hero-frame">
+          <video id="hero-video" width="1100" height="618" autoplay muted loop playsinline preload="auto" poster="../assets/video/live-wallpaper-poster.webp" aria-label="Rexon&nbsp;: un fond d'écran animé de Wallpaper Engine appliqué à tout le bureau">
+          <source src="../assets/video/live-wallpaper.mp4" type="video/mp4">
+        </video>
+          <button id="hero-toggle" class="hero-toggle" type="button" hidden data-paused="Lire la vidéo" data-playing="Mettre la vidéo en pause"></button>
+        </div>
+        <figcaption>Un fond d'écran animé de Wallpaper Engine appliqué à tout le bureau.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="about" aria-labelledby="about-h">
+    <div class="wrap two">
+      <div>
+        <h2 id="about-h">Qu'est-ce que Rexon&nbsp;?</h2>
+        <p>Rexon s'adresse à ceux qui veulent essayer un autre environnement de bureau — KDE Plasma, GNOME, Cinnamon, Hyprland et d'autres — ou changer l'apparence de l'actuel sans devoir d'abord apprendre comment s'appellent les paquets de chacun, où se trouvent ses fichiers de configuration et ses dossiers de thèmes.</p>
+        <p>Rexon est écrit en Rust, son interface en Qt&nbsp;6 / QML. Le programme est jeune&nbsp;: son numéro de version est encore 0.x, et la plateforme principale de développement et de test est Arch Linux / CachyOS.</p>
+        <p>L'interface est disponible en français, anglais, russe, allemand, chinois simplifié, espagnol, ukrainien, polonais et portugais du Brésil&nbsp;; l'italien arrive avec la version 0.1.5.</p>
+      </div>
+      <figure class="shot">
+          <div class="frame">
+            <video width="1100" height="618" muted loop playsinline controls preload="none" poster="../assets/video/global-theme-poster.webp" aria-label="Rexon&nbsp;: un thème global MATE appliqué — tout le bureau change d'apparence"><source src="../assets/video/global-theme.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="Lire la vidéo&nbsp;: Rexon&nbsp;: un thème global MATE appliqué — tout le bureau change d'apparence"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>Un thème global MATE appliqué — tout le bureau change d'apparence.</figcaption>
+        </figure>
+    </div>
+  </section>
+
+  <section id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <h2 id="features-h">Fonctionnalités</h2>
+      <div class="features">
+        <div class="card">
+          <h3>Bureaux</h3>
+          <ul>
+            <li>Installation, changement et suppression d'environnements de bureau&nbsp;: KDE Plasma, GNOME, Cinnamon, Xfce, MATE, Budgie, Pantheon, COSMIC, LXQt, Deepin (session Treeland uniquement, expérimental, sur les systèmes basés sur Arch), Hyprland, Sway, niri, River et Wayfire.</li>
+            <li>Impossible de supprimer l'environnement de bureau dans lequel vous travaillez, ni tout ce sans quoi le système ne démarrerait plus.</li>
+            <li>Gestionnaire de connexion&nbsp;: installation, activation et passage entre SDDM, Plasma Login Manager, GDM, LightDM, LXDM, COSMIC Greeter et d'autres, avec une méthode enregistrée pour tout remettre comme avant.</li>
+            <li>Comparaison côte à côte des environnements de bureau (consommation de mémoire, bibliothèque d'interface, compositeur, réglages par défaut).</li>
+            <li>Vérification de l'environnement de bureau actuel (paquets manquants, réglages) avec réparation en un clic.</li>
+            <li>«&nbsp;Comme dans une distribution&nbsp;»&nbsp;: un ensemble d'apparence complet prêt à l'emploi (actuellement SteamOS et Garuda Dr460nized), avec la possibilité de revenir à l'apparence précédente.</li>
+            <li>Protection de vos applications par défaut (navigateur, terminal, visionneuse), que les environnements de bureau aiment réinitialiser lors d'un changement.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Apparence</h3>
+          <ul>
+            <li>Les réglages d'apparence de la «&nbsp;Configuration du système&nbsp;» de KDE Plasma — sur chaque environnement de bureau pris en charge&nbsp;: thèmes globaux, schémas de couleurs avec éditeur de schémas, couleur d'accentuation, alternance programmée des thèmes clair et sombre, style des applications, décorations de fenêtres, polices et gestion des polices, flou du fond d'écran, sons d'événements et sons d'ambiance.</li>
+            <li>Les thèmes GTK s'appliquent aussi aux applications GTK&nbsp;4 / libadwaita si le thème a une version GTK&nbsp;4, et les vignettes des thèmes montrent de vrais contrôles dessinés dans ce thème.</li>
+            <li>Des thèmes pour GTK, Qt / Kvantum, les icônes, les curseurs, les polices, les boutons de fenêtre, les animations, KDE Plasma, Cinnamon, les dispositions de panneau MATE et Deepin — depuis le catalogue OpenDesktop / Pling, Cinnamon Spices et l'AUR.</li>
+            <li>Curseurs Windows (<code>.cur</code> / <code>.ani</code>) convertis en Xcursor.</li>
+            <li>Thèmes de l'écran de connexion (SDDM) et de l'écran d'amorçage (Plymouth)&nbsp;; widgets Conky avec aperçu.</li>
+            <li>Effets d'écran (lignes de balayage, tube cathodique, cassette vidéo, pellicule et autres) avec aperçu en direct.</li>
+            <li>Sauvegardes des réglages du bureau&nbsp;; extensions GNOME Shell et Cinnamon.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Fonds d'écran animés</h3>
+          <ul>
+            <li>Fonds d'écran vidéo, web et scènes, y compris les fonds d'écran Wallpaper Engine que vous avez achetés sur Steam. Ils sont rendus par le moteur <a href="https://github.com/hypengw/waywallen">waywallen</a>.</li>
+            <li>Fonctionnent sous KDE Plasma, dans les compositeurs de type wlroots — Hyprland, Sway, niri — ainsi que sous GNOME et Cinnamon. Sur les bureaux X11, les fonds d'écran vidéo et web sont affichés par le lecteur de fonds d'écran de Rexon.</li>
+            <li>Fonds d'écran Flash (<code>.swf</code>) via le lecteur intégré <a href="https://ruffle.rs">Ruffle</a>.</li>
+            <li>Vidéos de YouTube et de sites semblables comme fonds d'écran (en option, nécessite <code>yt-dlp</code>).</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Steam</h3>
+          <ul>
+            <li>Une vidéo de démarrage après la connexion, comme sur le Steam Deck, au choix parmi les vidéos de votre bibliothèque Steam.</li>
+            <li>Vos arrière-plans de profil Steam comme fonds d'écran.</li>
+          </ul>
+          <h3 style="margin-top:18px">Extensions</h3>
+          <ul>
+            <li>Les paquets propres à Rexon, <code>.rxn</code> (thèmes, ensembles de fonds d'écran, polices, outils pour le bureau et greffons)&nbsp;: installation depuis un fichier ou par glisser-déposer dans la fenêtre.</li>
+            <li>Les thèmes Windows (<code>.themepack</code>, <code>.msstyles</code>), les curseurs et les jeux d'icônes sont convertis pour Linux à l'installation.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Sécurité du système</h3>
+          <ul>
+            <li>Avant une mise à jour du système, Rexon prévient si elle installerait un ensemble incohérent de paquets Qt (une telle mise à jour partielle laisse l'écran de connexion noir).</li>
+            <li>Si l'écran de connexion ne démarre malgré tout pas, une explication en texte apparaît dans la console au lieu d'un écran noir&nbsp;; <code>rexon doctor</code> affiche le même rapport.</li>
+            <li>Rexon lui-même tourne toujours sous votre utilisateur. Tout ce qui nécessite root passe par un petit ensemble de programmes assistants, sous des actions polkit nommées, et uniquement pour les opérations d'une liste fermée. <a href="https://github.com/wehrwolfmann/rexon/blob/main/README.fr.md#ce-que-rexon-fait-avec-les-droits-root">Ce que Rexon fait avec les droits root</a>.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Paramètres</h3>
+          <ul>
+            <li>Langue et habillage de l'interface de Rexon, icône dans la zone de notification, bibliothèque de fonds d'écran.</li>
+            <li>Copies enregistrées des panneaux, des applets et des raccourcis clavier de chaque bureau (Rexon les prend de lui-même avant une installation ou un changement de bureau), interrupteur de la protection des applications par défaut et import de thèmes Windows.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screenshots" aria-labelledby="shots-h">
+    <div class="wrap">
+      <h2 id="shots-h">Captures d'écran</h2>
+      <p class="note">Les captures montrent l'interface en anglais&nbsp;; le programme est entièrement traduit en français.</p>
+      <div class="gallery">
+        <figure class="shot">
+          <div class="frame">
+            <video width="1280" height="686" muted loop playsinline controls preload="none" poster="../assets/video/desktops-poster.webp" aria-label="L'onglet «&nbsp;Bureaux&nbsp;» en mouvement"><source src="../assets/video/desktops.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="Lire la vidéo&nbsp;: l'onglet «&nbsp;Bureaux&nbsp;» en mouvement"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>L'onglet «&nbsp;Bureaux&nbsp;» en mouvement</figcaption>
+        </figure>
+        <figure class="shot">
+          <div class="frame">
+            <video width="1280" height="686" muted loop playsinline controls preload="none" poster="../assets/video/steam-poster.webp" aria-label="L'onglet Steam en mouvement"><source src="../assets/video/steam.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="Lire la vidéo&nbsp;: l'onglet Steam en mouvement"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>L'onglet Steam en mouvement</figcaption>
+        </figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/desktops.png"><img src="../assets/shots/desktops-960.webp" width="960" height="515" loading="lazy" alt="Liste des environnements de bureau et détails de MATE"></a><figcaption>Bureaux</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/global-themes.png"><img src="../assets/shots/global-themes-960.webp" width="960" height="515" loading="lazy" alt="Thèmes globaux sous MATE — d'abord les thèmes propres au bureau, avec de vrais aperçus"></a><figcaption>Thèmes globaux</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/wallpaper-engine.png"><img src="../assets/shots/wallpaper-engine-960.webp" width="960" height="515" loading="lazy" alt="L'onglet Wallpaper Engine avec la bibliothèque de fonds d'écran animés"></a><figcaption>Wallpaper Engine</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/screen-effects.png"><img src="../assets/shots/screen-effects-960.webp" width="960" height="515" loading="lazy" alt="Effets d'écran avec aperçus en direct"></a><figcaption>Effets d'écran</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/conky.png"><img src="../assets/shots/conky-960.webp" width="960" height="515" loading="lazy" alt="Catalogue des widgets Conky"></a><figcaption>Widgets Conky</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/app-style.png"><img src="../assets/shots/app-style-960.webp" width="960" height="515" loading="lazy" alt="Styles d'applications Qt avec des exemples de contrôles en direct"></a><figcaption>Style des applications</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/steam.png"><img src="../assets/shots/steam-960.webp" width="960" height="515" loading="lazy" alt="Vidéo de démarrage Steam à l'ouverture de session"></a><figcaption>Vidéos de démarrage Steam</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="systems" aria-labelledby="systems-h">
+    <div class="wrap">
+      <h2 id="systems-h">Systèmes pris en charge</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Plateforme</th><th scope="col">État</th></tr></thead>
+          <tbody>
+            <tr><td>Arch Linux, CachyOS et les autres distributions basées sur Arch</td><td>Plateforme principale&nbsp;: Rexon y est développé et testé.</td></tr>
+            <tr><td>SteamOS (Steam Deck, Steam Machine)</td><td>Les environnements de bureau sont installés sous forme d'images <code>systemd-sysext</code>, car <code>/usr</code> est en lecture seule et remplacé à chaque mise à jour du système.</td></tr>
+            <tr><td>Debian testing, Ubuntu 26.04, Fedora 45, openSUSE Tumbleweed</td><td>Paquets prêts à l'emploi pour chaque version&nbsp;; la CI les installe dans un conteneur propre. Debian 13 a Qt 6.8, plus ancien que ce qu'exigent les paquets (6.9)&nbsp;: utilisez-y l'AppImage.</td></tr>
+            <tr><td>Astra Linux CE, ALT Linux, Simply Linux, ROSA, RED OS, Calculate Linux</td><td>Rexon connaît les particularités de chacun de ces systèmes et installe les environnements de bureau depuis leurs dépôts. Sous Astra Linux SE, l'environnement logiciel fermé bloque les paquets non signés&nbsp;; les dépôts d'OSnova sont fermés, Rexon n'y installe donc pas de bureaux. Pas encore testé en machine virtuelle.</td></tr>
+            <tr><td>Gentoo, Alpine, Void, Solus</td><td>Rexon sait installer des logiciels sur ces systèmes, mais c'est moins testé. Essayez l'AppImage.</td></tr>
+            <tr><td>NixOS</td><td>Rexon n'installe pas lui-même les environnements de bureau, il fournit un fragment pour <code>configuration.nix</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="margin-top:12px">Tout est construit pour x86_64. Les paquets deb, rpm et Arch nécessitent Qt 6.9 ou plus récent&nbsp;; l'AppImage embarque son propre Qt et convient aux systèmes plus anciens — par exemple Debian 13, Ubuntu 24.04 et Linux Mint 22.</p>
+    </div>
+  </section>
+
+  <section id="install" aria-labelledby="install-h">
+    <div class="wrap">
+      <h2 id="install-h">Installation</h2>
+      <p>Téléchargez le fichier pour votre système depuis la page de la <a href="https://github.com/wehrwolfmann/rexon/releases/latest">dernière version publiée</a> et exécutez la commande dans le dossier où il a été enregistré. Les instructions complètes, la vérification des fichiers et la construction depuis les sources se trouvent dans la <a href="https://github.com/wehrwolfmann/rexon/blob/main/README.fr.md#installation">section «&nbsp;Installation&nbsp;» du README</a>.</p>
+      <div class="install-grid">
+        <div class="card">
+          <h3>Arch Linux / CachyOS (AUR)</h3>
+          <pre><code>paru -S rexon</code></pre>
+        </div>
+        <div class="card">
+          <h3>Debian testing / Ubuntu 26.04</h3>
+          <pre><code>sudo apt install ./rexon_*+forky_amd64.deb         # Debian testing
+sudo apt install ./rexon_*+ubuntu26.04_amd64.deb   # Ubuntu 26.04</code></pre>
+        </div>
+        <div class="card">
+          <h3>Fedora 45</h3>
+          <pre><code>sudo dnf install ./rexon-*.fc45.x86_64.rpm</code></pre>
+        </div>
+        <div class="card">
+          <h3>openSUSE Tumbleweed</h3>
+          <pre><code>sudo zypper install --allow-unsigned-rpm ./rexon-*.tw.x86_64.rpm</code></pre>
+        </div>
+        <div class="card">
+          <h3>Autres systèmes — AppImage</h3>
+          <pre><code>chmod +x Rexon-*-x86_64.AppImage
+./Rexon-*-x86_64.AppImage</code></pre>
+        </div>
+        <div class="card">
+          <h3>Guide</h3>
+          <p>Un <a href="https://github.com/wehrwolfmann/rexon/blob/main/guide/README.md">guide</a> pas à pas de tous les onglets — «&nbsp;Bureaux&nbsp;», «&nbsp;Apparence&nbsp;», «&nbsp;Extensions&nbsp;», Wallpaper Engine, Steam et «&nbsp;Paramètres&nbsp;» — en neuf langues, dont le français.</p>
+          <p style="margin:0">Vous avez trouvé un problème&nbsp;? <a href="https://github.com/wehrwolfmann/rexon/issues">Ouvrez un ticket</a>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="license" aria-labelledby="license-h">
+    <div class="wrap">
+      <h2 id="license-h">Licence et remerciements</h2>
+      <p>Rexon est distribué sous la <a href="https://github.com/wehrwolfmann/rexon/blob/main/LICENSE">licence Apache 2.0</a>. Copyright 2026 Wehrwolfmann. Les composants tiers conservent leurs propres licences (voir <a href="https://github.com/wehrwolfmann/rexon/blob/main/NOTICE">NOTICE</a>).</p>
+      <p>Les fonds d'écran animés reposent sur <a href="https://github.com/hypengw/waywallen">waywallen</a> de hypengw, <a href="https://github.com/waywallen/open-wallpaper-engine">Open Wallpaper Engine</a>, <a href="https://github.com/waywallen/waywallen-display">waywallen-display</a> et <a href="https://github.com/ruffle-rs/ruffle">Ruffle</a>.</p>
+      <ul class="links">
+        <li><a href="https://github.com/wehrwolfmann/rexon">Dépôt</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/releases">Versions</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/issues">Tickets</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/blob/main/guide/README.md">Guide</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/blob/main/README.fr.md">README en français</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/blob/main/CHANGELOG.md">Journal des modifications</a></li>
+        <li><a href="https://aur.archlinux.org/packages/rexon">Paquet AUR</a></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Rexon — gestionnaire d'environnements de bureau pour Linux. Copyright 2026 Wehrwolfmann. <a href="https://github.com/wehrwolfmann/rexon">github.com/wehrwolfmann/rexon</a></p>
+    <p>«&nbsp;Rexon&nbsp;» et le logo de Rexon sont des marques de Wehrwolfmann. Rexon n'est ni affilié à Wallpaper Engine, à ses développeurs ou à Valve, ni approuvé ou parrainé par eux. «&nbsp;Steam&nbsp;», «&nbsp;Steam Deck&nbsp;» et «&nbsp;SteamOS&nbsp;» sont des marques de Valve Corporation&nbsp;; tous les autres noms de produits appartiennent à leurs propriétaires.</p>
+  </div>
+</footer>
+<script src="../site.js" defer></script>
+</body>
+</html>

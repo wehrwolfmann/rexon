@@ -5,10 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rexon — менеджер рабочих столов для Linux</title>
 <meta name="description" content="Rexon — бесплатный менеджер рабочих столов (окружений рабочего стола) для Linux. В одном окне он ставит, переключает и удаляет рабочие столы (KDE Plasma, GNOME, Cinnamon, Hyprland и другие) и применяет к ним темы, расширения и живые обои.">
+<!-- i18n:alternates -->
 <link rel="canonical" href="https://wehrwolfmann.github.io/rexon/ru/">
 <link rel="alternate" hreflang="en" href="https://wehrwolfmann.github.io/rexon/">
 <link rel="alternate" hreflang="ru" href="https://wehrwolfmann.github.io/rexon/ru/">
+<link rel="alternate" hreflang="de" href="https://wehrwolfmann.github.io/rexon/de/">
+<link rel="alternate" hreflang="zh-CN" href="https://wehrwolfmann.github.io/rexon/zh-CN/">
+<link rel="alternate" hreflang="fr" href="https://wehrwolfmann.github.io/rexon/fr/">
+<link rel="alternate" hreflang="es" href="https://wehrwolfmann.github.io/rexon/es/">
+<link rel="alternate" hreflang="uk" href="https://wehrwolfmann.github.io/rexon/uk/">
+<link rel="alternate" hreflang="pl" href="https://wehrwolfmann.github.io/rexon/pl/">
+<link rel="alternate" hreflang="pt-BR" href="https://wehrwolfmann.github.io/rexon/pt-BR/">
+<link rel="alternate" hreflang="it" href="https://wehrwolfmann.github.io/rexon/it/">
 <link rel="alternate" hreflang="x-default" href="https://wehrwolfmann.github.io/rexon/">
+<!-- /i18n:alternates -->
 <meta name="author" content="Alexander Berg (Wehrwolfmann)">
 <meta name="theme-color" content="#f6f8fb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f151d" media="(prefers-color-scheme: dark)">
@@ -21,8 +31,18 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Rexon, менеджер рабочих столов для Linux: страница глобальных тем">
+<!-- i18n:og-locale -->
 <meta property="og:locale" content="ru_RU">
 <meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="uk_UA">
+<meta property="og:locale:alternate" content="pl_PL">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="it_IT">
+<!-- /i18n:og-locale -->
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Rexon — менеджер рабочих столов для Linux">
 <meta name="twitter:description" content="Ставит, переключает и удаляет рабочие столы Linux и применяет к ним темы, расширения и живые обои — в одном окне.">
@@ -51,7 +71,7 @@
   "programmingLanguage": ["Rust", "QML"],
   "image": "https://wehrwolfmann.github.io/rexon/assets/og-image.jpg",
   "screenshot": "https://wehrwolfmann.github.io/rexon/assets/shots/global-themes.png",
-  "inLanguage": ["en", "ru", "de", "zh-CN", "fr", "es", "uk"],
+  "inLanguage": ["en", "ru", "de", "zh-CN", "fr", "es", "uk", "pl", "pt-BR"],
   "author": { "@type": "Person", "name": "Alexander Berg (Wehrwolfmann)", "url": "https://github.com/wehrwolfmann" },
   "sameAs": ["https://github.com/wehrwolfmann/rexon", "https://aur.archlinux.org/packages/rexon"]
 }
@@ -71,8 +91,26 @@
       <a href="#systems">Системы</a>
       <a href="#install">Установка</a>
       <a href="https://github.com/wehrwolfmann/rexon">GitHub</a>
-      <a class="lang" href="../" hreflang="en" lang="en">English</a>
     </nav>
+    <!-- i18n:langnav -->
+    <nav class="lang-nav" aria-label="Язык">
+      <details class="lang-menu">
+        <summary><svg class="lang-icon" aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><span>Русский</span></summary>
+        <ul>
+          <li><a href="../" hreflang="en" lang="en">English</a></li>
+          <li><a href="./" hreflang="ru" lang="ru" aria-current="page">Русский</a></li>
+          <li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li>
+          <li><a href="../zh-CN/" hreflang="zh-CN" lang="zh-CN">简体中文</a></li>
+          <li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li>
+          <li><a href="../es/" hreflang="es" lang="es">Español</a></li>
+          <li><a href="../uk/" hreflang="uk" lang="uk">Українська</a></li>
+          <li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li>
+          <li><a href="../pt-BR/" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li>
+          <li><a href="../it/" hreflang="it" lang="it">Italiano</a></li>
+        </ul>
+      </details>
+    </nav>
+    <!-- /i18n:langnav -->
   </div>
 </header>
 
@@ -105,7 +143,7 @@
         <h2 id="about-h">Что такое Rexon?</h2>
         <p>Rexon — для тех, кто хочет попробовать другой рабочий стол — KDE Plasma, GNOME, Cinnamon, Hyprland и другие — или поменять вид нынешнего и при этом не разбираться сперва, как у каждого из них называются пакеты, где лежат файлы настроек и папки тем.</p>
         <p>Rexon написан на Rust, интерфейс — на Qt&nbsp;6 / QML. Программа молодая: номер версии пока 0.x, а основная платформа разработки и проверки — Arch Linux / CachyOS.</p>
-        <p>Интерфейс переведён на русский, английский, немецкий, упрощённый китайский, французский, испанский и украинский.</p>
+        <p>Интерфейс переведён на русский, английский, немецкий, упрощённый китайский, французский, испанский, украинский, польский и бразильский португальский; итальянский появится в версии 0.1.5.</p>
       </div>
       <figure class="shot">
           <div class="frame">
@@ -264,7 +302,7 @@ sudo apt install ./rexon_*+ubuntu26.04_amd64.deb   # Ubuntu 26.04</code></pre>
         </div>
         <div class="card">
           <h3>Руководство</h3>
-          <p>Пошаговое <a href="https://github.com/wehrwolfmann/rexon/blob/main/guide/README.md">руководство</a> по всем вкладкам — «Рабочие столы», «Оформление», «Расширения», Wallpaper Engine, Steam и «Настройки» — на семи языках, в том числе на русском.</p>
+          <p>Пошаговое <a href="https://github.com/wehrwolfmann/rexon/blob/main/guide/README.md">руководство</a> по всем вкладкам — «Рабочие столы», «Оформление», «Расширения», Wallpaper Engine, Steam и «Настройки» — на девяти языках, в том числе на русском.</p>
           <p style="margin:0">Нашли ошибку? <a href="https://github.com/wehrwolfmann/rexon/issues">Напишите в Issues</a>.</p>
         </div>
       </div>

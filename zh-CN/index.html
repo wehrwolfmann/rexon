@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rexon — Linux 桌面环境管理器</title>
+<meta name="description" content="Rexon 是一款免费的 Linux 桌面环境管理器。在同一个窗口里，它可以安装、切换和移除桌面环境（KDE Plasma、GNOME、Cinnamon、Hyprland 等），并为它们应用主题、扩展和动态壁纸。">
+<!-- i18n:alternates -->
+<link rel="canonical" href="https://wehrwolfmann.github.io/rexon/zh-CN/">
+<link rel="alternate" hreflang="en" href="https://wehrwolfmann.github.io/rexon/">
+<link rel="alternate" hreflang="ru" href="https://wehrwolfmann.github.io/rexon/ru/">
+<link rel="alternate" hreflang="de" href="https://wehrwolfmann.github.io/rexon/de/">
+<link rel="alternate" hreflang="zh-CN" href="https://wehrwolfmann.github.io/rexon/zh-CN/">
+<link rel="alternate" hreflang="fr" href="https://wehrwolfmann.github.io/rexon/fr/">
+<link rel="alternate" hreflang="es" href="https://wehrwolfmann.github.io/rexon/es/">
+<link rel="alternate" hreflang="uk" href="https://wehrwolfmann.github.io/rexon/uk/">
+<link rel="alternate" hreflang="pl" href="https://wehrwolfmann.github.io/rexon/pl/">
+<link rel="alternate" hreflang="pt-BR" href="https://wehrwolfmann.github.io/rexon/pt-BR/">
+<link rel="alternate" hreflang="it" href="https://wehrwolfmann.github.io/rexon/it/">
+<link rel="alternate" hreflang="x-default" href="https://wehrwolfmann.github.io/rexon/">
+<!-- /i18n:alternates -->
+<meta name="author" content="Alexander Berg (Wehrwolfmann)">
+<meta name="theme-color" content="#f6f8fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f151d" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rexon">
+<meta property="og:title" content="Rexon — Linux 桌面环境管理器">
+<meta property="og:description" content="在同一个窗口里安装、切换和移除 Linux 桌面环境，并为它们应用主题、扩展和动态壁纸。">
+<meta property="og:url" content="https://wehrwolfmann.github.io/rexon/zh-CN/">
+<meta property="og:image" content="https://wehrwolfmann.github.io/rexon/assets/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Rexon，Linux 桌面环境管理器：全局主题页面">
+<!-- i18n:og-locale -->
+<meta property="og:locale" content="zh_CN">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="uk_UA">
+<meta property="og:locale:alternate" content="pl_PL">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="it_IT">
+<!-- /i18n:og-locale -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Rexon — Linux 桌面环境管理器">
+<meta name="twitter:description" content="在同一个窗口里安装、切换和移除 Linux 桌面环境，并为它们应用主题、扩展和动态壁纸。">
+<meta name="twitter:image" content="https://wehrwolfmann.github.io/rexon/assets/og-image.jpg">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/icon-32.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Rexon",
+  "alternateName": "Rexon 桌面环境管理器",
+  "description": "免费的 Linux 桌面环境管理器：安装、切换和移除桌面环境，并为它们应用主题、扩展和动态壁纸。",
+  "applicationCategory": "UtilitiesApplication",
+  "applicationSubCategory": "Desktop environment manager",
+  "operatingSystem": "Linux",
+  "url": "https://wehrwolfmann.github.io/rexon/zh-CN/",
+  "downloadUrl": "https://github.com/wehrwolfmann/rexon/releases/latest",
+  "installUrl": "https://github.com/wehrwolfmann/rexon/blob/main/README.zh-CN.md#安装",
+  "codeRepository": "https://github.com/wehrwolfmann/rexon",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "programmingLanguage": ["Rust", "QML"],
+  "image": "https://wehrwolfmann.github.io/rexon/assets/og-image.jpg",
+  "screenshot": "https://wehrwolfmann.github.io/rexon/assets/shots/global-themes.png",
+  "inLanguage": ["en", "ru", "de", "zh-CN", "fr", "es", "uk", "pl", "pt-BR"],
+  "author": { "@type": "Person", "name": "Alexander Berg (Wehrwolfmann)", "url": "https://github.com/wehrwolfmann" },
+  "sameAs": ["https://github.com/wehrwolfmann/rexon", "https://aur.archlinux.org/packages/rexon"]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="Rexon 首页">
+      <img src="../assets/logo-96.webp" width="36" height="36" alt="">
+      <span>Rexon</span>
+    </a>
+    <nav class="site-nav" aria-label="主导航">
+      <a href="#features">功能</a>
+      <a href="#screenshots">截图</a>
+      <a href="#systems">支持的系统</a>
+      <a href="#install">安装</a>
+      <a href="https://github.com/wehrwolfmann/rexon">GitHub</a>
+    </nav>
+    <!-- i18n:langnav -->
+    <nav class="lang-nav" aria-label="语言">
+      <details class="lang-menu">
+        <summary><svg class="lang-icon" aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><span>简体中文</span></summary>
+        <ul>
+          <li><a href="../" hreflang="en" lang="en">English</a></li>
+          <li><a href="../ru/" hreflang="ru" lang="ru">Русский</a></li>
+          <li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li>
+          <li><a href="./" hreflang="zh-CN" lang="zh-CN" aria-current="page">简体中文</a></li>
+          <li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li>
+          <li><a href="../es/" hreflang="es" lang="es">Español</a></li>
+          <li><a href="../uk/" hreflang="uk" lang="uk">Українська</a></li>
+          <li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li>
+          <li><a href="../pt-BR/" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li>
+          <li><a href="../it/" hreflang="it" lang="it">Italiano</a></li>
+        </ul>
+      </details>
+    </nav>
+    <!-- /i18n:langnav -->
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" aria-labelledby="title">
+    <div class="wrap">
+      <h1 id="title">Rexon — Linux 桌面环境管理器</h1>
+      <p class="lead">Rexon 是一款免费的 Linux 桌面环境管理器。在同一个窗口里，它可以安装、切换和移除桌面环境，并为它们应用主题、扩展和动态壁纸。</p>
+      <ul class="cta">
+        <li><a class="btn btn-primary" href="https://github.com/wehrwolfmann/rexon/releases/latest">下载最新版本</a></li>
+        <li><a class="btn" href="https://aur.archlinux.org/packages/rexon">Arch Linux / CachyOS：AUR</a></li>
+        <li><a class="btn" href="https://github.com/wehrwolfmann/rexon">GitHub 上的源代码</a></li>
+      </ul>
+      <p class="star-note">⭐ 如果 Rexon 对你有用，请<a href="https://github.com/wehrwolfmann/rexon">在 GitHub 上给它点个星</a>——这能让更多人找到它，也让我知道这份工作有人需要。</p>
+      <figure class="hero-media">
+        <div class="hero-frame">
+          <video id="hero-video" width="1100" height="618" autoplay muted loop playsinline preload="auto" poster="../assets/video/live-wallpaper-poster.webp" aria-label="Rexon：将 Wallpaper Engine 动态壁纸应用到整个桌面">
+          <source src="../assets/video/live-wallpaper.mp4" type="video/mp4">
+        </video>
+          <button id="hero-toggle" class="hero-toggle" type="button" hidden data-paused="播放视频" data-playing="暂停视频"></button>
+        </div>
+        <figcaption>将 Wallpaper Engine 动态壁纸应用到整个桌面。</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="about" aria-labelledby="about-h">
+    <div class="wrap two">
+      <div>
+        <h2 id="about-h">Rexon 是什么？</h2>
+        <p>Rexon 面向想尝试其他桌面（KDE Plasma、GNOME、Cinnamon、Hyprland 等）或想改变当前桌面外观的用户，而且不需要事先弄清每个桌面的软件包叫什么、配置文件和主题目录放在哪里。</p>
+        <p>Rexon 使用 Rust 编写，界面基于 Qt&nbsp;6 / QML。目前仍处于早期阶段：版本号还是 0.x，主要的开发和测试平台是 Arch Linux / CachyOS。</p>
+        <p>界面已有简体中文、英语、俄语、德语、法语、西班牙语、乌克兰语、波兰语和巴西葡萄牙语版本；意大利语将在 0.1.5 版中加入。</p>
+      </div>
+      <figure class="shot">
+          <div class="frame">
+            <video width="1100" height="618" muted loop playsinline controls preload="none" poster="../assets/video/global-theme-poster.webp" aria-label="Rexon：应用 MATE 全局主题——整个桌面随之改变外观"><source src="../assets/video/global-theme.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="播放视频：Rexon：应用 MATE 全局主题——整个桌面随之改变外观"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>应用 MATE 全局主题——整个桌面随之改变外观。</figcaption>
+        </figure>
+    </div>
+  </section>
+
+  <section id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <h2 id="features-h">功能</h2>
+      <div class="features">
+        <div class="card">
+          <h3>桌面环境</h3>
+          <ul>
+            <li>安装、切换和移除桌面环境：KDE Plasma、GNOME、Cinnamon、Xfce、MATE、Budgie、Pantheon、COSMIC、LXQt、Deepin（仅 Treeland 会话，实验性，仅限基于 Arch 的系统）、Hyprland、Sway、niri、River 和 Wayfire。</li>
+            <li>当前登录的桌面无法被移除，系统启动所必需的组件也无法被移除。</li>
+            <li>登录管理器：安装、启用 SDDM、Plasma Login Manager、GDM、LightDM、LXDM、COSMIC Greeter 等，或在它们之间切换，并且会记录下恢复原状的方法。</li>
+            <li>并排对比各个桌面（内存占用、界面工具包、合成器、默认设置）。</li>
+            <li>检查当前桌面（缺少的软件包、设置），一键修复。</li>
+            <li>“发行版风格”：一次性应用一整套外观（目前有 SteamOS 和 Garuda Dr460nized），也可以恢复到原来的样子。</li>
+            <li>保护你的默认应用（浏览器、终端、查看器）：桌面在切换时经常会把它们重置。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>外观</h3>
+          <ul>
+            <li>在每个受支持的桌面上提供 KDE Plasma“系统设置”中的外观设置：全局主题、带编辑器的配色方案、强调色、按计划切换浅色和深色主题、应用程序风格、窗口装饰、字体和字体管理器、壁纸模糊、事件声音和环境音。</li>
+            <li>如果 GTK 主题带有 GTK&nbsp;4 版本，它也会应用到 GTK&nbsp;4 / libadwaita 应用上；主题卡片上显示的是用该主题实际绘制的控件。</li>
+            <li>来自 OpenDesktop / Pling 目录、Cinnamon Spices 和 AUR 的主题，涵盖 GTK、Qt / Kvantum、图标、光标、字体、窗口按钮、动画、KDE Plasma、Cinnamon、MATE 面板布局和 Deepin。</li>
+            <li>Windows 光标（<code>.cur</code> / <code>.ani</code>）自动转换为 Xcursor。</li>
+            <li>登录界面（SDDM）和开机动画（Plymouth）主题；带预览的 Conky 小部件。</li>
+            <li>屏幕特效（扫描线、CRT、VHS、胶片等），带实时预览。</li>
+            <li>桌面设置的备份；GNOME Shell 和 Cinnamon 扩展。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>动态壁纸</h3>
+          <ul>
+            <li>视频、网页和场景壁纸，包括你在 Steam 上购买的 Wallpaper Engine 壁纸，由 <a href="https://github.com/hypengw/waywallen">waywallen</a> 引擎渲染。</li>
+            <li>支持 KDE Plasma、Hyprland、Sway、niri 等 wlroots 类合成器，以及 GNOME 和 Cinnamon。在 X11 桌面上，视频和网页壁纸由 Rexon 自己的壁纸播放器播放。</li>
+            <li>通过内置的 <a href="https://ruffle.rs">Ruffle</a> 播放器支持 Flash（<code>.swf</code>）壁纸。</li>
+            <li>把 YouTube 等网站上的视频设为壁纸（可选，需要 <code>yt-dlp</code>）。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Steam</h3>
+          <ul>
+            <li>像 Steam Deck 一样，登录后播放启动影片，可从你 Steam 库中的影片里选择。</li>
+            <li>把你的 Steam 个人资料背景用作壁纸。</li>
+          </ul>
+          <h3 style="margin-top:18px">扩展</h3>
+          <ul>
+            <li>Rexon 自己的 <code>.rxn</code> 软件包（主题、壁纸包、字体、桌面工具和插件）：可以从文件安装，或直接拖进窗口安装。</li>
+            <li>Windows 主题（<code>.themepack</code>、<code>.msstyles</code>）、光标和图标包在安装时会被转换为 Linux 可用的格式。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>系统安全</h3>
+          <ul>
+            <li>在系统更新之前，如果更新会装上一组版本不匹配的 Qt 软件包（这种部分更新会导致登录界面黑屏），Rexon 会发出警告。</li>
+            <li>如果登录界面仍然启动失败，控制台上会显示文字说明，而不是黑屏；<code>rexon doctor</code> 会输出同样的报告。</li>
+            <li>Rexon 本身始终以你的用户身份运行；所有需要 root 的操作都交给一小组辅助程序完成，它们在具名的 polkit 动作下运行，并且只执行一份封闭清单中的操作。<a href="https://github.com/wehrwolfmann/rexon/blob/main/README.zh-CN.md#rexon-如何使用-root-权限">Rexon 如何使用 root 权限</a>。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>设置</h3>
+          <ul>
+            <li>Rexon 的界面语言和界面皮肤、系统托盘图标、壁纸库。</li>
+            <li>每个桌面的面板、小程序和键盘快捷键的保存副本（安装或切换桌面之前，Rexon 会自动保存）、默认应用保护开关，以及导入 Windows 主题。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screenshots" aria-labelledby="shots-h">
+    <div class="wrap">
+      <h2 id="shots-h">截图</h2>
+      <p class="note">截图中是英文界面；程序已完整翻译成简体中文。</p>
+      <div class="gallery">
+        <figure class="shot">
+          <div class="frame">
+            <video width="1280" height="686" muted loop playsinline controls preload="none" poster="../assets/video/desktops-poster.webp" aria-label="“桌面环境”标签页演示"><source src="../assets/video/desktops.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="播放视频：“桌面环境”标签页演示"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>“桌面环境”标签页演示</figcaption>
+        </figure>
+        <figure class="shot">
+          <div class="frame">
+            <video width="1280" height="686" muted loop playsinline controls preload="none" poster="../assets/video/steam-poster.webp" aria-label="Steam 标签页演示"><source src="../assets/video/steam.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="播放视频：Steam 标签页演示"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>Steam 标签页演示</figcaption>
+        </figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/desktops.png"><img src="../assets/shots/desktops-960.webp" width="960" height="515" loading="lazy" alt="桌面环境列表，以及 MATE 的详细信息"></a><figcaption>桌面环境</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/global-themes.png"><img src="../assets/shots/global-themes-960.webp" width="960" height="515" loading="lazy" alt="MATE 下的全局主题——桌面自带的主题排在前面，并显示真实预览"></a><figcaption>全局主题</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/wallpaper-engine.png"><img src="../assets/shots/wallpaper-engine-960.webp" width="960" height="515" loading="lazy" alt="Wallpaper Engine 标签页与动态壁纸库"></a><figcaption>Wallpaper Engine</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/screen-effects.png"><img src="../assets/shots/screen-effects-960.webp" width="960" height="515" loading="lazy" alt="带实时预览的屏幕特效"></a><figcaption>屏幕特效</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/conky.png"><img src="../assets/shots/conky-960.webp" width="960" height="515" loading="lazy" alt="Conky 小部件目录"></a><figcaption>Conky 小部件</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/app-style.png"><img src="../assets/shots/app-style-960.webp" width="960" height="515" loading="lazy" alt="Qt 应用程序风格，附带实时控件示例"></a><figcaption>应用程序风格</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/steam.png"><img src="../assets/shots/steam-960.webp" width="960" height="515" loading="lazy" alt="登录时播放的 Steam 启动影片"></a><figcaption>Steam 启动影片</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="systems" aria-labelledby="systems-h">
+    <div class="wrap">
+      <h2 id="systems-h">支持的系统</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">平台</th><th scope="col">状态</th></tr></thead>
+          <tbody>
+            <tr><td>Arch Linux、CachyOS 及其他基于 Arch 的发行版</td><td>主要平台：在这里开发和测试。</td></tr>
+            <tr><td>SteamOS（Steam Deck、Steam Machine）</td><td>由于 <code>/usr</code> 是只读的，且每次系统更新都会被替换，桌面以 <code>systemd-sysext</code> 镜像的形式安装。</td></tr>
+            <tr><td>Debian testing、Ubuntu 26.04、Fedora 45、openSUSE Tumbleweed</td><td>每次发布都提供现成的软件包；CI 会在干净的容器中安装它们。Debian 13 的 Qt 是 6.8，比软件包所需的版本（6.9）旧：请在那里使用 AppImage。</td></tr>
+            <tr><td>Astra Linux CE、ALT Linux、Simply Linux、ROSA、RED OS、Calculate Linux</td><td>Rexon 了解这些系统各自的特点，并从它们的软件仓库安装桌面。在 Astra Linux SE 上，封闭软件环境会阻止安装未签名的软件包；OSnova 的软件仓库是封闭的，因此 Rexon 不会在上面安装桌面。尚未在虚拟机中测试。</td></tr>
+            <tr><td>Gentoo、Alpine、Void、Solus</td><td>Rexon 知道如何在这些系统上安装软件，但这方面测试较少。可以试试 AppImage。</td></tr>
+            <tr><td>NixOS</td><td>Rexon 不会自己安装桌面，而是给出一段 <code>configuration.nix</code> 配置片段。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="margin-top:12px">所有内容都面向 x86_64 构建。deb、rpm 和 Arch 软件包需要 Qt 6.9 或更高版本；AppImage 自带 Qt，适用于较旧的系统，例如 Debian 13、Ubuntu 24.04 和 Linux Mint 22。</p>
+    </div>
+  </section>
+
+  <section id="install" aria-labelledby="install-h">
+    <div class="wrap">
+      <h2 id="install-h">安装</h2>
+      <p>从<a href="https://github.com/wehrwolfmann/rexon/releases/latest">最新发布页面</a>下载适合你系统的文件，然后在文件所保存的目录中运行命令。完整说明、文件校验和从源码构建，请见 <a href="https://github.com/wehrwolfmann/rexon/blob/main/README.zh-CN.md#安装">README 的“安装”部分</a>。</p>
+      <div class="install-grid">
+        <div class="card">
+          <h3>Arch Linux / CachyOS（AUR）</h3>
+          <pre><code>paru -S rexon</code></pre>
+        </div>
+        <div class="card">
+          <h3>Debian testing / Ubuntu 26.04</h3>
+          <pre><code>sudo apt install ./rexon_*+forky_amd64.deb         # Debian testing
+sudo apt install ./rexon_*+ubuntu26.04_amd64.deb   # Ubuntu 26.04</code></pre>
+        </div>
+        <div class="card">
+          <h3>Fedora 45</h3>
+          <pre><code>sudo dnf install ./rexon-*.fc45.x86_64.rpm</code></pre>
+        </div>
+        <div class="card">
+          <h3>openSUSE Tumbleweed</h3>
+          <pre><code>sudo zypper install --allow-unsigned-rpm ./rexon-*.tw.x86_64.rpm</code></pre>
+        </div>
+        <div class="card">
+          <h3>其他系统：AppImage</h3>
+          <pre><code>chmod +x Rexon-*-x86_64.AppImage
+./Rexon-*-x86_64.AppImage</code></pre>
+        </div>
+        <div class="card">
+          <h3>使用指南</h3>
+          <p>所有标签页（“桌面环境”、“外观”、“扩展”、Wallpaper Engine、Steam 和“设置”）的分步<a href="https://github.com/wehrwolfmann/rexon/blob/main/guide/README.md">使用指南</a>，共有九种语言版本，其中包括简体中文。</p>
+          <p style="margin:0">发现问题？<a href="https://github.com/wehrwolfmann/rexon/issues">请提交 Issue</a>。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="license" aria-labelledby="license-h">
+    <div class="wrap">
+      <h2 id="license-h">许可证与致谢</h2>
+      <p>Rexon 采用 <a href="https://github.com/wehrwolfmann/rexon/blob/main/LICENSE">Apache License 2.0</a> 许可证。Copyright 2026 Wehrwolfmann。第三方组件保留各自的许可证（参见 <a href="https://github.com/wehrwolfmann/rexon/blob/main/NOTICE">NOTICE</a>）。</p>
+      <p>动态壁纸建立在 <a href="https://github.com/hypengw/waywallen">waywallen</a>（作者 hypengw）、<a href="https://github.com/waywallen/open-wallpaper-engine">Open Wallpaper Engine</a>、<a href="https://github.com/waywallen/waywallen-display">waywallen-display</a> 和 <a href="https://github.com/ruffle-rs/ruffle">Ruffle</a> 之上。</p>
+      <ul class="links">
+        <li><a href="https://github.com/wehrwolfmann/rexon">代码仓库</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/releases">发布版本</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/issues">Issues</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/blob/main/guide/README.md">使用指南</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/blob/main/README.zh-CN.md">中文 README</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/blob/main/CHANGELOG.md">更新日志</a></li>
+        <li><a href="https://aur.archlinux.org/packages/rexon">AUR 软件包</a></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Rexon — Linux 桌面环境管理器。Copyright 2026 Wehrwolfmann。<a href="https://github.com/wehrwolfmann/rexon">github.com/wehrwolfmann/rexon</a></p>
+    <p>“Rexon”及 Rexon 标志是 Wehrwolfmann 的商标。Rexon 与 Wallpaper Engine、其开发者或 Valve 没有任何关联，也未获得其认可或赞助。“Steam”、“Steam Deck”和“SteamOS”是 Valve Corporation 的商标；其他所有产品名称归其各自所有者所有。</p>
+  </div>
+</footer>
+<script src="../site.js" defer></script>
+</body>
+</html>

@@ -60,7 +60,20 @@ pre code { background: none; padding: 0; }
 .site-nav { margin-left: auto; display: flex; gap: 4px 18px; flex-wrap: wrap; font-size: 0.95rem; }
 .site-nav a { color: var(--fg); text-decoration: none; padding: 6px 0; }
 .site-nav a:hover { color: var(--accent); }
-.lang { border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px !important; }
+
+/* Language switcher: a <details> menu, works without JavaScript */
+.lang-nav { position: relative; font-size: 0.95rem; }
+.lang-menu summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; color: var(--fg); white-space: nowrap; user-select: none; }
+.lang-menu summary::-webkit-details-marker { display: none; }
+.lang-menu summary::after { content: ""; width: 0.45em; height: 0.45em; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); margin-left: 2px; }
+.lang-menu[open] summary::after { transform: translateY(2px) rotate(-135deg); }
+.lang-menu summary:hover { border-color: var(--accent); color: var(--accent); }
+.lang-icon { flex: none; }
+.lang-menu ul { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 13em; margin: 0; padding: 6px 0; list-style: none; background: var(--bg-alt); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.lang-menu li a { display: block; padding: 6px 16px 6px 2em; color: var(--fg); text-decoration: none; white-space: nowrap; }
+.lang-menu li a:hover { background: var(--code-bg); color: var(--accent); }
+.lang-menu li a[aria-current="page"] { font-weight: 700; color: var(--accent); }
+.lang-menu li a[aria-current="page"]::before { content: "✓"; display: inline-block; width: 1.2em; margin-left: -1.2em; }
 
 /* Hero */
 .hero { padding: 48px 0 24px; }
@@ -136,6 +149,7 @@ tr:last-child td { border-bottom: 0; }
 @media (max-width: 760px) {
   body { font-size: 16px; }
   .two, .features, .install-grid { grid-template-columns: 1fr; }
-  .site-nav { margin-left: 0; width: 100%; padding-bottom: 8px; }
+  .site-nav { margin-left: 0; width: 100%; padding-bottom: 8px; order: 3; }
+  .lang-nav { margin-left: auto; order: 2; }
   .hero { padding-top: 28px; }
 }

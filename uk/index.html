@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rexon — менеджер стільниць для Linux</title>
+<meta name="description" content="Rexon — безкоштовний менеджер стільниць (стільничних середовищ) для Linux. В одному вікні він встановлює, перемикає та вилучає стільниці (KDE Plasma, GNOME, Cinnamon, Hyprland та інші) і застосовує до них теми, розширення й живі шпалери.">
+<!-- i18n:alternates -->
+<link rel="canonical" href="https://wehrwolfmann.github.io/rexon/uk/">
+<link rel="alternate" hreflang="en" href="https://wehrwolfmann.github.io/rexon/">
+<link rel="alternate" hreflang="ru" href="https://wehrwolfmann.github.io/rexon/ru/">
+<link rel="alternate" hreflang="de" href="https://wehrwolfmann.github.io/rexon/de/">
+<link rel="alternate" hreflang="zh-CN" href="https://wehrwolfmann.github.io/rexon/zh-CN/">
+<link rel="alternate" hreflang="fr" href="https://wehrwolfmann.github.io/rexon/fr/">
+<link rel="alternate" hreflang="es" href="https://wehrwolfmann.github.io/rexon/es/">
+<link rel="alternate" hreflang="uk" href="https://wehrwolfmann.github.io/rexon/uk/">
+<link rel="alternate" hreflang="pl" href="https://wehrwolfmann.github.io/rexon/pl/">
+<link rel="alternate" hreflang="pt-BR" href="https://wehrwolfmann.github.io/rexon/pt-BR/">
+<link rel="alternate" hreflang="it" href="https://wehrwolfmann.github.io/rexon/it/">
+<link rel="alternate" hreflang="x-default" href="https://wehrwolfmann.github.io/rexon/">
+<!-- /i18n:alternates -->
+<meta name="author" content="Alexander Berg (Wehrwolfmann)">
+<meta name="theme-color" content="#f6f8fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f151d" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rexon">
+<meta property="og:title" content="Rexon — менеджер стільниць для Linux">
+<meta property="og:description" content="Встановлює, перемикає та вилучає стільниці Linux і застосовує до них теми, розширення й живі шпалери — в одному вікні.">
+<meta property="og:url" content="https://wehrwolfmann.github.io/rexon/uk/">
+<meta property="og:image" content="https://wehrwolfmann.github.io/rexon/assets/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Rexon, менеджер стільниць для Linux: сторінка глобальних тем">
+<!-- i18n:og-locale -->
+<meta property="og:locale" content="uk_UA">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta property="og:locale:alternate" content="de_DE">
+<meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="fr_FR">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:locale:alternate" content="pl_PL">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:locale:alternate" content="it_IT">
+<!-- /i18n:og-locale -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Rexon — менеджер стільниць для Linux">
+<meta name="twitter:description" content="Встановлює, перемикає та вилучає стільниці Linux і застосовує до них теми, розширення й живі шпалери — в одному вікні.">
+<meta name="twitter:image" content="https://wehrwolfmann.github.io/rexon/assets/og-image.jpg">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/icon-32.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Rexon",
+  "alternateName": "Rexon — менеджер стільниць",
+  "description": "Безкоштовний менеджер стільниць для Linux: встановлює, перемикає та вилучає стільниці й застосовує до них теми, розширення та живі шпалери.",
+  "applicationCategory": "UtilitiesApplication",
+  "applicationSubCategory": "Desktop environment manager",
+  "operatingSystem": "Linux",
+  "url": "https://wehrwolfmann.github.io/rexon/uk/",
+  "downloadUrl": "https://github.com/wehrwolfmann/rexon/releases/latest",
+  "installUrl": "https://github.com/wehrwolfmann/rexon/blob/main/README.uk.md#встановлення",
+  "codeRepository": "https://github.com/wehrwolfmann/rexon",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "programmingLanguage": ["Rust", "QML"],
+  "image": "https://wehrwolfmann.github.io/rexon/assets/og-image.jpg",
+  "screenshot": "https://wehrwolfmann.github.io/rexon/assets/shots/global-themes.png",
+  "inLanguage": ["en", "ru", "de", "zh-CN", "fr", "es", "uk", "pl", "pt-BR"],
+  "author": { "@type": "Person", "name": "Alexander Berg (Wehrwolfmann)", "url": "https://github.com/wehrwolfmann" },
+  "sameAs": ["https://github.com/wehrwolfmann/rexon", "https://aur.archlinux.org/packages/rexon"]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Перейти до вмісту</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="Rexon — головна">
+      <img src="../assets/logo-96.webp" width="36" height="36" alt="">
+      <span>Rexon</span>
+    </a>
+    <nav class="site-nav" aria-label="Основне">
+      <a href="#features">Можливості</a>
+      <a href="#screenshots">Знімки</a>
+      <a href="#systems">Системи</a>
+      <a href="#install">Встановлення</a>
+      <a href="https://github.com/wehrwolfmann/rexon">GitHub</a>
+    </nav>
+    <!-- i18n:langnav -->
+    <nav class="lang-nav" aria-label="Мова">
+      <details class="lang-menu">
+        <summary><svg class="lang-icon" aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><span>Українська</span></summary>
+        <ul>
+          <li><a href="../" hreflang="en" lang="en">English</a></li>
+          <li><a href="../ru/" hreflang="ru" lang="ru">Русский</a></li>
+          <li><a href="../de/" hreflang="de" lang="de">Deutsch</a></li>
+          <li><a href="../zh-CN/" hreflang="zh-CN" lang="zh-CN">简体中文</a></li>
+          <li><a href="../fr/" hreflang="fr" lang="fr">Français</a></li>
+          <li><a href="../es/" hreflang="es" lang="es">Español</a></li>
+          <li><a href="./" hreflang="uk" lang="uk" aria-current="page">Українська</a></li>
+          <li><a href="../pl/" hreflang="pl" lang="pl">Polski</a></li>
+          <li><a href="../pt-BR/" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li>
+          <li><a href="../it/" hreflang="it" lang="it">Italiano</a></li>
+        </ul>
+      </details>
+    </nav>
+    <!-- /i18n:langnav -->
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" aria-labelledby="title">
+    <div class="wrap">
+      <h1 id="title">Rexon — менеджер стільниць для Linux</h1>
+      <p class="lead">Rexon — безкоштовний менеджер стільниць для Linux. В одному вікні він встановлює, перемикає та вилучає стільниці, а також застосовує до них теми, розширення й живі шпалери.</p>
+      <ul class="cta">
+        <li><a class="btn btn-primary" href="https://github.com/wehrwolfmann/rexon/releases/latest">Завантажити останній випуск</a></li>
+        <li><a class="btn" href="https://aur.archlinux.org/packages/rexon">Arch Linux / CachyOS: AUR</a></li>
+        <li><a class="btn" href="https://github.com/wehrwolfmann/rexon">Початковий код на GitHub</a></li>
+      </ul>
+      <p class="star-note">⭐ Якщо Rexon вам знадобився, <a href="https://github.com/wehrwolfmann/rexon">поставте зірку на GitHub</a> — так його легше знайти іншим, а мені зрозуміло, що робота потрібна.</p>
+      <figure class="hero-media">
+        <div class="hero-frame">
+          <video id="hero-video" width="1100" height="618" autoplay muted loop playsinline preload="auto" poster="../assets/video/live-wallpaper-poster.webp" aria-label="Rexon: живі шпалери Wallpaper Engine застосовуються на всю стільницю">
+          <source src="../assets/video/live-wallpaper.mp4" type="video/mp4">
+        </video>
+          <button id="hero-toggle" class="hero-toggle" type="button" hidden data-paused="Відтворити відео" data-playing="Призупинити відео"></button>
+        </div>
+        <figcaption>Живі шпалери Wallpaper Engine застосовуються на всю стільницю.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="about" aria-labelledby="about-h">
+    <div class="wrap two">
+      <div>
+        <h2 id="about-h">Що таке Rexon?</h2>
+        <p>Rexon — для тих, хто хоче спробувати іншу стільницю — KDE Plasma, GNOME, Cinnamon, Hyprland та інші — або змінити вигляд поточної і при цьому не з’ясовувати спершу, як у кожної з них називаються пакунки, де лежать файли налаштувань і теки тем.</p>
+        <p>Rexon написано мовою Rust, інтерфейс — на Qt&nbsp;6 / QML. Програма молода: номер версії поки що 0.x, а основна платформа розробки й перевірки — Arch Linux / CachyOS.</p>
+        <p>Інтерфейс перекладено українською, англійською, російською, німецькою, спрощеною китайською, французькою, іспанською, польською та бразильською португальською; італійська з’явиться у версії 0.1.5.</p>
+      </div>
+      <figure class="shot">
+          <div class="frame">
+            <video width="1100" height="618" muted loop playsinline controls preload="none" poster="../assets/video/global-theme-poster.webp" aria-label="Rexon: застосування глобальної теми MATE — уся стільниця змінює вигляд"><source src="../assets/video/global-theme.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="Відтворити відео: Rexon: застосування глобальної теми MATE — уся стільниця змінює вигляд"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>Застосування глобальної теми MATE — уся стільниця змінює вигляд.</figcaption>
+        </figure>
+    </div>
+  </section>
+
+  <section id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <h2 id="features-h">Можливості</h2>
+      <div class="features">
+        <div class="card">
+          <h3>Стільниці</h3>
+          <ul>
+            <li>Встановлення, перемикання та вилучення стільниць: KDE Plasma, GNOME, Cinnamon, Xfce, MATE, Budgie, Pantheon, COSMIC, LXQt, Deepin (лише сеанс Treeland, експериментально, на системах на основі Arch), Hyprland, Sway, niri, River і Wayfire.</li>
+            <li>Не можна вилучити стільницю, у якій ви зараз працюєте, і все, без чого система не завантажиться.</li>
+            <li>Менеджер входу: встановлення, увімкнення та перемикання між SDDM, Plasma Login Manager, GDM, LightDM, LXDM, COSMIC Greeter та іншими — із записаним способом повернути все як було.</li>
+            <li>Порівняння стільниць пліч-о-пліч (витрата пам’яті, бібліотека інтерфейсу, композитор, типові налаштування).</li>
+            <li>Перевірка поточної стільниці (відсутні пакунки, налаштування) з виправленням одним клацанням.</li>
+            <li>«Як у дистрибутиві»: готовий набір оформлення цілком (зараз SteamOS і Garuda Dr460nized) з можливістю повернути попередній вигляд.</li>
+            <li>Захист ваших типових програм (браузер, термінал, переглядач), які стільниці полюбляють скидати під час перемикання.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Вигляд</h3>
+          <ul>
+            <li>Налаштування вигляду із «Системних параметрів» KDE Plasma — на кожній підтримуваній стільниці: глобальні теми, схеми кольорів із редактором схем, колір акценту, зміна світлої й темної теми за розкладом, стиль програм, обрамлення вікон, шрифти та керування шрифтами, розмиття шпалер, звуки подій і фонові звуки.</li>
+            <li>Теми GTK переносяться й на програми GTK&nbsp;4 / libadwaita, якщо тема має версію для GTK&nbsp;4, а на плитках тем видно справжні елементи керування, намальовані в цій темі.</li>
+            <li>Теми для GTK, Qt / Kvantum, піктограм, курсорів, шрифтів, кнопок вікон, анімацій, KDE Plasma, Cinnamon, компонувань панелі MATE і Deepin — з каталогу OpenDesktop / Pling, Cinnamon Spices і AUR.</li>
+            <li>Курсори Windows (<code>.cur</code> / <code>.ani</code>) з перетворенням на Xcursor.</li>
+            <li>Теми екрана входу (SDDM) і заставки завантаження (Plymouth); віджети Conky з попереднім переглядом.</li>
+            <li>Ефекти екрана (рядки розгортки, кінескоп, відеокасета, кіноплівка та інші) з живим попереднім переглядом.</li>
+            <li>Резервні копії налаштувань стільниці; розширення GNOME Shell і Cinnamon.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Живі шпалери</h3>
+          <ul>
+            <li>Відео-, веб- і сценові шпалери, зокрема придбані вами в Steam шпалери Wallpaper Engine; малює їх рушій <a href="https://github.com/hypengw/waywallen">waywallen</a>.</li>
+            <li>Працюють у KDE Plasma, у композиторах на кшталт wlroots — Hyprland, Sway, niri, — а також у GNOME і Cinnamon. На стільницях X11 відео- та вебшпалери показує власний програвач шпалер Rexon.</li>
+            <li>Flash-шпалери (<code>.swf</code>) через вбудований програвач <a href="https://ruffle.rs">Ruffle</a>.</li>
+            <li>Відео з YouTube та подібних сайтів як шпалери (за бажанням, потрібен <code>yt-dlp</code>).</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Steam</h3>
+          <ul>
+            <li>Відеозаставка після входу в систему, як на Steam Deck, — на вибір із роликів вашої бібліотеки Steam.</li>
+            <li>Ваші тла профілю Steam як шпалери.</li>
+          </ul>
+          <h3 style="margin-top:18px">Розширення</h3>
+          <ul>
+            <li>Власні пакунки Rexon <code>.rxn</code> (теми, набори шпалер, шрифти, інструменти для стільниці та модулі): встановлення з файлу або перетягуванням у вікно.</li>
+            <li>Теми Windows (<code>.themepack</code>, <code>.msstyles</code>), курсори й набори піктограм під час встановлення перетворюються для Linux.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Безпека системи</h3>
+          <ul>
+            <li>Перед оновленням системи Rexon попереджає, якщо оновлення встановить неузгоджений набір пакунків Qt (через таке часткове оновлення екран входу лишається чорним).</li>
+            <li>Якщо екран входу все ж не запустився, замість чорного екрана в консолі з’являється текстове пояснення; той самий звіт виводить <code>rexon doctor</code>.</li>
+            <li>Сам Rexon завжди працює від імені вашого користувача; усе, що потребує root, проходить через невеликий набір помічників під іменованими діями polkit і лише для операцій із закритого списку. <a href="https://github.com/wehrwolfmann/rexon/blob/main/README.uk.md#що-rexon-робить-із-правами-root">Що Rexon робить із правами root</a>.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Налаштування</h3>
+          <ul>
+            <li>Мова й скін інтерфейсу Rexon, піктограма в системному лотку, бібліотека шпалер.</li>
+            <li>Збережені копії панелей, аплетів і сполучень клавіш кожної стільниці (перед встановленням або перемиканням Rexon робить їх сам), перемикач захисту типових програм та імпорт тем Windows.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="screenshots" aria-labelledby="shots-h">
+    <div class="wrap">
+      <h2 id="shots-h">Знімки екрана</h2>
+      <p class="note">На знімках — англійський інтерфейс; програму повністю перекладено українською.</p>
+      <div class="gallery">
+        <figure class="shot">
+          <div class="frame">
+            <video width="1280" height="686" muted loop playsinline controls preload="none" poster="../assets/video/desktops-poster.webp" aria-label="Вкладка «Стільниці» в русі"><source src="../assets/video/desktops.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="Відтворити відео: Вкладка «Стільниці» в русі"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>Вкладка «Стільниці» в русі</figcaption>
+        </figure>
+        <figure class="shot">
+          <div class="frame">
+            <video width="1280" height="686" muted loop playsinline controls preload="none" poster="../assets/video/steam-poster.webp" aria-label="Вкладка Steam у русі"><source src="../assets/video/steam.mp4" type="video/mp4"></video>
+            <button class="play" type="button" hidden aria-label="Відтворити відео: Вкладка Steam у русі"><span aria-hidden="true">&#9654;</span></button>
+          </div>
+          <figcaption>Вкладка Steam у русі</figcaption>
+        </figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/desktops.png"><img src="../assets/shots/desktops-960.webp" width="960" height="515" loading="lazy" alt="Список стільниць і подробиці про MATE"></a><figcaption>Стільниці</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/global-themes.png"><img src="../assets/shots/global-themes-960.webp" width="960" height="515" loading="lazy" alt="Глобальні теми в MATE — спершу власні теми стільниці, зі справжніми прев’ю"></a><figcaption>Глобальні теми</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/wallpaper-engine.png"><img src="../assets/shots/wallpaper-engine-960.webp" width="960" height="515" loading="lazy" alt="Вкладка Wallpaper Engine з бібліотекою живих шпалер"></a><figcaption>Wallpaper Engine</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/screen-effects.png"><img src="../assets/shots/screen-effects-960.webp" width="960" height="515" loading="lazy" alt="Ефекти екрана з живими прев’ю"></a><figcaption>Ефекти екрана</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/conky.png"><img src="../assets/shots/conky-960.webp" width="960" height="515" loading="lazy" alt="Каталог віджетів Conky"></a><figcaption>Віджети Conky</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/app-style.png"><img src="../assets/shots/app-style-960.webp" width="960" height="515" loading="lazy" alt="Стилі Qt із живими зразками елементів керування"></a><figcaption>Стиль програм</figcaption></figure>
+        <figure class="shot"><a class="frame" href="../assets/shots/steam.png"><img src="../assets/shots/steam-960.webp" width="960" height="515" loading="lazy" alt="Відеозаставка Steam під час входу в систему"></a><figcaption>Відеозаставки Steam</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="systems" aria-labelledby="systems-h">
+    <div class="wrap">
+      <h2 id="systems-h">Підтримувані системи</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Платформа</th><th scope="col">Стан</th></tr></thead>
+          <tbody>
+            <tr><td>Arch Linux, CachyOS та інші дистрибутиви на основі Arch</td><td>Основна платформа: тут Rexon розробляють і перевіряють.</td></tr>
+            <tr><td>SteamOS (Steam Deck, Steam Machine)</td><td>Стільниці встановлюються образами <code>systemd-sysext</code>, бо <code>/usr</code> доступний лише для читання й замінюється під час кожного оновлення ОС.</td></tr>
+            <tr><td>Debian testing, Ubuntu 26.04, Fedora 45, openSUSE Tumbleweed</td><td>Готові пакунки до кожного випуску; CI встановлює їх у чистому контейнері. У Debian 13 Qt 6.8 — старіший, ніж потрібно пакункам (6.9): там встановлюйте AppImage.</td></tr>
+            <tr><td>Astra Linux CE, ALT Linux, Simply Linux, ROSA, RED OS, Calculate Linux</td><td>Rexon знає особливості кожної з цих систем і встановлює стільниці з їхніх репозиторіїв. В Astra Linux SE замкнене програмне середовище не дає встановлювати непідписані пакунки; репозиторії OSnova закриті, тож стільниць Rexon там не встановлює. У віртуальних машинах ще не перевірено.</td></tr>
+            <tr><td>Gentoo, Alpine, Void, Solus</td><td>Rexon знає, як встановлювати програми в цих системах, але перевірено це менше. Спробуйте AppImage.</td></tr>
+            <tr><td>NixOS</td><td>Rexon не встановлює стільниці сам, а видає фрагмент для <code>configuration.nix</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="margin-top:12px">Усе збирається для x86_64. Пакункам deb, rpm і Arch потрібен Qt 6.9 або новіший; AppImage має власний Qt і підходить для старіших систем — наприклад, для Debian 13, Ubuntu 24.04 і Linux Mint 22.</p>
+    </div>
+  </section>
+
+  <section id="install" aria-labelledby="install-h">
+    <div class="wrap">
+      <h2 id="install-h">Встановлення</h2>
+      <p>Завантажте файл для своєї системи зі сторінки <a href="https://github.com/wehrwolfmann/rexon/releases/latest">останнього випуску</a> й виконайте команду в теці, куди його збережено. Подробиці, перевірка файлів і збирання з початкового коду — у <a href="https://github.com/wehrwolfmann/rexon/blob/main/README.uk.md#встановлення">розділі «Встановлення» README</a>.</p>
+      <div class="install-grid">
+        <div class="card">
+          <h3>Arch Linux / CachyOS (AUR)</h3>
+          <pre><code>paru -S rexon</code></pre>
+        </div>
+        <div class="card">
+          <h3>Debian testing / Ubuntu 26.04</h3>
+          <pre><code>sudo apt install ./rexon_*+forky_amd64.deb         # Debian testing
+sudo apt install ./rexon_*+ubuntu26.04_amd64.deb   # Ubuntu 26.04</code></pre>
+        </div>
+        <div class="card">
+          <h3>Fedora 45</h3>
+          <pre><code>sudo dnf install ./rexon-*.fc45.x86_64.rpm</code></pre>
+        </div>
+        <div class="card">
+          <h3>openSUSE Tumbleweed</h3>
+          <pre><code>sudo zypper install --allow-unsigned-rpm ./rexon-*.tw.x86_64.rpm</code></pre>
+        </div>
+        <div class="card">
+          <h3>Інші системи — AppImage</h3>
+          <pre><code>chmod +x Rexon-*-x86_64.AppImage
+./Rexon-*-x86_64.AppImage</code></pre>
+        </div>
+        <div class="card">
+          <h3>Посібник</h3>
+          <p>Покроковий <a href="https://github.com/wehrwolfmann/rexon/blob/main/guide/README.md">посібник</a> з усіх вкладок — «Стільниці», «Вигляд», «Розширення», Wallpaper Engine, Steam і «Налаштування» — дев’ятьма мовами, зокрема українською.</p>
+          <p style="margin:0">Знайшли помилку? <a href="https://github.com/wehrwolfmann/rexon/issues">Напишіть в Issues</a>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="license" aria-labelledby="license-h">
+    <div class="wrap">
+      <h2 id="license-h">Ліцензія та подяки</h2>
+      <p>Rexon поширюється за <a href="https://github.com/wehrwolfmann/rexon/blob/main/LICENSE">ліцензією Apache 2.0</a>. Copyright 2026 Wehrwolfmann. Сторонні компоненти зберігають власні ліцензії (див. <a href="https://github.com/wehrwolfmann/rexon/blob/main/NOTICE">NOTICE</a>).</p>
+      <p>Живі шпалери побудовано на <a href="https://github.com/hypengw/waywallen">waywallen</a> (автор — hypengw), <a href="https://github.com/waywallen/open-wallpaper-engine">Open Wallpaper Engine</a>, <a href="https://github.com/waywallen/waywallen-display">waywallen-display</a> і <a href="https://github.com/ruffle-rs/ruffle">Ruffle</a>.</p>
+      <ul class="links">
+        <li><a href="https://github.com/wehrwolfmann/rexon">Репозиторій</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/releases">Випуски</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/issues">Issues</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/blob/main/guide/README.md">Посібник</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/blob/main/README.uk.md">README українською</a></li>
+        <li><a href="https://github.com/wehrwolfmann/rexon/blob/main/CHANGELOG.md">Список змін</a></li>
+        <li><a href="https://aur.archlinux.org/packages/rexon">Пакунок в AUR</a></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p>Rexon — менеджер стільниць для Linux. Copyright 2026 Wehrwolfmann. <a href="https://github.com/wehrwolfmann/rexon">github.com/wehrwolfmann/rexon</a></p>
+    <p>«Rexon» і логотип Rexon — торговельні марки Wehrwolfmann. Rexon не пов’язаний із Wallpaper Engine, його розробниками чи Valve, не схвалений і не спонсорований ними. «Steam», «Steam Deck» і «SteamOS» — торговельні марки Valve Corporation; усі інші назви продуктів належать їхнім власникам.</p>
+  </div>
+</footer>
+<script src="../site.js" defer></script>
+</body>
+</html>

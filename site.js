@@ -1,4 +1,4 @@
-// Click-to-play for gallery videos; pause button for the header video.
+// Click-to-play for gallery videos; pause button for the header video; language menu.
 (function () {
   var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   document.querySelectorAll('.frame video').forEach(function (v) {
@@ -11,6 +11,13 @@
       v.controls = true;
       v.play();
       v.focus();
+    });
+  });
+  // Language menu: close on Escape and on a click outside it.
+  document.querySelectorAll('.lang-menu').forEach(function (d) {
+    document.addEventListener('click', function (e) { if (d.open && !d.contains(e.target)) d.open = false; });
+    d.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && d.open) { d.open = false; d.querySelector('summary').focus(); }
     });
   });
   var hero = document.getElementById('hero-video');
