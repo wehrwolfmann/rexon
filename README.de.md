@@ -23,7 +23,7 @@ Rexon ist in Rust geschrieben, die Oberfläche in Qt 6 / QML (über [cxx-qt](htt
 Das Programm ist noch jung: Die Versionsnummer lautet noch 0.x, und die wichtigste
 Plattform für Entwicklung und Tests ist Arch Linux / CachyOS.
 
-⭐ Wenn Rexon dir nützt, gib ihm einen Stern auf GitHub — so finden ihn andere leichter, und ich sehe, dass die Arbeit gebraucht wird.
+⭐ Wenn Rexon Ihnen nützt, geben Sie ihm einen Stern auf GitHub — so finden ihn andere leichter, und ich sehe, dass die Arbeit gebraucht wird.
 
 ![Rexon: ein globales MATE-Design wird angewendet – der ganze Desktop ändert sein Aussehen](.github/screenshots/global-theme.gif)
 
